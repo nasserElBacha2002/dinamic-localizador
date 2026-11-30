@@ -16,7 +16,10 @@ import {
   setupDatabaseIntegration,
   teardownDatabaseIntegration,
 } from "../../test-helpers/integration-test";
-import { createIntegrationFixtureTracker } from "../../test-helpers/integration-cleanup";
+import {
+  createIntegrationFixtureTracker,
+  sweepFixtureCompaniesByPrefix,
+} from "../../test-helpers/integration-cleanup";
 import { createPlatformCompanyFixture } from "../../test-helpers/platform-company-fixture";
 import { env } from "../../config/env";
 
@@ -36,9 +39,19 @@ describeDatabaseIntegration("commercial seat quota concurrency", () => {
   });
 
   after(async () => {
-    env.COMMERCIAL_SEAT_QUOTA_GLOBAL_MODE = previousGlobalMode;
-    await fixtures.cleanup();
-    await teardownDatabaseIntegration();
+    try {
+      env.COMMERCIAL_SEAT_QUOTA_GLOBAL_MODE = previousGlobalMode;
+    } finally {
+      try {
+        await fixtures.cleanup();
+      } finally {
+        try {
+          await sweepFixtureCompaniesByPrefix();
+        } finally {
+          await teardownDatabaseIntegration();
+        }
+      }
+    }
   });
 
   const prepareEnforceCompany = async (seatMax: number) => {

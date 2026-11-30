@@ -9,7 +9,10 @@ import {
   teardownDatabaseIntegration,
 } from "../../test-helpers/integration-test";
 import { createPlatformCompanyFixture } from "../../test-helpers/platform-company-fixture";
-import { createIntegrationFixtureTracker } from "../../test-helpers/integration-cleanup";
+import {
+  createIntegrationFixtureTracker,
+  deleteCompanyCascade,
+} from "../../test-helpers/integration-cleanup";
 import { locationZoneService } from "./location-zone.service";
 import { employeeService } from "../employees/employee.service";
 import { serviceService } from "./service.service";
@@ -41,6 +44,7 @@ describeDatabaseIntegration("global location zones cross-company", () => {
           UPDATE operational_locations SET location_zone_id = NULL WHERE company_id = @companyId;
           DELETE FROM company_location_zones WHERE company_id = @companyId;
         `);
+      await deleteCompanyCascade(companyId);
     }
     await teardownDatabaseIntegration();
   });
@@ -320,6 +324,7 @@ describeDatabaseIntegration("global location zones operational location inactive
           UPDATE operational_locations SET location_zone_id = NULL WHERE company_id = @companyId;
           DELETE FROM company_location_zones WHERE company_id = @companyId;
         `);
+      await deleteCompanyCascade(companyId);
     }
     await teardownDatabaseIntegration();
   });

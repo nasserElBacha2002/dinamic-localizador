@@ -40,6 +40,7 @@
     "seed:billing-exemptions": "tsx --import ./src/test-helpers/preload-test-env.ts src/scripts/seed-billing-company-exemptions.ts",
     "seed:billing-launch-plan": "tsx --import ./src/test-helpers/preload-test-env.ts src/scripts/seed-billing-launch-plan.ts",
     "cleanup:integration-junk": "tsx src/scripts/cleanup-integration-junk.ts",
+    "cleanup:historical-test-data": "tsx src/scripts/cleanup-historical-test-data.ts",
     "gcs:pilot:absence-attachments": "tsx --import ./src/test-helpers/preload-test-env.ts src/scripts/gcs-absence-attachments-pilot.ts",
     "test": "node ./scripts/run-unit-tests.mjs",
     "test:integration": "node ./scripts/run-integration-tests.mjs",

@@ -29,6 +29,7 @@ describeDatabaseIntegration("tenant isolation hardening", () => {
   let dinamicAttendanceId = "";
   let dinamicAbsenceRequestId = "";
   let dinamicBotSessionId = "";
+  let createdIsolationCompanyId = "";
 
   before(async () => {
     await setupDatabaseIntegration();
@@ -51,6 +52,7 @@ describeDatabaseIntegration("tenant isolation hardening", () => {
         VALUES (N'Isolation Test Co', N'America/Argentina/Buenos_Aires', N'ACTIVE')
       `);
       otherCompanyId = String(created.recordset[0].id);
+      createdIsolationCompanyId = otherCompanyId;
 
       await pool.request().input("companyId", sql.UniqueIdentifier, otherCompanyId).query(`
         INSERT INTO company_settings (
@@ -100,7 +102,14 @@ describeDatabaseIntegration("tenant isolation hardening", () => {
   });
 
   after(async () => {
-    await teardownDatabaseIntegration();
+    try {
+      if (createdIsolationCompanyId) {
+        const { deleteCompanyCascade } = await import("../test-helpers/integration-cleanup");
+        await deleteCompanyCascade(createdIsolationCompanyId);
+      }
+    } finally {
+      await teardownDatabaseIntegration();
+    }
   });
 
   it("does not return Dinamic employee when queried under another company", async () => {

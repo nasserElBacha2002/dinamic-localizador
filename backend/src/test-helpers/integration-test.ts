@@ -1,4 +1,4 @@
-import { describe } from "node:test";
+import { describe, it } from "node:test";
 import type { ConnectionPool } from "mssql";
 import { isEphemeralIntegrationDatabaseName } from "./ephemeral-database-names";
 import {
@@ -6,6 +6,7 @@ import {
   assertSafeIntegrationDatabaseConnectedTarget,
   assertTestSqlConnectionAllowed,
 } from "./integration-test-sql-guard";
+import { integrationSkipRefusalReason } from "./test-database-guard";
 import { assertIntegrationDatabaseNameIsEphemeral } from "./test-sql-server-guard";
 
 const REQUIRED_INTEGRATION_ENV = [
@@ -47,10 +48,28 @@ export const isDatabaseIntegrationEnabled = (): boolean => {
   return isEphemeralIntegrationDatabaseName(dbName);
 };
 
-/** Use instead of `describe` for suites that require a live SQL Server database. */
-export const describeDatabaseIntegration = isDatabaseIntegrationEnabled()
-  ? describe
-  : describe.skip;
+const describeIntegrationRefused = (reason: string): typeof describe =>
+  ((name: string, optionsOrFn?: unknown, maybeFn?: unknown) => {
+    void optionsOrFn;
+    void maybeFn;
+    describe(name, () => {
+      it("refuses to skip a requested integration suite", () => {
+        throw new Error(reason);
+      });
+    });
+  }) as typeof describe;
+
+/**
+ * Use instead of `describe` for suites that require a live SQL Server database.
+ * Unit runs skip these suites. A requested integration run that is not pointed
+ * at an ephemeral database fails instead of skipping.
+ */
+const integrationRefusal = integrationSkipRefusalReason();
+export const describeDatabaseIntegration = integrationRefusal
+  ? describeIntegrationRefused(integrationRefusal)
+  : isDatabaseIntegrationEnabled()
+    ? describe
+    : describe.skip;
 
 export const setupDatabaseIntegration = async () => {
   const { connectDatabase } = await import("../database/connection");

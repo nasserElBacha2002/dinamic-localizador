@@ -384,11 +384,15 @@ export const deleteEmployeeCascade = async (
 };
 
 
-export const deleteCompanyCascade = async (companyId: string): Promise<void> => {
-  await deleteCompanyOperationalDataSetBased(companyId);
-  await deleteCompanyIdentityAndConfigSetBased(companyId);
+export const deleteCompanyCascade = async (
+  companyId: string,
+  transaction?: sql.Transaction,
+): Promise<void> => {
+  await deleteCompanyOperationalDataSetBased(companyId, transaction);
+  await deleteCompanyIdentityAndConfigSetBased(companyId, transaction);
+  const request = transaction ? new sql.Request(transaction) : getPool().request();
   // Fixture cleanup also drops pending-storage rows and the company row.
-  await getPool().request().input("companyId", sql.UniqueIdentifier, companyId).query(`
+  await request.input("companyId", sql.UniqueIdentifier, companyId).query(`
     DELETE FROM commercial_seat_quota_events WHERE company_id = @companyId;
 
     IF OBJECT_ID(N'dbo.billing_subscription_terms', N'U') IS NOT NULL

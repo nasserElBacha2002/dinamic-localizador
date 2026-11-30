@@ -16,7 +16,10 @@ import {
   teardownDatabaseIntegration,
 } from "../../test-helpers/integration-test";
 import { createPlatformCompanyFixture } from "../../test-helpers/platform-company-fixture";
-import { createIntegrationFixtureTracker } from "../../test-helpers/integration-cleanup";
+import {
+  createIntegrationFixtureTracker,
+  deleteCompanyCascade,
+} from "../../test-helpers/integration-cleanup";
 import { companyLocationZoneDefaultsService } from "./company-location-zone-defaults.service";
 import { locationZoneRepository } from "../../repositories/locations/location-zone.repository";
 import { platformCompanyService } from "./platform-company.service";
@@ -71,6 +74,7 @@ describeDbIntegration("platform company default location zones", { concurrency: 
         .request()
         .input("companyId", sql.UniqueIdentifier, companyId)
         .query(`DELETE FROM company_location_zones WHERE company_id = @companyId`);
+      await deleteCompanyCascade(companyId);
     }
     await teardownDatabaseIntegration();
   });

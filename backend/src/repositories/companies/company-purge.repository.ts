@@ -38,6 +38,7 @@ export const deleteCompanyOperationalDataSetBased = async (
 
     DELETE FROM work_team_assignment_batches WHERE company_id = @companyId;
 
+    DELETE FROM attendance_reviews WHERE company_id = @companyId;
     DELETE FROM attendance_records WHERE company_id = @companyId;
     DELETE FROM whatsapp_attendance_notifications WHERE company_id = @companyId;
     IF OBJECT_ID(N'dbo.whatsapp_payroll_receipt_notifications', N'U') IS NOT NULL
@@ -130,8 +131,6 @@ export const deleteCompanyOperationalDataSetBased = async (
     DELETE FROM work_team_members
     WHERE work_team_id IN (SELECT id FROM work_teams WHERE company_id = @companyId);
     DELETE FROM work_teams WHERE company_id = @companyId;
-
-    DELETE FROM attendance_reviews WHERE company_id = @companyId;
 
     IF OBJECT_ID(N'dbo.attendance_alert_evaluation_queue', N'U') IS NOT NULL
       DELETE FROM attendance_alert_evaluation_queue WHERE company_id = @companyId;

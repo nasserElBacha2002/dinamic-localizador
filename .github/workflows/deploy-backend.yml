@@ -16,6 +16,7 @@ on:
 concurrency:
   group: dinamic-attendance-deploy-develop
   cancel-in-progress: false
+  queue: max
 
 jobs:
   validate:

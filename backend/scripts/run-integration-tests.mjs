@@ -38,6 +38,16 @@ if (!existsSync(tsxBin)) {
   process.exit(1);
 }
 
+const REQUIRED_TEST_DB_KEYS = ["TEST_DB_HOST", "TEST_DB_PORT", "TEST_DB_USER", "TEST_DB_PASSWORD"];
+const missingTestDbKeys = REQUIRED_TEST_DB_KEYS.filter((key) => !process.env[key]?.trim());
+if (missingTestDbKeys.length > 0) {
+  console.error(
+    `Refusing to run integration tests: missing ${missingTestDbKeys.join(", ")}.\n` +
+      "Copy backend/.env.test.example and point TEST_DB_* at the disposable sqlserver-test service. Suites are not skipped.",
+  );
+  process.exit(1);
+}
+
 const orchestratorPid = process.pid;
 
 const mapTestSqlCredentialsToRuntimeDb = (env, databaseName) => {
@@ -51,7 +61,12 @@ const mapTestSqlCredentialsToRuntimeDb = (env, databaseName) => {
     throw new Error("TEST_SQL_ALLOWED_SERVER_NAME is required.");
   }
   env.DB_HOST = env.TEST_DB_HOST;
-  env.DB_PORT = env.TEST_DB_PORT ?? "1433";
+  if (!env.TEST_DB_PORT?.trim()) {
+    throw new Error(
+      "TEST_DB_PORT is required. Copy backend/.env.test.example. Suites are not skipped.",
+    );
+  }
+  env.DB_PORT = env.TEST_DB_PORT.trim();
   env.DB_USER = env.TEST_DB_USER;
   env.DB_PASSWORD = env.TEST_DB_PASSWORD;
   env.DB_ENCRYPT = env.TEST_DB_ENCRYPT ?? "false";
@@ -231,6 +246,7 @@ const finalizeProcess = async (testExitCode) => {
   }
 
   const integrityAfter = runIntegrityScript("compare");
+  const leftoverStatus = runFixtureLeftoverCheck();
   const teardownStatus = runTeardown();
   const teardownFailed = teardownStatus !== 0 && teardownStatus !== null;
 
@@ -240,7 +256,53 @@ const finalizeProcess = async (testExitCode) => {
   if (integrityAfter !== 0) {
     process.exit(integrityAfter);
   }
+  if (leftoverStatus !== 0) {
+    process.exit(leftoverStatus);
+  }
   process.exit(testExitCode);
+};
+
+const runFixtureLeftoverCheck = () => {
+  const databaseName = sessionPayload?.databaseName?.trim() ?? "";
+  if (!databaseName) {
+    console.error("[run-integration-tests] fixture leftover check missing ephemeral database name");
+    return 1;
+  }
+  const checkEnv = {
+    ...integrationEnv,
+    DINAMIC_TEST_SQL_ACTIVE: "true",
+    NODE_ENV: "test",
+  };
+  try {
+    mapTestSqlCredentialsToRuntimeDb(checkEnv, databaseName);
+  } catch (error) {
+    console.error(error);
+    return 1;
+  }
+  const result = spawnSync(
+    tsxBin,
+    [
+      "--import",
+      "./src/test-helpers/integration-strip-db-env.ts",
+      "--import",
+      "./src/test-helpers/preload-test-env.ts",
+      "src/scripts/assert-no-fixture-companies.ts",
+    ],
+    {
+      cwd: backendRoot,
+      env: checkEnv,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    },
+  );
+  if ((result.status ?? 1) !== 0) {
+    console.error(
+      `[run-integration-tests] fixture leftover check failed database=${databaseName}`,
+    );
+  } else {
+    console.log(`[run-integration-tests] fixture leftover check OK database=${databaseName}`);
+  }
+  return result.status ?? 1;
 };
 
 const onSignal = (signal) => {

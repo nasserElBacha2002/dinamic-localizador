@@ -10,6 +10,7 @@ import sql from "mssql";
 import { AppError } from "../../errors/app-error";
 import { getPool } from "../../database/connection";
 import { companyRepository } from "../../repositories/companies/company.repository";
+import { deleteCompanyCascade, sweepFixtureCompaniesByPrefix } from "../../test-helpers/integration-cleanup";
 import {
   describeDatabaseIntegration,
   setupDatabaseIntegration,
@@ -54,30 +55,44 @@ describeDatabaseIntegration("billing subscription service integration", () => {
   });
 
   after(async () => {
-    const pool = getPool();
-    for (const subscriptionId of createdSubscriptionIds.reverse()) {
-      await pool
-        .request()
-        .input("subscriptionId", sql.UniqueIdentifier, subscriptionId)
-        .query(`
-          DELETE FROM dbo.billing_subscription_terms WHERE billing_subscription_id = @subscriptionId;
-          DELETE FROM dbo.billing_subscriptions WHERE id = @subscriptionId;
-        `);
+    try {
+      const pool = getPool();
+      for (const subscriptionId of createdSubscriptionIds.reverse()) {
+        await pool
+          .request()
+          .input("subscriptionId", sql.UniqueIdentifier, subscriptionId)
+          .query(`
+            DELETE FROM dbo.billing_subscription_terms WHERE billing_subscription_id = @subscriptionId;
+            DELETE FROM dbo.billing_subscriptions WHERE id = @subscriptionId;
+          `);
+      }
+      for (const planId of createdPlanIds.reverse()) {
+        await pool
+          .request()
+          .input("planId", sql.UniqueIdentifier, planId)
+          .query(`
+            DELETE FROM dbo.billing_plan_prices
+            WHERE billing_plan_tier_id IN (
+              SELECT id FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId
+            );
+            DELETE FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId;
+            DELETE FROM dbo.billing_plans WHERE id = @planId;
+          `);
+      }
+    } finally {
+      try {
+        for (const companyId of [...createdCompanyIds].reverse()) {
+          await deleteCompanyCascade(companyId);
+        }
+        createdCompanyIds.length = 0;
+      } finally {
+        try {
+          await sweepFixtureCompaniesByPrefix();
+        } finally {
+          await teardownDatabaseIntegration();
+        }
+      }
     }
-    for (const planId of createdPlanIds.reverse()) {
-      await pool
-        .request()
-        .input("planId", sql.UniqueIdentifier, planId)
-        .query(`
-          DELETE FROM dbo.billing_plan_prices
-          WHERE billing_plan_tier_id IN (
-            SELECT id FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId
-          );
-          DELETE FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId;
-          DELETE FROM dbo.billing_plans WHERE id = @planId;
-        `);
-    }
-    await teardownDatabaseIntegration();
   });
 
   const seedPlanWithTier = async () => {

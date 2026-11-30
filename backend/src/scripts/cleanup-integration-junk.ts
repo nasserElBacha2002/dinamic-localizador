@@ -17,12 +17,15 @@
  */
 import { config } from "dotenv";
 import sql from "mssql";
+import { env } from "../config/env";
 import { connectDatabase, closeDatabase, getPool } from "../database/connection";
 import {
   deleteCompanyCascade,
   deleteEmployeeCascade,
   deleteOperationCascade,
 } from "../test-helpers/integration-cleanup";
+import { listHistoricalFixtureCompanies } from "../test-helpers/historical-fixture-companies";
+import { assertHistoricalCleanupTargetRefused } from "../test-helpers/test-database-guard";
 
 config();
 
@@ -56,6 +59,10 @@ const isJunkOperationPredicate = `
 `;
 
 const main = async (): Promise<void> => {
+  assertHistoricalCleanupTargetRefused(env.DB_NAME);
+  console.log(
+    `[cleanup-integration-junk] server=${env.DB_HOST},${env.DB_PORT} database=${env.DB_NAME} dryRun=${dryRun}`,
+  );
   await connectDatabase();
   const pool = getPool();
 
@@ -88,13 +95,7 @@ const main = async (): Promise<void> => {
           AND ${TEST_EMPLOYEE_PREDICATE}
       `);
 
-    const junkCompanies = await pool.request().query(`
-      SELECT c.id, c.name
-      FROM companies c
-      WHERE c.name LIKE N'Integration Test Co%'
-         OR c.name LIKE N'Backfill Co%'
-         OR c.name = N'Isolation Test Co'
-    `);
+    const junkCompanies = await listHistoricalFixtureCompanies(pool);
 
     console.log(
       JSON.stringify(
@@ -102,7 +103,11 @@ const main = async (): Promise<void> => {
           dryRun,
           junkOperations: junkOps.recordset.length,
           junkEmployees: junkEmployees.recordset.length,
-          junkCompanies: junkCompanies.recordset.map((row: { name: string }) => row.name),
+          junkCompanies: junkCompanies.map((row) => ({
+            name: row.name,
+            suspicious: row.disposition.suspicious,
+            reason: row.disposition.reason,
+          })),
         },
         null,
         2,
@@ -121,8 +126,14 @@ const main = async (): Promise<void> => {
       await deleteEmployeeCascade(dinamicCompanyId, String(row.id));
     }
 
-    for (const row of junkCompanies.recordset as Array<{ id: string }>) {
-      await deleteCompanyCascade(String(row.id));
+    for (const row of junkCompanies) {
+      if (!row.disposition.delete) {
+        console.log(
+          `[cleanup-integration-junk] skipped suspicious company id=${row.id} name=${JSON.stringify(row.name)} reason=${row.disposition.reason}`,
+        );
+        continue;
+      }
+      await deleteCompanyCascade(row.id);
     }
 
     const remaining = await pool

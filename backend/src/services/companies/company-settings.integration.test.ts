@@ -46,6 +46,7 @@ describeDatabaseIntegration("company settings API integration", () => {
   let outsiderUserId = "";
   let outsiderUserEmail = "";
   const createdUserIds: string[] = [];
+  let createdSettingsCompanyId: string | null = null;
 
   before(async () => {
     setupUnitTestEnv();
@@ -73,6 +74,7 @@ describeDatabaseIntegration("company settings API integration", () => {
         VALUES (N'Settings Test Co', N'America/Argentina/Buenos_Aires', N'ACTIVE')
       `);
       otherCompanyId = String(created.recordset[0].id);
+      createdSettingsCompanyId = otherCompanyId;
       await pool.request().input("companyId", sql.UniqueIdentifier, otherCompanyId).query(`
         INSERT INTO company_settings (
           company_id, operation_timezone, default_radius_meters,
@@ -161,6 +163,11 @@ describeDatabaseIntegration("company settings API integration", () => {
         DELETE FROM user_company_memberships WHERE user_id = @userId;
         DELETE FROM users WHERE id = @userId;
       `);
+    }
+
+    if (createdSettingsCompanyId) {
+      const { deleteCompanyCascade } = await import("../../test-helpers/integration-cleanup");
+      await deleteCompanyCascade(createdSettingsCompanyId);
     }
 
     if (closeServer) {

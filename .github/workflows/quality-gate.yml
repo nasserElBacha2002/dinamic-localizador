@@ -40,6 +40,9 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: python3 scripts/validate-docker-compose-backend-env.py
 
+      - name: DIN-577 test database guard and fixture prefix coverage
+        run: npx tsx --import ./src/test-helpers/preload-test-env.ts --test --test-concurrency=1 src/test-helpers/test-database-guard.test.ts src/test-helpers/fixture-company-prefix-coverage.test.ts
+
       - name: Tests
         run: npm test
 
@@ -199,7 +202,7 @@ jobs:
           echo "TEST_SQL_ALLOWED_SERVER_NAME=$IDENTITY" >> "$GITHUB_ENV"
           echo "Resolved TEST_SQL_ALLOWED_SERVER_NAME=$IDENTITY"
 
-      - name: Integration tests (ephemeral database)
+      - name: Integration tests (ephemeral database) and fixture leftover check
         run: npm run test:integration
         env:
           EMAIL_TRANSPORT: console

@@ -61,6 +61,8 @@ npm run test:audit-historical-candidates
 
 Read-only; no ejecuta DELETE.
 
+La limpieza de filas que quedaron en `dinamic_attendance` antes de este aislamiento está en [DIN-577-historical-test-data-cleanup.md](./DIN-577-historical-test-data-cleanup.md).
+
 ## CI
 
 Job `backend-integration` en `quality-gate.yml`: contenedor SQL + `TEST_DB_*` + `npm run test:integration` (sin `dinamic_attendance` compartida).

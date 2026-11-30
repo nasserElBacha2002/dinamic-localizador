@@ -27,6 +27,33 @@ services:
       retries: 20
       start_period: 20s
 
+  # Disposable SQL Server for integration tests (DIN-577). Not used by the app.
+  # Its data volume can be removed at any time. Host port defaults to 1436 so it
+  # does not collide with the dev instance on 1435.
+  #   docker compose --profile integration-test up -d sqlserver-test
+  sqlserver-test:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: dinamic-attendance-sqlserver-test
+    profiles: ["integration-test"]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${TEST_DB_PASSWORD:-DinamicTest_Only123!}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${TEST_DB_PORT:-1436}:1433"
+    volumes:
+      - sqlserver_test_data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -Q \"SELECT 1\" -C || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
   db-init:
     image: mcr.microsoft.com/mssql-tools
     container_name: dinamic-attendance-db-init
@@ -310,3 +337,5 @@ services:
 volumes:
   sqlserver_data:
     name: dinamic-attendance_sqlserver_data
+  sqlserver_test_data:
+    name: dinamic-attendance_sqlserver_test_data

@@ -23,7 +23,7 @@ npm run cleanup:historical-test-data
 npm run cleanup:historical-test-data -- --execute
 ```
 
-Sin flags es dry-run: imprime servidor, nombre de base, conteo por prefijo, ids y nombres. Marca como sospechosa una empresa cuyo miembro o invitación no es `@test.local` ni `@integration.test`, y no la borra.
+Sin flags es dry-run: imprime servidor, nombre de base, conteo por prefijo, ids y nombres. Marca como sospechosa una empresa con un miembro o invitación de un dominio real, y no la borra. También cuenta como fixture `phase2.reviewer.<uuid>@example.com` y los otros locales `phase2.*` que crea el test de fase 2, siempre con UUID en `example.com`. Una empresa cuyo nombre es exactamente el que genera el test (`Phase1Tenant <dígitos>-<6 base36>`, igual para `Phase2Audit`) y no tiene miembros ni invitaciones se puede borrar.
 
 `--execute` borra, con `deleteCompanyCascade`, las empresas que sí califican, sus invitaciones y membresías, los usuarios `@test.local` / `@integration.test` que no quedan en otra empresa, y los planes `COMM-*` que ya no tienen suscripción ni términos. Rechaza `din_test_*`, `din406_bce_*`, `master` y `NODE_ENV=production`.
 

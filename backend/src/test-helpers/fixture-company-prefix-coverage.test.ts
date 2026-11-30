@@ -43,6 +43,55 @@ describe("historical fixture company disposition (DIN-577)", () => {
     assert.equal(disposition.delete, true);
     assert.equal(disposition.suspicious, false);
   });
+
+  it("deletes a Phase1Tenant company with the generated name and no audience", () => {
+    const disposition = classifyFixtureCompanyForHistoricalCleanup("Phase1Tenant 1710000000000-ab12cd", {
+      memberEmails: [],
+      invitationEmails: [],
+    });
+    assert.equal(disposition.delete, true);
+    assert.equal(disposition.suspicious, false);
+  });
+
+  it("keeps an empty company suspicious when the name is only the prefix", () => {
+    const disposition = classifyFixtureCompanyForHistoricalCleanup("Phase1Tenant Acme", {
+      memberEmails: [],
+      invitationEmails: [],
+    });
+    assert.equal(disposition.delete, false);
+    assert.equal(disposition.suspicious, true);
+  });
+
+  it("treats phase2.reviewer.<uuid>@example.com as a fixture audience", () => {
+    const disposition = classifyFixtureCompanyForHistoricalCleanup("Phase2Audit 1710000000000-ab12cd", {
+      memberEmails: ["phase2.reviewer.550e8400-e29b-41d4-a716-446655440000@example.com"],
+      invitationEmails: [],
+    });
+    assert.equal(disposition.delete, true);
+    assert.equal(disposition.suspicious, false);
+  });
+
+  it("does not treat other example.com addresses as fixture emails", () => {
+    const disposition = classifyFixtureCompanyForHistoricalCleanup("Phase2Audit 1710000000000-ab12cd", {
+      memberEmails: ["phase2.reviewer.not-a-uuid@example.com"],
+      invitationEmails: [],
+    });
+    assert.equal(disposition.delete, false);
+    assert.equal(disposition.suspicious, true);
+  });
+
+  it("keeps a Phase2Audit company suspicious when a member uses a real domain", () => {
+    const disposition = classifyFixtureCompanyForHistoricalCleanup("Phase2Audit 1710000000000-ab12cd", {
+      memberEmails: [
+        "phase2.reviewer.550e8400-e29b-41d4-a716-446655440000@example.com",
+        "owner@gmail.com",
+      ],
+      invitationEmails: [],
+    });
+    assert.equal(disposition.delete, false);
+    assert.equal(disposition.suspicious, true);
+    assert.match(disposition.reason, /owner@gmail.com/);
+  });
 });
 
 describe("integration fixture company prefixes (DIN-577)", () => {

@@ -12,7 +12,11 @@ import {
   setupDatabaseIntegration,
   teardownDatabaseIntegration,
 } from "../test-helpers/integration-test";
-import { createIntegrationFixtureTracker } from "../test-helpers/integration-cleanup";
+import {
+  createIntegrationFixtureTracker,
+  deleteCompanyCascade,
+  sweepFixtureCompaniesByPrefix,
+} from "../test-helpers/integration-cleanup";
 import { setupUnitTestEnv } from "../test-helpers/unit-test-env";
 import { getPool } from "../database/connection";
 import { createPlatformCompanyFixture } from "../test-helpers/platform-company-fixture";
@@ -44,20 +48,18 @@ describeDatabaseIntegration("database integrity phase1 tenant composite FKs", ()
   });
 
   after(async () => {
-    const { deleteCompanyCascade } = await import("../test-helpers/integration-cleanup");
-    for (const companyId of createdCompanyIds) {
-      try {
+    try {
+      for (const companyId of createdCompanyIds) {
         await deleteCompanyCascade(companyId);
-      } catch (error) {
-        console.warn("[phase1] company cleanup failed", companyId, error);
+      }
+      await fixtures.cleanup();
+    } finally {
+      try {
+        await sweepFixtureCompaniesByPrefix();
+      } finally {
+        await teardownDatabaseIntegration();
       }
     }
-    try {
-      await fixtures.cleanup();
-    } catch (error) {
-      console.warn("[phase1] fixtures cleanup failed", error);
-    }
-    await teardownDatabaseIntegration();
   });
 
   const seedTwoCompanies = async () => {

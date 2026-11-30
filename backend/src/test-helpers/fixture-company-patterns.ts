@@ -165,6 +165,33 @@ export const FIXTURE_COMPANY_NAME_PREFIXES = [
 
 export const TEST_FIXTURE_EMAIL_DOMAINS = ["@test.local", "@integration.test"] as const;
 
+/**
+ * example.com addresses created by database-integrity-phase2.integration.test.ts.
+ * Only these local parts, each followed by a UUID. Other example.com mail stays real.
+ */
+const PHASE2_EXAMPLE_FIXTURE_LOCAL_PARTS = [
+  "phase2.reviewer",
+  "phase2.member.fail",
+  "phase2.member",
+  "phase2.sole.owner",
+  "phase2.accept.fail",
+  "phase2.accept",
+  "phase2.already.fail",
+  "phase2.already",
+  "phase2.decline.fail",
+  "phase2.decline",
+] as const;
+
+const PHASE2_EXAMPLE_FIXTURE_EMAIL = new RegExp(
+  `^(?:${PHASE2_EXAMPLE_FIXTURE_LOCAL_PARTS.map((localPart) => localPart.replace(/\./g, "\\.")).join("|")})\\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@example\\.com$`,
+);
+
+/**
+ * Suffix from `Date.now()-${Math.random().toString(36).slice(2, 8)}`,
+ * used by Phase1Tenant and Phase2Audit (and the same helper shape elsewhere).
+ */
+const GENERATED_FIXTURE_SUFFIX = /^\d+-[0-9a-z]{6}$/;
+
 /** Catalog plans created by billing integration fixtures (plan_code is stored upper-case). */
 export const TEST_FIXTURE_PLAN_CODE_PREFIX = "COMM-";
 
@@ -176,7 +203,21 @@ export const isFixtureCompanyName = (companyName: string): boolean =>
 
 export const isTestFixtureEmail = (email: string): boolean => {
   const normalized = email.trim().toLowerCase();
-  return TEST_FIXTURE_EMAIL_DOMAINS.some((domain) => normalized.endsWith(domain));
+  if (TEST_FIXTURE_EMAIL_DOMAINS.some((domain) => normalized.endsWith(domain))) {
+    return true;
+  }
+  return PHASE2_EXAMPLE_FIXTURE_EMAIL.test(normalized);
+};
+
+/** Name is `<registered prefix><digits>-<6 base36 chars>` and nothing else. */
+export const matchesGeneratedFixtureCompanyName = (companyName: string): boolean => {
+  const name = companyName.trim();
+  return FIXTURE_COMPANY_NAME_PREFIXES.some((prefix) => {
+    if (!name.startsWith(prefix)) {
+      return false;
+    }
+    return GENERATED_FIXTURE_SUFFIX.test(name.slice(prefix.length));
+  });
 };
 
 export type FixtureCompanyAudience = {
@@ -193,8 +234,9 @@ export type FixtureCompanyDisposition = {
 /**
  * Historical cleanup only. Ephemeral sweeps delete every prefix match.
  * A company with a non-test-domain member or invitation is never deleted.
- * Wider prefixes also require at least one test-domain email so an empty
- * real company is not removed just because its name shares a short prefix.
+ * A generated fixture name with no members and no invitations is deletable.
+ * A shorter prefix with an empty audience stays suspicious, so a real company
+ * that only shares the prefix is not removed.
  */
 export const classifyFixtureCompanyForHistoricalCleanup = (
   companyName: string,
@@ -219,6 +261,13 @@ export const classifyFixtureCompanyForHistoricalCleanup = (
     };
   }
   if (emails.length === 0) {
+    if (matchesGeneratedFixtureCompanyName(companyName)) {
+      return {
+        delete: true,
+        suspicious: false,
+        reason: "generated fixture name with no members or invitations",
+      };
+    }
     return {
       delete: false,
       suspicious: true,

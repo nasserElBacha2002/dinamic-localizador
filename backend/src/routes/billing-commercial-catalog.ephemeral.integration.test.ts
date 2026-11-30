@@ -614,11 +614,6 @@ describeEphemeral("billing commercial catalog admin ephemeral SQL proofs", () =>
       actorUserId: ACTOR_USER_ID,
       adminRequestKey: `pub-plan-${suffix}`,
     });
-    await billingCommercialAdminService.updatePlanMetadata(plan.id, {
-      isPublicForNewSubscription: true,
-      actorUserId: ACTOR_USER_ID,
-      adminRequestKey: `pub-visible-${suffix}`,
-    });
     const tier = await billingCommercialAdminService.createTier(plan.id, {
       tierCode: `PUBT_${suffix}`,
       displayName: "Public tier",
@@ -626,6 +621,20 @@ describeEphemeral("billing commercial catalog admin ephemeral SQL proofs", () =>
       seatMax: 50,
       actorUserId: ACTOR_USER_ID,
       adminRequestKey: `pub-tier-${suffix}`,
+    });
+    await billingCommercialAdminService.publishCatalogPriceVersion({
+      billingPlanTierId: tier.id,
+      amount: "50.000000",
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
+      actorUserId: ACTOR_USER_ID,
+      adminRequestKey: `pub-price-bootstrap-${suffix}`,
+    });
+    await billingCommercialAdminService.updatePlanMetadata(plan.id, {
+      isPublicForNewSubscription: true,
+      actorUserId: ACTOR_USER_ID,
+      adminRequestKey: `pub-visible-${suffix}`,
     });
     await billingCommercialAdminService.publishCatalogPriceVersion({
       billingPlanTierId: tier.id,
@@ -975,11 +984,6 @@ describeEphemeral("billing commercial catalog admin ephemeral SQL proofs", () =>
       actorUserId: ACTOR_USER_ID,
       adminRequestKey: `ns-plan-${suffix}`,
     });
-    await billingCommercialAdminService.updatePlanMetadata(plan.id, {
-      isPublicForNewSubscription: true,
-      actorUserId: ACTOR_USER_ID,
-      adminRequestKey: `ns-public-${suffix}`,
-    });
     const tier = await billingCommercialAdminService.createTier(plan.id, {
       tierCode: `NST_${suffix}`,
       displayName: "New sub tier",
@@ -987,6 +991,20 @@ describeEphemeral("billing commercial catalog admin ephemeral SQL proofs", () =>
       seatMax: 25,
       actorUserId: ACTOR_USER_ID,
       adminRequestKey: `ns-tier-${suffix}`,
+    });
+    await billingCommercialAdminService.publishCatalogPriceVersion({
+      billingPlanTierId: tier.id,
+      amount: "50.000000",
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
+      actorUserId: ACTOR_USER_ID,
+      adminRequestKey: `ns-price-bootstrap-${suffix}`,
+    });
+    await billingCommercialAdminService.updatePlanMetadata(plan.id, {
+      isPublicForNewSubscription: true,
+      actorUserId: ACTOR_USER_ID,
+      adminRequestKey: `ns-public-${suffix}`,
     });
     const effectiveFrom = new Date("2028-11-01T00:00:00.000Z");
     const published = await billingCommercialAdminService.publishCatalogPriceVersion({

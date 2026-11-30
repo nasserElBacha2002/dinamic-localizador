@@ -1,4 +1,5 @@
 import sql from "mssql";
+import { AppError } from "../../errors/app-error";
 import {
   BILLING_LAUNCH_PLAN_CODE,
   BILLING_LAUNCH_TIER_CODE,
@@ -15,7 +16,10 @@ import type {
   BillingPlanTier,
 } from "../../types/billing-catalog";
 import type { BillingSubscription, BillingSubscriptionWithTerms } from "../../types/billing-subscription";
-import { billingCatalogService } from "./billing-catalog.service";
+import {
+  billingCatalogService,
+  type BillingCatalogAdminMutationContext,
+} from "./billing-catalog.service";
 import { billingSubscriptionService } from "./billing-subscription.service";
 
 export interface BillingLaunchPlanSnapshot {
@@ -35,6 +39,24 @@ export interface CustomPlanSubscriptionRow {
   planKind: string;
   seatMax: number | null;
 }
+
+const toCatalogAdmin = (input: {
+  actorUserId: string;
+  adminRequestKey?: string | null;
+}): BillingCatalogAdminMutationContext => {
+  const adminRequestKey = input.adminRequestKey?.trim();
+  if (!adminRequestKey) {
+    throw new AppError(
+      400,
+      "BILLING_CATALOG_ADMIN_REQUEST_KEY_REQUIRED",
+      "adminRequestKey es obligatorio para mutaciones de catálogo.",
+    );
+  }
+  return {
+    actorUserId: input.actorUserId,
+    adminRequestKey,
+  };
+};
 
 /**
  * Backend support for future commercial administration (Fase 4 UI).
@@ -103,8 +125,14 @@ export const billingCommercialAdminService = {
     priceKind?: BillingPriceKind;
     effectiveFrom: Date;
     effectiveTo?: Date | null;
+    actorUserId: string;
+    adminRequestKey: string;
   }): Promise<BillingPlanPrice> {
-    return billingCatalogService.publishPriceVersion(input);
+    const { actorUserId, adminRequestKey, ...body } = input;
+    return billingCatalogService.publishPriceVersion({
+      ...body,
+      admin: toCatalogAdmin({ actorUserId, adminRequestKey }),
+    });
   },
 
   updatePlanMetadata(
@@ -112,12 +140,22 @@ export const billingCommercialAdminService = {
     input: {
       displayName?: string;
       description?: string | null;
+      marketingBadge?: string | null;
+      marketingDrive?: string | null;
+      marketingDescription?: string | null;
+      marketingFeatures?: string[] | null;
       sortOrder?: number;
       isActive?: boolean;
       isPublicForNewSubscription?: boolean;
+      actorUserId: string;
+      adminRequestKey: string;
     },
   ) {
-    return billingCatalogService.updatePlan(planId, input);
+    const { actorUserId, adminRequestKey, ...patch } = input;
+    return billingCatalogService.updatePlan(planId, {
+      ...patch,
+      admin: toCatalogAdmin({ actorUserId, adminRequestKey }),
+    });
   },
 
   updateTierMetadata(
@@ -128,9 +166,56 @@ export const billingCommercialAdminService = {
       seatMax?: number | null;
       sortOrder?: number;
       isActive?: boolean;
+      actorUserId: string;
+      adminRequestKey: string;
     },
   ) {
-    return billingCatalogService.updateTier(tierId, input);
+    const { actorUserId, adminRequestKey, ...patch } = input;
+    return billingCatalogService.updateTier(tierId, {
+      ...patch,
+      admin: toCatalogAdmin({ actorUserId, adminRequestKey }),
+    });
+  },
+
+  createPlan(input: {
+    planCode: string;
+    displayName: string;
+    description?: string | null;
+    marketingBadge?: string | null;
+    marketingDrive?: string | null;
+    marketingDescription?: string | null;
+    marketingFeatures?: string[] | null;
+    planKind?: BillingPlan["planKind"];
+    sortOrder?: number;
+    isActive?: boolean;
+    actorUserId: string;
+    adminRequestKey: string;
+  }): Promise<BillingPlan> {
+    const { actorUserId, adminRequestKey, ...body } = input;
+    return billingCatalogService.createPlan({
+      ...body,
+      admin: toCatalogAdmin({ actorUserId, adminRequestKey }),
+    });
+  },
+
+  createTier(
+    planId: string,
+    input: {
+      tierCode: string;
+      displayName: string;
+      seatMin: number;
+      seatMax: number | null;
+      sortOrder?: number;
+      isActive?: boolean;
+      actorUserId: string;
+      adminRequestKey: string;
+    },
+  ): Promise<BillingPlanTier> {
+    const { actorUserId, adminRequestKey, ...body } = input;
+    return billingCatalogService.createTier(planId, {
+      ...body,
+      admin: toCatalogAdmin({ actorUserId, adminRequestKey }),
+    });
   },
 
   listCompanySubscriptions(companyId: string): Promise<BillingSubscription[]> {

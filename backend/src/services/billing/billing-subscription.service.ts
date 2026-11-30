@@ -377,8 +377,12 @@ export const billingSubscriptionService = {
     };
     adminRequestKey?: string | null;
     transactionAudit?: BillingCommercialTransactionAudit;
+    enlistedTransaction?: sql.Transaction;
   }): Promise<BillingSubscriptionWithTermsResult> {
-    const company = await companyRepository.findById(input.companyId);
+    const company = await companyRepository.findById(
+      input.companyId,
+      input.enlistedTransaction,
+    );
     if (!company) {
       throw new AppError(404, "COMPANY_NOT_FOUND", "Empresa no encontrada.");
     }
@@ -525,9 +529,12 @@ export const billingSubscriptionService = {
       ? computeAdminSubscriptionCreateDigest(createSnapshot)
       : null;
 
+    const ownsTransaction = !input.enlistedTransaction;
     const pool = getPool();
-    const transaction = new sql.Transaction(pool);
-    await transaction.begin();
+    const transaction = input.enlistedTransaction ?? new sql.Transaction(pool);
+    if (ownsTransaction) {
+      await transaction.begin();
+    }
 
     try {
       await acquireTransactionAppLock(transaction, {
@@ -560,7 +567,9 @@ export const billingSubscriptionService = {
             createSnapshot,
           );
           if (matchedTerm) {
-            await transaction.commit();
+            if (ownsTransaction) {
+              await transaction.commit();
+            }
             return { ...existingSubscription, terms, idempotentReplay: true };
           }
           resumeSubscription = existingSubscription;
@@ -631,7 +640,9 @@ export const billingSubscriptionService = {
         );
         if (existingTerm) {
           assertExistingTermMatchesSnapshot(existingTerm, termSnapshot);
-          await transaction.commit();
+          if (ownsTransaction) {
+            await transaction.commit();
+          }
           return { ...subscription, terms: [existingTerm], idempotentReplay: true };
         }
       }
@@ -694,10 +705,14 @@ export const billingSubscriptionService = {
         );
       }
 
-      await transaction.commit();
+      if (ownsTransaction) {
+        await transaction.commit();
+      }
       return { ...subscription, terms: [term], idempotentReplay: false };
     } catch (error) {
-      await transaction.rollback();
+      if (ownsTransaction) {
+        await transaction.rollback();
+      }
       const mapped = mapDuplicateSubscription(error);
       if (mapped) {
         if (

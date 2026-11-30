@@ -13,18 +13,21 @@ export const userRepository = {
       email: string;
       passwordHash: string;
       role?: "ADMIN";
+      active?: boolean;
     },
     transaction?: sql.Transaction,
   ): Promise<User> {
+    const active = input.active ?? true;
     const result = await requestFrom(transaction)
       .input("name", sql.NVarChar(150), input.name)
       .input("email", sql.NVarChar(255), input.email)
       .input("passwordHash", sql.NVarChar(255), input.passwordHash)
       .input("role", sql.NVarChar(30), input.role ?? "ADMIN")
+      .input("active", sql.Bit, active ? 1 : 0)
       .query(`
-        INSERT INTO users (name, email, password_hash, role)
+        INSERT INTO users (name, email, password_hash, role, active)
         OUTPUT INSERTED.*
-        VALUES (@name, @email, @passwordHash, @role)
+        VALUES (@name, @email, @passwordHash, @role, @active)
       `);
 
     return mapUserRow(result.recordset[0] as Record<string, unknown>);
@@ -68,6 +71,19 @@ export const userRepository = {
     }
 
     return mapUserRow(result.recordset[0] as Record<string, unknown>);
+  },
+
+  async activateUser(id: string, transaction?: sql.Transaction): Promise<boolean> {
+    const result = await requestFrom(transaction)
+      .input("id", sql.UniqueIdentifier, id)
+      .query(`
+        UPDATE users
+        SET active = 1,
+            updated_at = SYSUTCDATETIME()
+        WHERE id = @id
+          AND active = 0
+      `);
+    return (result.rowsAffected[0] ?? 0) === 1;
   },
 
   async updateLastLogin(id: string, transaction?: sql.Transaction): Promise<void> {
@@ -361,6 +377,18 @@ export const userRepository = {
       SET ${sets.join(",\n          ")}
       WHERE id = @id
     `);
+  },
+
+  async findFirstActivePlatformAdmin(): Promise<User | null> {
+    const result = await getPool().request().query(`
+      SELECT TOP 1 *
+      FROM dbo.users
+      WHERE is_platform_admin = 1
+        AND active = 1
+      ORDER BY created_at ASC
+    `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapUserRow(row) : null;
   },
 };
 

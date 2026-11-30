@@ -4,6 +4,7 @@ import { asyncHandler } from "../middleware/async-handler";
 import { requirePlatformAdmin } from "../middleware/require-platform-admin";
 import { validate } from "../middleware/validate";
 import { createPlatformCompanySchema } from "../schemas/platform-company.schema";
+import { platformCompanyLookupQuerySchema } from "../schemas/platform-company-lookup.schema";
 import {
   companyIdParamsSchema,
   deactivatePlatformCompanySchema,
@@ -19,6 +20,12 @@ export const platformCompanyRouter = Router();
 platformCompanyRouter.use(asyncHandler(requirePlatformAdmin));
 
 platformCompanyRouter.get("/companies", asyncHandler(platformCompanyController.listCompanies));
+
+platformCompanyRouter.get(
+  "/companies/lookups",
+  validate(platformCompanyLookupQuerySchema, "query"),
+  asyncHandler(platformCompanyController.listCompanyLookups),
+);
 
 platformCompanyRouter.post(
   "/companies",

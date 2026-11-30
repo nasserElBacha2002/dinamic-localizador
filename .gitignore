@@ -131,6 +131,11 @@ audit/latest-diff.txt
 audit/latest-diffstat.txt
 audit/latest-status.txt
 audit/tenant-isolation-audit.txt
+# DIN-464 generated evidence (keep sources in repo; exclude local closure artifacts)
+audit/DIN-464/**/*
+!audit/DIN-464/
+!audit/DIN-464/**/.gitkeep
+
 # DIN-463 generated diff evidence (keep markdown reports; exclude nested historical diffs)
 audit/DIN-463/**/implementation-diff.txt
 audit/DIN-463/**/implementation-corrections-diff.txt

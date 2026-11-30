@@ -210,7 +210,7 @@ describeEphemeral("billing negotiated contract ephemeral SQL proofs", () => {
       actorUserId: ACTOR_USER_ID,
     });
 
-    await billingCommercialAdminService.publishCatalogPriceVersion({
+    await billingCatalogService.publishPriceVersion({
       billingPlanTierId: launchTierId,
       amount: "350.000000",
       currency: "USD",

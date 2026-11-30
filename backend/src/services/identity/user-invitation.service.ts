@@ -767,14 +767,18 @@ export const userInvitationService = {
         );
       } else {
         const existingUser = user!;
+        const tokenBoundPublicOwner =
+          invitation.targetUserId === existingUser.id && existingUser.active === false;
+
         if (!input.authenticatedUserId) {
-          throw new AppError(
-            401,
-            "AUTHENTICATION_REQUIRED",
-            "Iniciá sesión con la cuenta invitada para aceptar.",
-          );
-        }
-        if (input.authenticatedUserId !== existingUser.id) {
+          if (!tokenBoundPublicOwner) {
+            throw new AppError(
+              401,
+              "AUTHENTICATION_REQUIRED",
+              "Iniciá sesión con la cuenta invitada para aceptar.",
+            );
+          }
+        } else if (input.authenticatedUserId !== existingUser.id) {
           await logAuditSafe("user_invitation.identity_mismatch", () =>
             auditService.log(invitation.companyId, {
               entityType: "user_invitation",
@@ -790,6 +794,7 @@ export const userInvitationService = {
           );
         }
         user = existingUser;
+        await userRepository.activateUser(existingUser.id, transaction);
       }
 
       if (!user) {

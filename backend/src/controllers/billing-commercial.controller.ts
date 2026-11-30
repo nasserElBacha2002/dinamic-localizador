@@ -1,9 +1,19 @@
 import type { Request, Response } from "express";
 import type { BillingPeriod, BillingPriceKind } from "../constants/billing-catalog";
 import type { CommercialBenefitKind } from "../constants/billing-commercial-benefit";
+import type {
+  CreateBillingPlanBody,
+  CreateBillingPlanTierBody,
+  ListCommercialCatalogQuery,
+  PublishBillingCatalogPriceBody,
+  UpdateBillingPlanBody,
+  UpdateBillingPlanTierBody,
+} from "../schemas/billing-commercial-catalog.schema";
+import { billingCommercialAdminService } from "../services/billing/billing-commercial-admin.service";
 import { billingCommercialBenefitService } from "../services/billing/billing-commercial-benefit.service";
 import { billingNegotiatedContractService } from "../services/billing/billing-negotiated-contract.service";
 import { commercialSeatQuotaSettingsService } from "../services/billing/commercial-seat-quota-settings.service";
+import { parseStrictCommercialInstant } from "../utils/billing/commercial-instant";
 
 const parseDate = (value: string): Date => new Date(value);
 
@@ -151,5 +161,82 @@ export const billingCommercialController = {
       req.body,
     );
     res.status(200).json({ data });
+  },
+
+  async listCommercialCatalog(req: Request, res: Response) {
+    const query = req.validatedQuery as ListCommercialCatalogQuery;
+    const data = await billingCommercialAdminService.listCommercialCatalog({
+      at: query.at ? parseStrictCommercialInstant(query.at) : undefined,
+      activeOnly: query.activeOnly,
+    });
+    res.status(200).json({ data });
+  },
+
+  async createBillingPlan(req: Request, res: Response) {
+    const body = req.body as CreateBillingPlanBody;
+    const data = await billingCommercialAdminService.createPlan({
+      ...body,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(201).json({ data });
+  },
+
+  async updateBillingPlan(req: Request, res: Response) {
+    const planId = String(req.params.planId);
+    const body = req.body as UpdateBillingPlanBody;
+    const data = await billingCommercialAdminService.updatePlanMetadata(planId, {
+      ...body,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(200).json({ data });
+  },
+
+  async createBillingPlanTier(req: Request, res: Response) {
+    const planId = String(req.params.planId);
+    const body = req.body as CreateBillingPlanTierBody;
+    const data = await billingCommercialAdminService.createTier(planId, {
+      tierCode: body.tierCode,
+      displayName: body.displayName,
+      seatMin: body.seatMin,
+      seatMax: body.seatMax ?? null,
+      sortOrder: body.sortOrder,
+      isActive: body.isActive,
+      actorUserId: req.auth!.userId,
+      adminRequestKey: body.adminRequestKey,
+    });
+    res.status(201).json({ data });
+  },
+
+  async updateBillingPlanTier(req: Request, res: Response) {
+    const tierId = String(req.params.tierId);
+    const body = req.body as UpdateBillingPlanTierBody;
+    const data = await billingCommercialAdminService.updateTierMetadata(tierId, {
+      ...body,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(200).json({ data });
+  },
+
+  async listBillingTierPriceHistory(req: Request, res: Response) {
+    const tierId = String(req.params.tierId);
+    const data = await billingCommercialAdminService.listTierPriceHistory(tierId);
+    res.status(200).json({ data });
+  },
+
+  async publishBillingCatalogPrice(req: Request, res: Response) {
+    const tierId = String(req.params.tierId);
+    const body = req.body as PublishBillingCatalogPriceBody;
+    const data = await billingCommercialAdminService.publishCatalogPriceVersion({
+      billingPlanTierId: tierId,
+      amount: body.amount,
+      currency: body.currency,
+      billingPeriod: body.billingPeriod,
+      priceKind: body.priceKind,
+      effectiveFrom: parseStrictCommercialInstant(body.effectiveFrom),
+      effectiveTo: body.effectiveTo ? parseStrictCommercialInstant(body.effectiveTo) : null,
+      actorUserId: req.auth!.userId,
+      adminRequestKey: body.adminRequestKey,
+    });
+    res.status(201).json({ data });
   },
 };

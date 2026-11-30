@@ -85,3 +85,27 @@ describe("LoginPage 2FA branch", () => {
     assert.equal(localStorage.getItem("dinamic_auth_token"), null);
   });
 });
+
+describe("LoginPage public registration links", () => {
+  it("exposes company registration and plans links", () => {
+    const view = renderPage(<LoginPage />, {
+      route: "/login",
+      auth: { isAuthenticated: false, isLoading: false, user: null, token: null, login: async () => ({ requiresTwoFactor: false, token: "t", user: guestUser }) },
+    });
+    const links = view.getAllByRole("link");
+    assert.ok(
+      links.some(
+        (link) =>
+          /Registrá tu empresa/i.test(link.textContent ?? "") &&
+          (link.getAttribute("href") ?? "").includes("/registro"),
+      ),
+    );
+    assert.ok(
+      links.some(
+        (link) =>
+          /Ver planes disponibles/i.test(link.textContent ?? "") &&
+          (link.getAttribute("href") ?? "").includes("/registro"),
+      ),
+    );
+  });
+});

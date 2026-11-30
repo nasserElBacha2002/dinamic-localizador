@@ -4,6 +4,7 @@ import { z } from "zod";
 import { parseCorsOrigins } from "./cors-origins";
 import { resolveGoogleApplicationCredentialsPath } from "./resolve-gcp-credentials";
 import { DEFAULT_SYSTEM_LOGS_INFO_EVENT_ALLOWLIST_CSV } from "../constants/system-logs";
+import { resolvePublicCommercialCheckoutSimulationEnabled } from "./resolve-public-commercial-checkout-simulation";
 
 config();
 
@@ -121,6 +122,10 @@ const envSchema = z
     MARKETING_DEMO_RATE_LIMIT_MAX_PER_EMAIL: z.coerce.number().int().positive().default(3),
     /** Window to reject duplicate lead fingerprints (same person/company payload). */
     MARKETING_DEMO_DEDUP_WINDOW_MINUTES: z.coerce.number().int().positive().default(30),
+    /** Enables simulated checkout for public company registration (never active in production). */
+    PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
+    /** Optional actor for public registration provisioning (otherwise first active platform admin). */
+    PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
     /** Google Cloud Storage — absence attachments (optional until feature enabled). */
     GCS_PROJECT_ID: z.string().min(1).optional(),
     GCS_BUCKET_NAME: z.string().min(1).optional(),
@@ -615,8 +620,16 @@ const resolvedEmailTransport =
       ? "smtp"
       : "console");
 
+const resolvedPublicCommercialCheckoutSimulationEnabled =
+  resolvePublicCommercialCheckoutSimulationEnabled({
+    nodeEnv: parsed.data.NODE_ENV,
+    parsedFlag: parsed.data.PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED,
+    rawEnvValue: process.env.PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED,
+  });
+
 export const env = {
   ...parsed.data,
+  PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: resolvedPublicCommercialCheckoutSimulationEnabled,
   EMAIL_TRANSPORT: resolvedEmailTransport as "smtp" | "console" | "disabled",
   TWO_FACTOR_ENCRYPTION_KEY: parseTwoFactorEncryptionKey(
     parsed.data.TWO_FACTOR_ENCRYPTION_KEY,

@@ -2,7 +2,12 @@ import type { CompanyRole } from "./company-user";
 
 export type UserInvitationStatus = "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED" | "DECLINED";
 
-export type UserInvitationOrigin = "MANUAL" | "COMPANY_CREATE" | "RESEND" | "ADMIN";
+export type UserInvitationOrigin =
+  | "MANUAL"
+  | "COMPANY_CREATE"
+  | "RESEND"
+  | "ADMIN"
+  | "PUBLIC_COMPANY_REGISTRATION";
 
 export type InvitationPreviewStatus = "PENDING" | "INVALID";
 

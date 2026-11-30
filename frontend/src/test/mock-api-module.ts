@@ -102,10 +102,29 @@ export const ATTENDANCE_API_EXPORTS = [
 
 export const PLATFORM_COMPANIES_API_EXPORTS = [
   "getPlatformCompanies",
+  "getPlatformCompanyLookups",
   "createPlatformCompany",
   "deactivatePlatformCompany",
   "reactivatePlatformCompany",
   "getPlatformCompanyDeletionStatus",
+] as const;
+
+export const BILLING_COMPANY_COMMERCIAL_API_EXPORTS = [
+  "getCompanyCommercialContracts",
+  "listCompanyCommercialBenefits",
+  "createNegotiatedAgreement",
+  "modifyContractualTerms",
+  "registerCommercialBenefit",
+] as const;
+
+export const BILLING_COMMERCIAL_CATALOG_API_EXPORTS = [
+  "getCommercialCatalog",
+  "createBillingPlan",
+  "updateBillingPlan",
+  "createBillingPlanTier",
+  "updateBillingPlanTier",
+  "listBillingTierPriceHistory",
+  "publishBillingCatalogPrice",
 ] as const;
 
 export const EMPLOYEES_API_EXPORTS = [

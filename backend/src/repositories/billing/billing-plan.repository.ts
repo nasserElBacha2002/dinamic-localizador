@@ -6,6 +6,11 @@ import {
 } from "../../constants/billing-catalog";
 import { getPool } from "../../database/connection";
 import type { BillingPlan } from "../../types/billing-catalog";
+import {
+  normalizeMarketingText,
+  parseBillingPlanMarketingFeatures,
+  serializeBillingPlanMarketingFeatures,
+} from "../../utils/billing/billing-plan-marketing";
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 
 const toIso = (value: Date | string): string =>
@@ -22,6 +27,10 @@ const mapRow = (row: Record<string, unknown>): BillingPlan => ({
   isPublicForNewSubscription: Boolean(
     row.is_public_for_new_subscription ?? row.isPublicForNewSubscription ?? false,
   ),
+  marketingBadge: row.marketing_badge ? String(row.marketing_badge) : null,
+  marketingDrive: row.marketing_drive ? String(row.marketing_drive) : null,
+  marketingDescription: row.marketing_description ? String(row.marketing_description) : null,
+  marketingFeatures: parseBillingPlanMarketingFeatures(row.marketing_features_json),
   createdAt: toIso(row.created_at as Date | string),
   updatedAt: toIso(row.updated_at as Date | string),
 });
@@ -107,6 +116,10 @@ export const billingPlanRepository = {
     planCode: string;
     displayName: string;
     description?: string | null;
+    marketingBadge?: string | null;
+    marketingDrive?: string | null;
+    marketingDescription?: string | null;
+    marketingFeatures?: string[] | null;
     planKind?: BillingPlanKind;
     sortOrder?: number;
     isActive?: boolean;
@@ -115,6 +128,10 @@ export const billingPlanRepository = {
     const pool = getPool();
     const planId = randomUUID();
     const planKind = assertPlanKind(input.planKind ?? "STANDARD");
+    const marketingBadge = normalizeMarketingText(input.marketingBadge);
+    const marketingDrive = normalizeMarketingText(input.marketingDrive);
+    const marketingDescription = normalizeMarketingText(input.marketingDescription);
+    const marketingFeaturesJson = serializeBillingPlanMarketingFeatures(input.marketingFeatures);
 
     try {
       const result = await pool
@@ -131,6 +148,10 @@ export const billingPlanRepository = {
           sql.Bit,
           input.isPublicForNewSubscription === true ? 1 : 0,
         )
+        .input("marketingBadge", sql.NVarChar(80), marketingBadge)
+        .input("marketingDrive", sql.NVarChar(200), marketingDrive)
+        .input("marketingDescription", sql.NVarChar(500), marketingDescription)
+        .input("marketingFeaturesJson", sql.NVarChar(sql.MAX), marketingFeaturesJson)
         .query(`
           INSERT INTO dbo.billing_plans (
             id,
@@ -140,7 +161,11 @@ export const billingPlanRepository = {
             plan_kind,
             sort_order,
             is_active,
-            is_public_for_new_subscription
+            is_public_for_new_subscription,
+            marketing_badge,
+            marketing_drive,
+            marketing_description,
+            marketing_features_json
           )
           OUTPUT INSERTED.*
           VALUES (
@@ -151,7 +176,11 @@ export const billingPlanRepository = {
             @planKind,
             @sortOrder,
             @isActive,
-            @isPublicForNewSubscription
+            @isPublicForNewSubscription,
+            @marketingBadge,
+            @marketingDrive,
+            @marketingDescription,
+            @marketingFeaturesJson
           )
         `);
       return mapRow(result.recordset[0] as Record<string, unknown>);
@@ -169,6 +198,10 @@ export const billingPlanRepository = {
       planCode: string;
       displayName: string;
       description?: string | null;
+      marketingBadge?: string | null;
+      marketingDrive?: string | null;
+      marketingDescription?: string | null;
+      marketingFeatures?: string[] | null;
       planKind?: BillingPlanKind;
       sortOrder?: number;
       isActive?: boolean;
@@ -177,6 +210,10 @@ export const billingPlanRepository = {
   ): Promise<BillingPlan> {
     const planId = randomUUID();
     const planKind = assertPlanKind(input.planKind ?? "STANDARD");
+    const marketingBadge = normalizeMarketingText(input.marketingBadge);
+    const marketingDrive = normalizeMarketingText(input.marketingDrive);
+    const marketingDescription = normalizeMarketingText(input.marketingDescription);
+    const marketingFeaturesJson = serializeBillingPlanMarketingFeatures(input.marketingFeatures);
 
     const result = await new sql.Request(transaction)
       .input("planId", sql.UniqueIdentifier, planId)
@@ -191,6 +228,10 @@ export const billingPlanRepository = {
         sql.Bit,
         input.isPublicForNewSubscription === true ? 1 : 0,
       )
+      .input("marketingBadge", sql.NVarChar(80), marketingBadge)
+      .input("marketingDrive", sql.NVarChar(200), marketingDrive)
+      .input("marketingDescription", sql.NVarChar(500), marketingDescription)
+      .input("marketingFeaturesJson", sql.NVarChar(sql.MAX), marketingFeaturesJson)
       .query(`
         INSERT INTO dbo.billing_plans (
           id,
@@ -200,7 +241,11 @@ export const billingPlanRepository = {
           plan_kind,
           sort_order,
           is_active,
-          is_public_for_new_subscription
+          is_public_for_new_subscription,
+          marketing_badge,
+          marketing_drive,
+          marketing_description,
+          marketing_features_json
         )
         OUTPUT INSERTED.*
         VALUES (
@@ -211,7 +256,11 @@ export const billingPlanRepository = {
           @planKind,
           @sortOrder,
           @isActive,
-          @isPublicForNewSubscription
+          @isPublicForNewSubscription,
+          @marketingBadge,
+          @marketingDrive,
+          @marketingDescription,
+          @marketingFeaturesJson
         )
       `);
 
@@ -235,7 +284,8 @@ export const billingPlanRepository = {
       `);
   },
 
-  async updateMetadata(
+  async updateMetadataInTransaction(
+    transaction: sql.Transaction,
     planId: string,
     input: {
       displayName?: string;
@@ -244,45 +294,80 @@ export const billingPlanRepository = {
       sortOrder?: number;
       isActive?: boolean;
       isPublicForNewSubscription?: boolean;
+      marketingBadge?: string | null;
+      marketingDrive?: string | null;
+      marketingDescription?: string | null;
+      marketingFeatures?: string[] | null;
     },
-  ): Promise<BillingPlan> {
-    const pool = getPool();
-    const existing = await this.findById(planId);
-    if (!existing) {
+  ): Promise<{ previous: BillingPlan; updated: BillingPlan }> {
+    const existing = await new sql.Request(transaction)
+      .input("planId", sql.UniqueIdentifier, planId)
+      .query(`
+        SELECT TOP 1 *
+        FROM dbo.billing_plans WITH (UPDLOCK, ROWLOCK)
+        WHERE id = @planId
+      `);
+    const existingRow = existing.recordset[0] as Record<string, unknown> | undefined;
+    if (!existingRow) {
       throw new Error("Billing plan not found");
     }
+    const mappedExisting = mapRow(existingRow);
+    const planKind = input.planKind ? assertPlanKind(input.planKind) : mappedExisting.planKind;
+    const marketingBadge =
+      input.marketingBadge === undefined
+        ? mappedExisting.marketingBadge
+        : normalizeMarketingText(input.marketingBadge);
+    const marketingDrive =
+      input.marketingDrive === undefined
+        ? mappedExisting.marketingDrive
+        : normalizeMarketingText(input.marketingDrive);
+    const marketingDescription =
+      input.marketingDescription === undefined
+        ? mappedExisting.marketingDescription
+        : normalizeMarketingText(input.marketingDescription);
+    const marketingFeaturesJson =
+      input.marketingFeatures === undefined
+        ? serializeBillingPlanMarketingFeatures(mappedExisting.marketingFeatures)
+        : serializeBillingPlanMarketingFeatures(input.marketingFeatures);
 
-    const planKind = input.planKind ? assertPlanKind(input.planKind) : existing.planKind;
-
-    const result = await pool
-      .request()
+    const result = await new sql.Request(transaction)
       .input("planId", sql.UniqueIdentifier, planId)
-      .input("displayName", sql.NVarChar(120), input.displayName?.trim() ?? existing.displayName)
+      .input("displayName", sql.NVarChar(120), input.displayName?.trim() ?? mappedExisting.displayName)
       .input(
         "description",
         sql.NVarChar(500),
         input.description === undefined
-          ? existing.description
+          ? mappedExisting.description
           : input.description?.trim() || null,
       )
       .input("planKind", sql.NVarChar(20), planKind)
-      .input("sortOrder", sql.Int, input.sortOrder ?? existing.sortOrder)
+      .input("sortOrder", sql.Int, input.sortOrder ?? mappedExisting.sortOrder)
       .input(
         "isActive",
         sql.Bit,
-        input.isActive === undefined ? (existing.isActive ? 1 : 0) : input.isActive ? 1 : 0,
+        input.isActive === undefined
+          ? mappedExisting.isActive
+            ? 1
+            : 0
+          : input.isActive
+            ? 1
+            : 0,
       )
       .input(
         "isPublicForNewSubscription",
         sql.Bit,
         input.isPublicForNewSubscription === undefined
-          ? existing.isPublicForNewSubscription
+          ? mappedExisting.isPublicForNewSubscription
             ? 1
             : 0
           : input.isPublicForNewSubscription
             ? 1
             : 0,
       )
+      .input("marketingBadge", sql.NVarChar(80), marketingBadge)
+      .input("marketingDrive", sql.NVarChar(200), marketingDrive)
+      .input("marketingDescription", sql.NVarChar(500), marketingDescription)
+      .input("marketingFeaturesJson", sql.NVarChar(sql.MAX), marketingFeaturesJson)
       .query(`
         UPDATE dbo.billing_plans
         SET
@@ -292,11 +377,46 @@ export const billingPlanRepository = {
           sort_order = @sortOrder,
           is_active = @isActive,
           is_public_for_new_subscription = @isPublicForNewSubscription,
+          marketing_badge = @marketingBadge,
+          marketing_drive = @marketingDrive,
+          marketing_description = @marketingDescription,
+          marketing_features_json = @marketingFeaturesJson,
           updated_at = SYSUTCDATETIME()
         OUTPUT INSERTED.*
         WHERE id = @planId
       `);
 
-    return mapRow(result.recordset[0] as Record<string, unknown>);
+    return {
+      previous: mappedExisting,
+      updated: mapRow(result.recordset[0] as Record<string, unknown>),
+    };
+  },
+
+  async updateMetadata(
+    planId: string,
+    input: {
+      displayName?: string;
+      description?: string | null;
+      planKind?: BillingPlanKind;
+      sortOrder?: number;
+      isActive?: boolean;
+      isPublicForNewSubscription?: boolean;
+      marketingBadge?: string | null;
+      marketingDrive?: string | null;
+      marketingDescription?: string | null;
+      marketingFeatures?: string[] | null;
+    },
+  ): Promise<BillingPlan> {
+    const pool = getPool();
+    const transaction = new sql.Transaction(pool);
+    await transaction.begin();
+    try {
+      const { updated } = await this.updateMetadataInTransaction(transaction, planId, input);
+      await transaction.commit();
+      return updated;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
   },
 };

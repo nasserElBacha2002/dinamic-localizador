@@ -178,6 +178,11 @@ export const bootstrapEphemeralBillingSchema = async (
     "167_billing_company_exemptions_immutability_hardening.sql",
     "168_billing_subscription_term_commercial_benefit.sql",
     "169_billing_company_exemptions_immutability_complete.sql",
+    "176_billing_catalog_admin_platform_controls.sql",
+    "177_company_registration_requests.sql",
+    "178_company_registration_checkout.sql",
+    "179_billing_plan_public_marketing.sql",
+    "180_user_invitations_public_company_registration_origin.sql",
   ] as const;
 
   for (const migrationFile of billingMigrationFiles) {

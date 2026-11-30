@@ -135,6 +135,9 @@ export const operationChargeAssignmentLockResource = (
 ): string => `op-charge:${companyId}:${operationId}:${userId}`.toLowerCase();
 
 /** Serializes user ↔ employee link create/replace for one user in a company. */
+export const publicCompanyRegistrationLockResource = (idempotencyKey: string): string =>
+  `public-reg:${idempotencyKey.trim().toLowerCase()}`;
+
 export const companyUserEmployeeLinkLockResource = (
   companyId: string,
   userId: string,

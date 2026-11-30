@@ -1,5 +1,6 @@
 import sql from "mssql";
 import { env } from "../config/env";
+import { assertTestRuntimeDatabaseAllowed } from "../test-helpers/test-database-guard";
 
 const parseBooleanEnv = (value: string | undefined, fallback: boolean): boolean => {
   if (value === undefined || value.trim() === "") {
@@ -40,6 +41,8 @@ const resolvePoolConfig = (): sql.config => {
   const trustServerCertificate = useRuntimeEnv
     ? parseBooleanEnv(process.env.DB_TRUST_SERVER_CERTIFICATE, env.DB_TRUST_SERVER_CERTIFICATE)
     : env.DB_TRUST_SERVER_CERTIFICATE;
+
+  assertTestRuntimeDatabaseAllowed(database);
 
   return {
     server,

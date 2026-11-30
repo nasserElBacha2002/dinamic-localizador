@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import sql from "mssql";
 import { getPool } from "../../database/connection";
+import { sweepFixtureCompaniesByPrefix } from "../../test-helpers/integration-cleanup";
 import {
   createIntegrationFixtureTracker,
   describeDatabaseIntegration,
@@ -41,8 +42,15 @@ describeDatabaseIntegration("billing company exemption repository transactions",
   });
 
   after(async () => {
-    await fixtures.cleanup();
-    await teardownDatabaseIntegration();
+    try {
+      await fixtures.cleanup();
+    } finally {
+      try {
+        await sweepFixtureCompaniesByPrefix();
+      } finally {
+        await teardownDatabaseIntegration();
+      }
+    }
   });
 
   const seedCompany = async () => {

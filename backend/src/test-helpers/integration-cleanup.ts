@@ -1,10 +1,50 @@
+import { getPool } from "../database/connection";
 import {
   deleteCompanyCascade,
   deleteEmployeeCascade,
   deleteOperationCascade,
 } from "./integration-entity-cascade";
+import { fixtureCompanyNameSqlPredicate } from "./fixture-company-patterns";
 
 export { deleteCompanyCascade, deleteEmployeeCascade, deleteOperationCascade };
+
+export type FixtureCompanyRow = { id: string; name: string };
+
+export const listFixtureCompaniesByPrefix = async (): Promise<FixtureCompanyRow[]> => {
+  const result = await getPool().request().query(`
+    SELECT c.id, c.name
+    FROM companies c
+    WHERE ${fixtureCompanyNameSqlPredicate("c.name")}
+    ORDER BY c.name
+  `);
+  return (result.recordset as Array<{ id: string; name: string }>).map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+  }));
+};
+
+/** Deletes every company whose name matches a sweep prefix. For the ephemeral test database. */
+export const sweepFixtureCompaniesByPrefix = async (): Promise<FixtureCompanyRow[]> => {
+  const rows = await listFixtureCompaniesByPrefix();
+  for (const row of rows) {
+    await deleteCompanyCascade(row.id);
+  }
+  return rows;
+};
+
+export const assertNoFixtureCompaniesRemain = async (): Promise<void> => {
+  const rows = await listFixtureCompaniesByPrefix();
+  if (rows.length === 0) {
+    return;
+  }
+  const sample = rows
+    .slice(0, 20)
+    .map((row) => `${row.name} (${row.id})`)
+    .join("; ");
+  throw new Error(
+    `Fixture companies still present after integration tests (${rows.length}): ${sample}`,
+  );
+};
 
 export interface IntegrationFixtureTracker {
   trackOperation: (companyId: string, operationId: string) => void;

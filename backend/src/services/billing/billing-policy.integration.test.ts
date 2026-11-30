@@ -8,6 +8,7 @@ import sql from "mssql";
 import { getPool } from "../../database/connection";
 import { PROTECTED_STRATEGIC_COMPANY_EXEMPTIONS } from "../../constants/billing-company-exemption";
 import { companyRepository } from "../../repositories/companies/company.repository";
+import { sweepFixtureCompaniesByPrefix } from "../../test-helpers/integration-cleanup";
 import {
   createIntegrationFixtureTracker,
   describeDatabaseIntegration,
@@ -44,41 +45,49 @@ describeDatabaseIntegration("billing policy and company exemptions", () => {
   });
 
   after(async () => {
-    const pool = getPool();
+    try {
+      const pool = getPool();
 
-    for (const subscriptionId of createdSubscriptionIds.reverse()) {
-      await pool
-        .request()
-        .input("subscriptionId", sql.UniqueIdentifier, subscriptionId)
-        .query(`
-          DELETE FROM dbo.billing_subscription_terms WHERE billing_subscription_id = @subscriptionId;
-          DELETE FROM dbo.billing_subscriptions WHERE id = @subscriptionId;
-        `);
+      for (const subscriptionId of createdSubscriptionIds.reverse()) {
+        await pool
+          .request()
+          .input("subscriptionId", sql.UniqueIdentifier, subscriptionId)
+          .query(`
+            DELETE FROM dbo.billing_subscription_terms WHERE billing_subscription_id = @subscriptionId;
+            DELETE FROM dbo.billing_subscriptions WHERE id = @subscriptionId;
+          `);
+      }
+
+      for (const planId of createdPlanIds.reverse()) {
+        await pool
+          .request()
+          .input("planId", sql.UniqueIdentifier, planId)
+          .query(`
+            DELETE FROM dbo.billing_plan_prices
+            WHERE billing_plan_tier_id IN (
+              SELECT id FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId
+            );
+            DELETE FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId;
+            DELETE FROM dbo.billing_plans WHERE id = @planId;
+          `);
+      }
+
+      assert.equal(
+        await countAllDisposableSeedExemptions(),
+        disposableSeedExemptionBaseline,
+        "suite must not introduce DISPOSABLE_SEED exemption rows",
+      );
+    } finally {
+      try {
+        await fixtures.cleanup();
+      } finally {
+        try {
+          await sweepFixtureCompaniesByPrefix();
+        } finally {
+          await teardownDatabaseIntegration();
+        }
+      }
     }
-
-    for (const planId of createdPlanIds.reverse()) {
-      await pool
-        .request()
-        .input("planId", sql.UniqueIdentifier, planId)
-        .query(`
-          DELETE FROM dbo.billing_plan_prices
-          WHERE billing_plan_tier_id IN (
-            SELECT id FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId
-          );
-          DELETE FROM dbo.billing_plan_tiers WHERE billing_plan_id = @planId;
-          DELETE FROM dbo.billing_plans WHERE id = @planId;
-        `);
-    }
-
-    await fixtures.cleanup();
-
-    assert.equal(
-      await countAllDisposableSeedExemptions(),
-      disposableSeedExemptionBaseline,
-      "suite must not introduce DISPOSABLE_SEED exemption rows",
-    );
-
-    await teardownDatabaseIntegration();
   });
 
   const seedRegularCompany = async () => {

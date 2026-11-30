@@ -45,6 +45,8 @@ services:
         max-file: "3"
     environment:
       NODE_ENV: ${NODE_ENV:?NODE_ENV is required}
+      PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: "false"
+      PUBLIC_REGISTRATION_ACTOR_USER_ID: ${PUBLIC_REGISTRATION_ACTOR_USER_ID:-}
       PORT: ${BACKEND_INTERNAL_PORT:?BACKEND_INTERNAL_PORT is required}
       TZ: ${TZ:?TZ is required}
       FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}

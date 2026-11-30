@@ -33,6 +33,48 @@ export function getApiErrorMessage(error: unknown, fallback = "Ocurrió un error
   return fallback;
 }
 
+/** Network / gateway failures where the server outcome is unknown (safe to retry same adminRequestKey). */
+export function isUncertainCatalogMutationError(error: unknown): boolean {
+  const parsed = parseApiError(error);
+  if (parsed.code === "NETWORK_ERROR") {
+    return true;
+  }
+  return (
+    parsed.status === 408 ||
+    parsed.status === 500 ||
+    parsed.status === 502 ||
+    parsed.status === 503 ||
+    parsed.status === 504
+  );
+}
+
+/** Response indicates the server evaluated and rejected the mutation payload (outcome known). */
+const NON_DEFINITIVE_CONFLICT_CODES = new Set(["BILLING_CATALOG_ADMIN_REQUEST_EXISTS"]);
+
+export function isDefinitiveCatalogMutationError(error: unknown): boolean {
+  const parsed = parseApiError(error);
+  if (parsed.code === "VALIDATION_ERROR") {
+    return true;
+  }
+  if (parsed.status === 409 && NON_DEFINITIVE_CONFLICT_CODES.has(parsed.code)) {
+    return false;
+  }
+  if (parsed.status === 400 || parsed.status === 409 || parsed.status === 422) {
+    return true;
+  }
+  return false;
+}
+
+export function shouldPreserveUncertainCatalogIntent(error: unknown, boundRetry: boolean): boolean {
+  if (isUncertainCatalogMutationError(error)) {
+    return true;
+  }
+  if (!boundRetry) {
+    return false;
+  }
+  return !isDefinitiveCatalogMutationError(error);
+}
+
 export function getApiErrorCode(error: unknown): string | undefined {
   if (error instanceof ApiError) {
     return error.code;

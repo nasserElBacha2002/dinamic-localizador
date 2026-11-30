@@ -13,6 +13,10 @@ export interface BillingPlan {
   sortOrder: number;
   isActive: boolean;
   isPublicForNewSubscription: boolean;
+  marketingBadge: string | null;
+  marketingDrive: string | null;
+  marketingDescription: string | null;
+  marketingFeatures: string[];
   createdAt: string;
   updatedAt: string;
 }

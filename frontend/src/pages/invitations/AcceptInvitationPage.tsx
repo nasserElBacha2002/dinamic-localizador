@@ -197,6 +197,16 @@ export function AcceptInvitationPage() {
         passwordConfirmation: registration?.passwordConfirmation,
       });
 
+      if (preview.origin === "PUBLIC_COMPANY_REGISTRATION" && !isAuthenticated) {
+        clearPersistedInvitationToken();
+        notifications.show({
+          color: "green",
+          message: "Correo confirmado. Iniciá sesión con tu contraseña para acceder a la empresa.",
+        });
+        navigate("/login", { replace: true });
+        return;
+      }
+
       const loginEmail =
         preview.userExists && user?.email
           ? user.email
@@ -359,7 +369,25 @@ export function AcceptInvitationPage() {
           </form>
         ) : null}
 
-        {preview.userExists && !isAuthenticated ? (
+        {preview.userExists &&
+        !isAuthenticated &&
+        preview.origin === "PUBLIC_COMPANY_REGISTRATION" ? (
+          <Stack gap="sm">
+            <Text size="sm">
+              Confirmá tu correo para activar el acceso a {preview.companyName}. Tu contraseña ya
+              quedó registrada al contratar.
+            </Text>
+            <Button
+              loading={submitting}
+              loaderProps={{ type: "dots" }}
+              onClick={() => void runAccept()}
+            >
+              Confirmar correo y activar acceso
+            </Button>
+          </Stack>
+        ) : null}
+
+        {preview.userExists && !isAuthenticated && preview.origin !== "PUBLIC_COMPANY_REGISTRATION" ? (
           <Alert color="info" variant="light" title="Ya tenés cuenta">
             <Stack gap="xs">
               <Text size="sm">

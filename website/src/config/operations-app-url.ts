@@ -19,3 +19,27 @@ export function getOperationsLoginUrl(): string {
   }
   return `${base}/login`;
 }
+
+export function buildOperationsRegistrationUrl(query?: {
+  planId?: string;
+  tierId?: string;
+  priceId?: string;
+}): string {
+  const base = getOperationsAppUrl();
+  const path = "/registro";
+  const params = new URLSearchParams();
+  if (query?.planId) {
+    params.set("planId", query.planId);
+  }
+  if (query?.tierId) {
+    params.set("tierId", query.tierId);
+  }
+  if (query?.priceId) {
+    params.set("priceId", query.priceId);
+  }
+  const suffix = params.toString() ? `${path}?${params.toString()}` : path;
+  if (!base) {
+    return suffix;
+  }
+  return `${base}${suffix}`;
+}

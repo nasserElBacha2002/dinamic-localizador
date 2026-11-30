@@ -32,6 +32,60 @@ import {
   billingPlanTierLockResource,
 } from "../../utils/sql-app-lock";
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
+import { BILLING_CATALOG_AUDIT_ACTIONS } from "../../constants/billing-catalog-admin";
+import {
+  computeCreatePlanDigest,
+  computeCreateTierDigest,
+  computePublishPriceDigest,
+  computeUpdatePlanDigest,
+  computeUpdateTierDigest,
+} from "../../utils/billing/billing-catalog-admin-idempotency";
+import {
+  finalizeCatalogAdminMutation,
+  recoverCatalogAdminIdempotentReplay,
+  resolveCatalogAdminIdempotentReplay,
+  type BillingCatalogAdminMutationContext,
+} from "../../utils/billing/billing-catalog-admin-mutation";
+import { assertPlanEligibleForPublicNewSubscription } from "../../utils/billing/public-offering-eligibility";
+
+export type { BillingCatalogAdminMutationContext };
+
+const planAuditSnapshot = (plan: BillingPlan): Record<string, unknown> => ({
+  planId: plan.id,
+  planCode: plan.planCode,
+  displayName: plan.displayName,
+  description: plan.description,
+  planKind: plan.planKind,
+  sortOrder: plan.sortOrder,
+  isActive: plan.isActive,
+  isPublicForNewSubscription: plan.isPublicForNewSubscription,
+  marketingBadge: plan.marketingBadge,
+  marketingDrive: plan.marketingDrive,
+  marketingDescription: plan.marketingDescription,
+  marketingFeatures: plan.marketingFeatures,
+});
+
+const tierAuditSnapshot = (tier: BillingPlanTier): Record<string, unknown> => ({
+  tierId: tier.id,
+  billingPlanId: tier.billingPlanId,
+  tierCode: tier.tierCode,
+  displayName: tier.displayName,
+  seatMin: tier.seatMin,
+  seatMax: tier.seatMax,
+  sortOrder: tier.sortOrder,
+  isActive: tier.isActive,
+});
+
+const priceAuditSnapshot = (price: BillingPlanPrice): Record<string, unknown> => ({
+  priceId: price.id,
+  billingPlanTierId: price.billingPlanTierId,
+  amount: price.amount,
+  currency: price.currency,
+  billingPeriod: price.billingPeriod,
+  priceKind: price.priceKind,
+  effectiveFrom: price.effectiveFrom,
+  effectiveTo: price.effectiveTo,
+});
 
 const assertBillingPeriod = (billingPeriod: string): BillingPeriod => {
   if (!BILLING_PERIODS.includes(billingPeriod as BillingPeriod)) {
@@ -154,19 +208,77 @@ export const billingCatalogService = {
     planCode: string;
     displayName: string;
     description?: string | null;
+    marketingBadge?: string | null;
+    marketingDrive?: string | null;
+    marketingDescription?: string | null;
+    marketingFeatures?: string[] | null;
     planKind?: BillingPlanKind;
     sortOrder?: number;
     isActive?: boolean;
+    admin?: BillingCatalogAdminMutationContext;
   }): Promise<BillingPlan> {
+    const normalizedInput = {
+      planCode: normalizePlanCode(input.planCode),
+      displayName: input.displayName,
+      description: input.description,
+      marketingBadge: input.marketingBadge,
+      marketingDrive: input.marketingDrive,
+      marketingDescription: input.marketingDescription,
+      marketingFeatures: input.marketingFeatures,
+      planKind: input.planKind ? assertPlanKind(input.planKind) : ("STANDARD" as BillingPlanKind),
+      sortOrder: input.sortOrder,
+      isActive: input.isActive,
+    };
+    const digest = computeCreatePlanDigest(normalizedInput);
+
+    if (input.admin) {
+      const pool = getPool();
+      const transaction = new sql.Transaction(pool);
+      await transaction.begin();
+      try {
+        const replay = await resolveCatalogAdminIdempotentReplay<BillingPlan>(transaction, {
+          admin: input.admin,
+          digest,
+        });
+        if (replay) {
+          await transaction.commit();
+          return replay;
+        }
+
+        const plan = await billingPlanRepository.insertInTransaction(transaction, normalizedInput);
+        await finalizeCatalogAdminMutation(transaction, {
+          ...input.admin,
+          operation: "CREATE_PLAN",
+          digest,
+          entityType: "billing_plan",
+          entityId: plan.id,
+          action: BILLING_CATALOG_AUDIT_ACTIONS.PLAN_CREATED,
+          previousData: null,
+          newData: planAuditSnapshot(plan),
+          resultEntity: plan,
+        });
+        await transaction.commit();
+        return plan;
+      } catch (error) {
+        await transaction.rollback();
+        const replay = await recoverCatalogAdminIdempotentReplay<BillingPlan>(
+          input.admin,
+          digest,
+          error,
+        );
+        if (replay) {
+          return replay;
+        }
+        const mapped = mapDuplicatePlanCode(error);
+        if (mapped) {
+          throw mapped;
+        }
+        throw error;
+      }
+    }
+
     try {
-      return await billingPlanRepository.insert({
-        planCode: normalizePlanCode(input.planCode),
-        displayName: input.displayName,
-        description: input.description,
-        planKind: input.planKind ? assertPlanKind(input.planKind) : "STANDARD",
-        sortOrder: input.sortOrder,
-        isActive: input.isActive,
-      });
+      return await billingPlanRepository.insert(normalizedInput);
     } catch (error) {
       const mapped = mapDuplicatePlanCode(error);
       if (mapped) {
@@ -185,17 +297,106 @@ export const billingCatalogService = {
       sortOrder?: number;
       isActive?: boolean;
       isPublicForNewSubscription?: boolean;
+      marketingBadge?: string | null;
+      marketingDrive?: string | null;
+      marketingDescription?: string | null;
+      marketingFeatures?: string[] | null;
+      admin?: BillingCatalogAdminMutationContext;
     },
   ): Promise<BillingPlan> {
+    const patch = {
+      displayName: input.displayName,
+      description: input.description,
+      planKind: input.planKind ? assertPlanKind(input.planKind) : undefined,
+      sortOrder: input.sortOrder,
+      isActive: input.isActive,
+      isPublicForNewSubscription: input.isPublicForNewSubscription,
+      marketingBadge: input.marketingBadge,
+      marketingDrive: input.marketingDrive,
+      marketingDescription: input.marketingDescription,
+      marketingFeatures: input.marketingFeatures,
+    };
+
+    if (input.isPublicForNewSubscription === true) {
+      const existingForEligibility = await billingPlanRepository.findById(planId);
+      if (!existingForEligibility) {
+        throw new AppError(404, "BILLING_PLAN_NOT_FOUND", "Plan comercial no encontrado.");
+      }
+      const planKind = patch.planKind ?? existingForEligibility.planKind;
+      await assertPlanEligibleForPublicNewSubscription(
+        { id: existingForEligibility.id, planKind },
+        new Date(),
+      );
+    }
+
+    const digest = computeUpdatePlanDigest(planId, {
+      displayName: patch.displayName,
+      description: patch.description,
+      marketingBadge: patch.marketingBadge,
+      marketingDrive: patch.marketingDrive,
+      marketingDescription: patch.marketingDescription,
+      marketingFeatures: patch.marketingFeatures,
+      planKind: patch.planKind,
+      sortOrder: patch.sortOrder,
+      isActive: patch.isActive,
+      isPublicForNewSubscription: patch.isPublicForNewSubscription,
+    });
+
+    if (input.admin) {
+      const pool = getPool();
+      const transaction = new sql.Transaction(pool);
+      await transaction.begin();
+      try {
+        const replay = await resolveCatalogAdminIdempotentReplay<BillingPlan>(transaction, {
+          admin: input.admin,
+          digest,
+        });
+        if (replay) {
+          await transaction.commit();
+          return replay;
+        }
+
+        const { previous, updated } = await billingPlanRepository.updateMetadataInTransaction(
+          transaction,
+          planId,
+          patch,
+        );
+        await finalizeCatalogAdminMutation(transaction, {
+          ...input.admin,
+          operation: "UPDATE_PLAN",
+          digest,
+          entityType: "billing_plan",
+          entityId: updated.id,
+          action: BILLING_CATALOG_AUDIT_ACTIONS.PLAN_UPDATED,
+          previousData: planAuditSnapshot(previous),
+          newData: planAuditSnapshot(updated),
+          resultEntity: updated,
+        });
+        await transaction.commit();
+        return updated;
+      } catch (error) {
+        await transaction.rollback();
+        const replay = await recoverCatalogAdminIdempotentReplay<BillingPlan>(
+          input.admin,
+          digest,
+          error,
+        );
+        if (replay) {
+          return replay;
+        }
+        if (error instanceof Error && error.message === "Billing plan not found") {
+          throw new AppError(404, "BILLING_PLAN_NOT_FOUND", "Plan comercial no encontrado.");
+        }
+        throw error;
+      }
+    }
+
     const existing = await billingPlanRepository.findById(planId);
     if (!existing) {
       throw new AppError(404, "BILLING_PLAN_NOT_FOUND", "Plan comercial no encontrado.");
     }
 
-    return billingPlanRepository.updateMetadata(planId, {
-      ...input,
-      planKind: input.planKind ? assertPlanKind(input.planKind) : undefined,
-    });
+    return billingPlanRepository.updateMetadata(planId, patch);
   },
 
   async createTier(
@@ -207,6 +408,7 @@ export const billingCatalogService = {
       seatMax: number | null;
       sortOrder?: number;
       isActive?: boolean;
+      admin?: BillingCatalogAdminMutationContext;
     },
   ): Promise<BillingPlanTier> {
     const plan = await billingPlanRepository.findById(planId);
@@ -223,11 +425,32 @@ export const billingCatalogService = {
       throw new AppError(400, "BILLING_INVALID_SEAT_RANGE", "Rango de colaboradores inválido.");
     }
 
+    const tierPayload = {
+      tierCode: normalizeTierCode(input.tierCode),
+      displayName: input.displayName,
+      seatMin: input.seatMin,
+      seatMax: input.seatMax,
+      sortOrder: input.sortOrder,
+      isActive: input.isActive,
+    };
+    const digest = computeCreateTierDigest(planId, tierPayload);
+
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
     await transaction.begin();
 
     try {
+      if (input.admin) {
+        const replay = await resolveCatalogAdminIdempotentReplay<BillingPlanTier>(transaction, {
+          admin: input.admin,
+          digest,
+        });
+        if (replay) {
+          await transaction.commit();
+          return replay;
+        }
+      }
+
       await acquireTransactionAppLock(transaction, {
         resource: billingPlanTierLockResource(planId),
         timeoutError: new AppError(
@@ -249,23 +472,36 @@ export const billingCatalogService = {
         });
       }
 
-      const tier = await billingPlanTierRepository.insert(
-        planId,
-        {
-          tierCode: normalizeTierCode(input.tierCode),
-          displayName: input.displayName,
-          seatMin: input.seatMin,
-          seatMax: input.seatMax,
-          sortOrder: input.sortOrder,
-          isActive: input.isActive,
-        },
-        transaction,
-      );
+      const tier = await billingPlanTierRepository.insert(planId, tierPayload, transaction);
+
+      if (input.admin) {
+        await finalizeCatalogAdminMutation(transaction, {
+          ...input.admin,
+          operation: "CREATE_TIER",
+          digest,
+          entityType: "billing_plan_tier",
+          entityId: tier.id,
+          action: BILLING_CATALOG_AUDIT_ACTIONS.TIER_CREATED,
+          previousData: null,
+          newData: tierAuditSnapshot(tier),
+          resultEntity: tier,
+        });
+      }
 
       await transaction.commit();
       return tier;
     } catch (error) {
       await transaction.rollback();
+      if (input.admin) {
+        const replay = await recoverCatalogAdminIdempotentReplay<BillingPlanTier>(
+          input.admin,
+          digest,
+          error,
+        );
+        if (replay) {
+          return replay;
+        }
+      }
       const mapped = mapDuplicatePlanCode(error);
       if (mapped) {
         throw mapped;
@@ -282,6 +518,7 @@ export const billingCatalogService = {
       seatMax?: number | null;
       sortOrder?: number;
       isActive?: boolean;
+      admin?: BillingCatalogAdminMutationContext;
     },
   ): Promise<BillingPlanTier> {
     const prelimTier = await billingPlanTierRepository.findById(tierId);
@@ -289,11 +526,30 @@ export const billingCatalogService = {
       throw new AppError(404, "BILLING_TIER_NOT_FOUND", "Escalón de plan no encontrado.");
     }
 
+    const digest = computeUpdateTierDigest(tierId, {
+      displayName: input.displayName,
+      seatMin: input.seatMin,
+      seatMax: input.seatMax,
+      sortOrder: input.sortOrder,
+      isActive: input.isActive,
+    });
+
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
     await transaction.begin();
 
     try {
+      if (input.admin) {
+        const replay = await resolveCatalogAdminIdempotentReplay<BillingPlanTier>(transaction, {
+          admin: input.admin,
+          digest,
+        });
+        if (replay) {
+          await transaction.commit();
+          return replay;
+        }
+      }
+
       await acquireTransactionAppLock(transaction, {
         resource: billingPlanTierLockResource(prelimTier.billingPlanId),
         timeoutError: new AppError(
@@ -345,10 +601,34 @@ export const billingCatalogService = {
         transaction,
       );
 
+      if (input.admin) {
+        await finalizeCatalogAdminMutation(transaction, {
+          ...input.admin,
+          operation: "UPDATE_TIER",
+          digest,
+          entityType: "billing_plan_tier",
+          entityId: tier.id,
+          action: BILLING_CATALOG_AUDIT_ACTIONS.TIER_UPDATED,
+          previousData: tierAuditSnapshot(existing),
+          newData: tierAuditSnapshot(tier),
+          resultEntity: tier,
+        });
+      }
+
       await transaction.commit();
       return tier;
     } catch (error) {
       await transaction.rollback();
+      if (input.admin) {
+        const replay = await recoverCatalogAdminIdempotentReplay<BillingPlanTier>(
+          input.admin,
+          digest,
+          error,
+        );
+        if (replay) {
+          return replay;
+        }
+      }
       throw error;
     }
   },
@@ -373,6 +653,7 @@ export const billingCatalogService = {
     priceKind?: BillingPriceKind;
     effectiveFrom: Date;
     effectiveTo?: Date | null;
+    admin?: BillingCatalogAdminMutationContext;
   }): Promise<BillingPlanPrice> {
     const tier = await billingPlanTierRepository.findById(input.billingPlanTierId);
     if (!tier) {
@@ -398,11 +679,32 @@ export const billingCatalogService = {
       throw new AppError(400, "BILLING_INVALID_EFFECTIVE_RANGE", "Vigencia de precio inválida.");
     }
 
+    const digest = computePublishPriceDigest({
+      billingPlanTierId: input.billingPlanTierId,
+      amount,
+      currency,
+      billingPeriod,
+      priceKind,
+      effectiveFrom: input.effectiveFrom,
+      effectiveTo,
+    });
+
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
     await transaction.begin();
 
     try {
+      if (input.admin) {
+        const replay = await resolveCatalogAdminIdempotentReplay<BillingPlanPrice>(transaction, {
+          admin: input.admin,
+          digest,
+        });
+        if (replay) {
+          await transaction.commit();
+          return replay;
+        }
+      }
+
       await acquireTransactionAppLock(transaction, {
         resource: billingPlanPriceLockResource(
           input.billingPlanTierId,
@@ -416,6 +718,15 @@ export const billingCatalogService = {
           "No se pudo publicar el precio. Reintentá.",
         ),
       });
+
+      const supersededOpenPrice = input.admin
+        ? await billingPlanPriceRepository.findOpenByApplicabilityInTransaction(transaction, {
+            billingPlanTierId: input.billingPlanTierId,
+            currency,
+            billingPeriod,
+            priceKind,
+          })
+        : null;
 
       await billingPlanPriceRepository.closeOpenPricesBeforeInTransaction(transaction, {
         billingPlanTierId: input.billingPlanTierId,
@@ -454,10 +765,39 @@ export const billingCatalogService = {
         effectiveTo,
       });
 
+      if (input.admin) {
+        await finalizeCatalogAdminMutation(transaction, {
+          ...input.admin,
+          operation: "PUBLISH_PRICE",
+          digest,
+          entityType: "billing_plan_price",
+          entityId: created.id,
+          action: BILLING_CATALOG_AUDIT_ACTIONS.PRICE_PUBLISHED,
+          previousData: supersededOpenPrice
+            ? {
+                supersededOpenPrice: priceAuditSnapshot(supersededOpenPrice),
+                closedEffectiveTo: input.effectiveFrom.toISOString(),
+              }
+            : null,
+          newData: priceAuditSnapshot(created),
+          resultEntity: created,
+        });
+      }
+
       await transaction.commit();
       return created;
     } catch (error) {
       await transaction.rollback();
+      if (input.admin) {
+        const replay = await recoverCatalogAdminIdempotentReplay<BillingPlanPrice>(
+          input.admin,
+          digest,
+          error,
+        );
+        if (replay) {
+          return replay;
+        }
+      }
       const mapped = mapDuplicatePlanCode(error);
       if (mapped) {
         throw mapped;

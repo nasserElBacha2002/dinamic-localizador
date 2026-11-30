@@ -164,6 +164,19 @@ export function LoginPage() {
                       ¿Olvidaste tu contraseña?
                     </Anchor>
                   </Text>
+
+                  <Text ta="center" size="sm">
+                    ¿Todavía no tenés una cuenta?{" "}
+                    <Anchor component={Link} to="/registro">
+                      Registrá tu empresa
+                    </Anchor>
+                  </Text>
+
+                  <Text ta="center" size="sm">
+                    <Anchor component={Link} to="/registro">
+                      Ver planes disponibles
+                    </Anchor>
+                  </Text>
                 </Stack>
               </form>
             </Stack>

@@ -8,6 +8,20 @@ export const platformCompanyController = {
     res.status(200).json({ data: companies });
   },
 
+  async listCompanyLookups(req: Request, res: Response) {
+    const query = req.validatedQuery as {
+      search?: string;
+      limit: number;
+      id?: string;
+    };
+    const data = await platformCompanyService.listCompanyLookups({
+      search: query.search,
+      limit: query.limit,
+      id: query.id,
+    });
+    res.status(200).json({ data });
+  },
+
   async createCompany(req: Request, res: Response) {
     const result = await platformCompanyService.createCompany(req.body, req.auth!.userId);
     res.status(201).json(result);

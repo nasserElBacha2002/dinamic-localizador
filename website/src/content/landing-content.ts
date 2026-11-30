@@ -62,7 +62,7 @@ export const AUDIENCE_ITEMS = [
   "Múltiples clientes y ubicaciones",
 ] as const;
 
-/** DIN-452 — copy comercial alineado al catálogo LANZAMIENTO (sin importar montos del backend). */
+/** Copy editorial de la sección comercial; los precios se cargan desde el catálogo público del backend. */
 export const COMMERCIAL_SECTION = {
   eyebrow: "Comenzá con Dinamic Operations",
   title: "Todo lo que necesitás para empezar",

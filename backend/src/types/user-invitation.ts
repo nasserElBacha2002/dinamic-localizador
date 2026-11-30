@@ -7,7 +7,13 @@ export const USER_INVITATION_STATUSES = [
 ] as const;
 export type UserInvitationStatus = (typeof USER_INVITATION_STATUSES)[number];
 
-export const USER_INVITATION_ORIGINS = ["MANUAL", "COMPANY_CREATE", "RESEND", "ADMIN"] as const;
+export const USER_INVITATION_ORIGINS = [
+  "MANUAL",
+  "COMPANY_CREATE",
+  "RESEND",
+  "ADMIN",
+  "PUBLIC_COMPANY_REGISTRATION",
+] as const;
 export type UserInvitationOrigin = (typeof USER_INVITATION_ORIGINS)[number];
 
 export const INVITATION_EMAIL_PUBLIC_ERROR_CODES = [

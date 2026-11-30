@@ -400,4 +400,28 @@ export const userInvitationRepository = {
     if (!result.recordset[0]) return null;
     return mapUserInvitationRow(result.recordset[0] as Record<string, unknown>);
   },
+
+  async linkTargetUserIfPending(
+    invitationId: string,
+    targetUserId: string,
+    origin: UserInvitationOrigin,
+    transaction?: sql.Transaction,
+  ): Promise<UserInvitation | null> {
+    const request = transaction ? new sql.Request(transaction) : getPool().request();
+    const result = await request
+      .input("id", sql.UniqueIdentifier, invitationId)
+      .input("targetUserId", sql.UniqueIdentifier, targetUserId)
+      .input("origin", sql.NVarChar(40), origin)
+      .query(`
+        UPDATE user_invitations
+        SET target_user_id = @targetUserId,
+            origin = @origin,
+            updated_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.*
+        WHERE id = @id
+          AND status = 'PENDING'
+      `);
+    if (!result.recordset[0]) return null;
+    return mapUserInvitationRow(result.recordset[0] as Record<string, unknown>);
+  },
 };

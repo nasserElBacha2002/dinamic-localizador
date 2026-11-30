@@ -25,6 +25,14 @@ npm run cleanup:historical-test-data -- --execute
 
 Sin flags es dry-run: imprime servidor, nombre de base, conteo por prefijo, ids y nombres. Marca como sospechosa una empresa con un miembro o invitación de un dominio real, y no la borra. También cuenta como fixture `phase2.reviewer.<uuid>@example.com` y los otros locales `phase2.*` que crea el test de fase 2, siempre con UUID en `example.com`. Una empresa cuyo nombre es exactamente el que genera el test (`Phase1Tenant <dígitos>-<6 base36>`, igual para `Phase2Audit`) y no tiene miembros ni invitaciones se puede borrar.
 
-`--execute` borra, con `deleteCompanyCascade`, las empresas que sí califican, sus invitaciones y membresías, los usuarios `@test.local` / `@integration.test` que no quedan en otra empresa, y los planes `COMM-*` que ya no tienen suscripción ni términos. Rechaza `din_test_*`, `din406_bce_*`, `master` y `NODE_ENV=production`.
+`--execute` borra, con `deleteCompanyCascade`, las empresas que sí califican, sus invitaciones y membresías, los usuarios `@test.local` / `@integration.test` que no quedan en otra empresa, y los planes `COMM-*` que ya no tienen suscripción ni términos. Cada empresa va en su propia transacción: un error se registra y la corrida sigue. Si una empresa fixture tiene una exención permanente abierta (`is_permanent = 1` y `expires_at` nulo), el dry-run lo cuenta y `--execute` la salta (`skipped permanent exemption`) sin desactivar el trigger. Rechaza `din_test_*`, `din406_bce_*`, `master` y `NODE_ENV=production`.
+
+Para borrar también esas empresas fixture hace falta el OK explícito de Nasser y el flag, que desactiva `TR_billing_company_exemptions_immutable` solo el tiempo de borrar las exenciones de esa empresa y lo vuelve a habilitar en un `finally`:
+
+```bash
+npm run cleanup:historical-test-data -- --execute --include-permanent-exemption-fixtures
+```
+
+El flag no toca empresas protegidas (`PROTECTED_STRATEGIC_COMPANY_EXEMPTIONS`) ni empresas que no son fixture. Al final se comprueba que el trigger quedó habilitado.
 
 Correr `--execute` contra una base real exige un backup previo y la aprobación de Nasser. El script no reemplaza ese backup.

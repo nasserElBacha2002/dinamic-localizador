@@ -8,14 +8,26 @@
  * From backend/:
  *   npm run cleanup:historical-test-data
  *   npm run cleanup:historical-test-data -- --execute
+ *   npm run cleanup:historical-test-data -- --execute --include-permanent-exemption-fixtures
  *
  * --execute against a real database needs a backup and Nasser's approval.
+ * --include-permanent-exemption-fixtures disables TR_billing_company_exemptions_immutable
+ * for one fixture company at a time and needs Nasser's explicit OK.
  */
 import { config } from "dotenv";
 import sql from "mssql";
 import { closeDatabase, connectDatabase, getPool } from "../database/connection";
 import { env } from "../config/env";
 import { deleteCompanyCascade } from "../test-helpers/integration-cleanup";
+import {
+  decidePermanentExemptionCleanup,
+  deleteDeletableFixturePermanentExemptions,
+  summarizePermanentOpenExemptions,
+} from "../test-helpers/historical-permanent-exemption-cleanup";
+import {
+  assertBillingCompanyExemptionsImmutabilityTriggerEnabled,
+  repairBillingCompanyExemptionsImmutabilityTrigger,
+} from "../utils/billing/billing-company-exemption-schema";
 import {
   countCompaniesByFixturePattern,
   listHistoricalFixtureCompanies,
@@ -29,14 +41,23 @@ import { isTestFixtureEmail } from "../test-helpers/fixture-company-patterns";
 config();
 
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
-if (args.some((arg) => arg !== "--execute")) {
+const knownArgs = new Set(["--execute", "--include-permanent-exemption-fixtures"]);
+const unknownArg = args.find((arg) => !knownArgs.has(arg));
+if (unknownArg) {
   console.error(
-    `Unknown argument: ${args.find((arg) => arg !== "--execute")}. Dry-run is the default. Pass only --execute to delete.`,
+    `Unknown argument: ${unknownArg}. Dry-run is the default. Pass --execute to delete. --include-permanent-exemption-fixtures is only valid with --execute.`,
   );
   process.exit(1);
 }
 
 const execute = args.includes("--execute");
+const includePermanentExemptionFixtures = args.includes("--include-permanent-exemption-fixtures");
+if (includePermanentExemptionFixtures && !execute) {
+  console.error(
+    "--include-permanent-exemption-fixtures requires --execute. It temporarily disables TR_billing_company_exemptions_immutable and needs Nasser's explicit OK.",
+  );
+  process.exit(1);
+}
 
 const printTarget = (phase: string, server: string, databaseName: string): void => {
   console.log(`[cleanup-historical-test-data] ${phase} server=${server} database=${databaseName}`);
@@ -69,8 +90,12 @@ const printCompanies = (companies: HistoricalFixtureCompany[]): void => {
     );
     for (const company of entry.companies) {
       const flag = company.disposition.suspicious ? " SUSPICIOUS" : "";
+      const exemptions =
+        company.permanentOpenExemptions > 0
+          ? ` permanentOpenExemptions=${company.permanentOpenExemptions}`
+          : "";
       console.log(
-        `  id=${company.id} name=${JSON.stringify(company.name)}${flag} ${company.disposition.reason}`,
+        `  id=${company.id} name=${JSON.stringify(company.name)}${flag}${exemptions} ${company.disposition.reason}`,
       );
     }
   }
@@ -178,7 +203,10 @@ const deleteOrphanTestUser = async (userId: string): Promise<void> => {
     IF OBJECT_ID(N'dbo.company_alert_recipients', N'U') IS NOT NULL
       DELETE FROM company_alert_recipients WHERE user_id = @userId;
     IF OBJECT_ID(N'dbo.billing_company_exemptions', N'U') IS NOT NULL
-      UPDATE billing_company_exemptions SET created_by_user_id = NULL WHERE created_by_user_id = @userId;
+      UPDATE billing_company_exemptions
+      SET created_by_user_id = NULL
+      WHERE created_by_user_id = @userId
+        AND NOT (is_permanent = 1 AND expires_at IS NULL);
     IF COL_LENGTH(N'dbo.companies', N'deactivated_by_user_id') IS NOT NULL
       UPDATE companies SET deactivated_by_user_id = NULL WHERE deactivated_by_user_id = @userId;
     IF COL_LENGTH(N'dbo.companies', N'reactivated_by_user_id') IS NOT NULL
@@ -232,8 +260,28 @@ const main = async (): Promise<void> => {
     console.log(
       `[cleanup-historical-test-data] companies total=${companies.length} deletable=${deletable.length} suspicious=${suspicious.length}`,
     );
+    const exemptionSummary = summarizePermanentOpenExemptions(
+      companies.map((company) => ({
+        id: company.id,
+        permanentOpenExemptions: company.permanentOpenExemptions,
+        deletableFixture: company.disposition.delete,
+      })),
+    );
+    console.log(
+      `[cleanup-historical-test-data] companies with permanent exemptions=${exemptionSummary.total} deletableFixtures=${exemptionSummary.deletableFixtures} others=${exemptionSummary.others}`,
+    );
 
-    const deletableIds = deletable.map((company) => company.id);
+    const deletableIds = deletable
+      .filter((company) => {
+        const decision = decidePermanentExemptionCleanup({
+          companyId: company.id,
+          deletableFixture: true,
+          hasPermanentOpenExemption: company.permanentOpenExemptions > 0,
+          includePermanentExemptionFixtures,
+        });
+        return decision === "cascade" || decision === "delete-exemptions-then-cascade";
+      })
+      .map((company) => company.id);
     const plansBefore = await listCommPlans(deletableIds);
     const plansDeletable = plansBefore.filter((plan) => !plan.referenced);
     const plansKept = plansBefore.filter((plan) => plan.referenced);
@@ -258,9 +306,41 @@ const main = async (): Promise<void> => {
       return;
     }
 
+    const companyFailures: string[] = [];
+    let skippedPermanentExemptions = 0;
     for (const company of deletable) {
-      await deleteCompanyCascade(company.id);
-      console.log(`[cleanup-historical-test-data] deleted company id=${company.id} name=${JSON.stringify(company.name)}`);
+      const decision = decidePermanentExemptionCleanup({
+        companyId: company.id,
+        deletableFixture: true,
+        hasPermanentOpenExemption: company.permanentOpenExemptions > 0,
+        includePermanentExemptionFixtures,
+      });
+      if (decision === "skip-permanent-exemption") {
+        skippedPermanentExemptions += 1;
+        console.log(
+          `[cleanup-historical-test-data] skipped permanent exemption id=${company.id} name=${JSON.stringify(company.name)} permanentOpenExemptions=${company.permanentOpenExemptions}`,
+        );
+        continue;
+      }
+      if (decision === "refuse-protected" || decision === "refuse-not-fixture") {
+        companyFailures.push(`${company.id} ${decision}`);
+        console.error(
+          `[cleanup-historical-test-data] refused company id=${company.id} name=${JSON.stringify(company.name)} action=${decision}`,
+        );
+        continue;
+      }
+      try {
+        await deleteHistoricalCompanyInTransaction(company, decision);
+        console.log(
+          `[cleanup-historical-test-data] deleted company id=${company.id} name=${JSON.stringify(company.name)}`,
+        );
+      } catch (error) {
+        companyFailures.push(`${company.id} ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `[cleanup-historical-test-data] company delete failed id=${company.id} name=${JSON.stringify(company.name)}`,
+          error,
+        );
+      }
     }
     for (const company of suspicious) {
       console.log(
@@ -271,8 +351,16 @@ const main = async (): Promise<void> => {
     const users = await listOrphanTestUsers([]);
     console.log(`[cleanup-historical-test-data] orphan test users to delete count=${users.length}`);
     for (const user of users) {
-      await deleteOrphanTestUser(user.id);
-      console.log(`[cleanup-historical-test-data] deleted user id=${user.id} email=${user.email}`);
+      try {
+        await deleteOrphanTestUser(user.id);
+        console.log(`[cleanup-historical-test-data] deleted user id=${user.id} email=${user.email}`);
+      } catch (error) {
+        companyFailures.push(`${user.id} ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `[cleanup-historical-test-data] user delete failed id=${user.id} email=${user.email}`,
+          error,
+        );
+      }
     }
 
     const plans = await listCommPlans([]);
@@ -287,14 +375,83 @@ const main = async (): Promise<void> => {
       console.log(`[cleanup-historical-test-data] deleted COMM plan id=${plan.id} code=${plan.planCode}`);
     }
 
-    if (suspicious.length > 0 || plans.some((plan) => plan.referenced)) {
+    if (includePermanentExemptionFixtures) {
+      try {
+        await assertBillingCompanyExemptionsImmutabilityTriggerEnabled(getPool());
+      } catch (error) {
+        console.error(
+          "[cleanup-historical-test-data] TR_billing_company_exemptions_immutable was left disabled or missing.",
+          error,
+        );
+        throw error;
+      }
+    }
+
+    if (companyFailures.length > 0) {
       console.error(
-        "[cleanup-historical-test-data] finished with suspicious rows left in place. Review them before another --execute.",
+        `[cleanup-historical-test-data] finished with ${companyFailures.length} company error(s).`,
+      );
+      process.exitCode = 1;
+    } else if (
+      skippedPermanentExemptions > 0 ||
+      suspicious.length > 0 ||
+      plans.some((plan) => plan.referenced)
+    ) {
+      console.error(
+        "[cleanup-historical-test-data] finished with rows left in place. Review them before another --execute.",
       );
       process.exitCode = 2;
     }
   } finally {
     await closeDatabase();
+  }
+};
+
+const deleteHistoricalCompanyInTransaction = async (
+  company: HistoricalFixtureCompany,
+  decision: "cascade" | "delete-exemptions-then-cascade",
+): Promise<void> => {
+  const pool = getPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+  try {
+    if (decision === "delete-exemptions-then-cascade") {
+      const request = () => new sql.Request(transaction);
+      await deleteDeletableFixturePermanentExemptions(company.id, {
+        disableTrigger: async () => {
+          await request().query(`
+            DISABLE TRIGGER TR_billing_company_exemptions_immutable ON dbo.billing_company_exemptions;
+          `);
+        },
+        deleteExemptions: async (companyId) => {
+          await request().input("companyId", sql.UniqueIdentifier, companyId).query(`
+            DELETE FROM dbo.billing_company_exemptions WHERE company_id = @companyId;
+          `);
+        },
+        enableTrigger: async () => {
+          await request().query(`
+            ENABLE TRIGGER TR_billing_company_exemptions_immutable ON dbo.billing_company_exemptions;
+          `);
+        },
+        cascade: async (companyId) => {
+          await deleteCompanyCascade(companyId, transaction);
+        },
+        repairTrigger: async () => {
+          await new sql.Request(transaction).query(`
+            IF OBJECT_ID(N'dbo.TR_billing_company_exemptions_immutable', N'TR') IS NOT NULL
+              ENABLE TRIGGER TR_billing_company_exemptions_immutable ON dbo.billing_company_exemptions;
+          `);
+        },
+      });
+    } else {
+      await deleteCompanyCascade(company.id, transaction);
+    }
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback().catch(() => undefined);
+    throw error;
+  } finally {
+    await repairBillingCompanyExemptionsImmutabilityTrigger(pool);
   }
 };
 

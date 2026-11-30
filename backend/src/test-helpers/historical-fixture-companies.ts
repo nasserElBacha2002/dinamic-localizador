@@ -13,6 +13,7 @@ export type HistoricalFixtureCompany = {
   memberEmails: string[];
   invitationEmails: string[];
   patterns: string[];
+  permanentOpenExemptions: number;
   disposition: FixtureCompanyDisposition;
 };
 
@@ -44,7 +45,17 @@ export const listHistoricalFixtureCompanies = async (
         SELECT STRING_AGG(i.email_normalized, N',')
         FROM user_invitations i
         WHERE i.company_id = c.id
-      ) AS invitation_emails
+      ) AS invitation_emails,
+      CASE
+        WHEN OBJECT_ID(N'dbo.billing_company_exemptions', N'U') IS NULL THEN 0
+        ELSE (
+          SELECT COUNT(*)
+          FROM dbo.billing_company_exemptions e
+          WHERE e.company_id = c.id
+            AND e.is_permanent = 1
+            AND e.expires_at IS NULL
+        )
+      END AS permanent_open_exemptions
     FROM companies c
     WHERE ${fixtureCompanyNameSqlPredicate("c.name")}
     ORDER BY c.name
@@ -60,6 +71,7 @@ export const listHistoricalFixtureCompanies = async (
       memberEmails,
       invitationEmails,
       patterns: patternsForName(name),
+      permanentOpenExemptions: Number(row.permanent_open_exemptions ?? 0),
       disposition: classifyFixtureCompanyForHistoricalCleanup(name, {
         memberEmails,
         invitationEmails,

@@ -8,11 +8,13 @@ import sql from "mssql";
 import { getPool } from "../../database/connection";
 import { sweepFixtureCompaniesByPrefix } from "../../test-helpers/integration-cleanup";
 import {
+  assertSafeIntegrationDatabaseConnectedTarget,
   createIntegrationFixtureTracker,
   describeDatabaseIntegration,
   setupDatabaseIntegration,
   teardownDatabaseIntegration,
 } from "../../test-helpers/integration-test";
+import { removeEphemeralFixturePermanentExemptions } from "../../test-helpers/historical-permanent-exemption-cleanup";
 import { ensureBillingCompanyExemptionsMigration } from "../../test-helpers/ensure-billing-company-exemptions-migration";
 import { createPlatformCompanyFixture } from "../../test-helpers/platform-company-fixture";
 import { billingCompanyExemptionRepository } from "./billing-company-exemption.repository";
@@ -38,6 +40,7 @@ describeDatabaseIntegration("billing company exemption repository transactions",
 
   before(async () => {
     await setupDatabaseIntegration();
+    await assertSafeIntegrationDatabaseConnectedTarget(getPool());
     await ensureBillingCompanyExemptionsMigration();
   });
 
@@ -46,9 +49,27 @@ describeDatabaseIntegration("billing company exemption repository transactions",
       await fixtures.cleanup();
     } finally {
       try {
-        await sweepFixtureCompaniesByPrefix();
+        const leaked = await getPool().request().query(`
+          SELECT c.id
+          FROM companies c
+          WHERE c.name LIKE N'Exemption Repo Co %'
+            AND EXISTS (
+              SELECT 1
+              FROM dbo.billing_company_exemptions e
+              WHERE e.company_id = c.id
+                AND e.is_permanent = 1
+                AND e.expires_at IS NULL
+            )
+        `);
+        await removeEphemeralFixturePermanentExemptions(
+          (leaked.recordset as Array<{ id: string }>).map((row) => String(row.id)),
+        );
       } finally {
-        await teardownDatabaseIntegration();
+        try {
+          await sweepFixtureCompaniesByPrefix();
+        } finally {
+          await teardownDatabaseIntegration();
+        }
       }
     }
   });

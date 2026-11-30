@@ -10,11 +10,13 @@ import { PROTECTED_STRATEGIC_COMPANY_EXEMPTIONS } from "../../constants/billing-
 import { companyRepository } from "../../repositories/companies/company.repository";
 import { sweepFixtureCompaniesByPrefix } from "../../test-helpers/integration-cleanup";
 import {
+  assertSafeIntegrationDatabaseConnectedTarget,
   createIntegrationFixtureTracker,
   describeDatabaseIntegration,
   setupDatabaseIntegration,
   teardownDatabaseIntegration,
 } from "../../test-helpers/integration-test";
+import { removeEphemeralFixturePermanentExemptions } from "../../test-helpers/historical-permanent-exemption-cleanup";
 import { ensureBillingCompanyExemptionsMigration } from "../../test-helpers/ensure-billing-company-exemptions-migration";
 import { createPlatformCompanyFixture } from "../../test-helpers/platform-company-fixture";
 import { billingCatalogService } from "./billing-catalog.service";
@@ -22,6 +24,22 @@ import { billingPolicyService } from "./billing-policy.service";
 import { billingSubscriptionService } from "./billing-subscription.service";
 
 const uniqueSuffix = () => Date.now().toString(36);
+
+const fixtureCompanyIdsWithPermanentExemptions = async (nameLike: string): Promise<string[]> => {
+  const result = await getPool().request().input("nameLike", sql.NVarChar(200), nameLike).query(`
+    SELECT c.id
+    FROM companies c
+    WHERE c.name LIKE @nameLike
+      AND EXISTS (
+        SELECT 1
+        FROM dbo.billing_company_exemptions e
+        WHERE e.company_id = c.id
+          AND e.is_permanent = 1
+          AND e.expires_at IS NULL
+      )
+  `);
+  return (result.recordset as Array<{ id: string }>).map((row) => String(row.id));
+};
 
 const countAllDisposableSeedExemptions = async (): Promise<number> => {
   const result = await getPool().request().query(`
@@ -40,6 +58,7 @@ describeDatabaseIntegration("billing policy and company exemptions", () => {
 
   before(async () => {
     await setupDatabaseIntegration();
+    await assertSafeIntegrationDatabaseConnectedTarget(getPool());
     await ensureBillingCompanyExemptionsMigration();
     disposableSeedExemptionBaseline = await countAllDisposableSeedExemptions();
   });
@@ -82,9 +101,15 @@ describeDatabaseIntegration("billing policy and company exemptions", () => {
         await fixtures.cleanup();
       } finally {
         try {
-          await sweepFixtureCompaniesByPrefix();
+          await removeEphemeralFixturePermanentExemptions(
+            await fixtureCompanyIdsWithPermanentExemptions("Billing Policy Co %"),
+          );
         } finally {
-          await teardownDatabaseIntegration();
+          try {
+            await sweepFixtureCompaniesByPrefix();
+          } finally {
+            await teardownDatabaseIntegration();
+          }
         }
       }
     }

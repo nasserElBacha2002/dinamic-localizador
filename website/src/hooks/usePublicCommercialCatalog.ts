@@ -6,20 +6,17 @@ import {
 import type { PublicCommercialCatalogPayload } from "../types/public-commercial-catalog";
 
 export function usePublicCommercialCatalog() {
+  const enabled = isPublicCatalogEnabled();
   const [data, setData] = useState<PublicCommercialCatalogPayload | null>(null);
-  const [isLoading, setIsLoading] = useState(isPublicCatalogEnabled());
-  const [isError, setIsError] = useState(false);
+  const [isLoading, setIsLoading] = useState(enabled);
+  const [isError, setIsError] = useState(!enabled);
 
   useEffect(() => {
-    if (!isPublicCatalogEnabled()) {
-      setIsLoading(false);
-      setIsError(true);
+    if (!enabled) {
       return;
     }
 
     const controller = new AbortController();
-    setIsLoading(true);
-    setIsError(false);
 
     fetchPublicCommercialCatalog(controller.signal)
       .then((catalog) => {
@@ -36,7 +33,7 @@ export function usePublicCommercialCatalog() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [enabled]);
 
-  return { data, isLoading, isError, enabled: isPublicCatalogEnabled() };
+  return { data, isLoading, isError, enabled };
 }

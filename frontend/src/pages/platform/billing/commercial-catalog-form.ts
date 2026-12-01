@@ -205,6 +205,26 @@ export function assertEffectiveRangeIssue(
   return null;
 }
 
+const BENEFIT_PERCENT_PATTERN = /^\d+(\.\d{1,4})?$/;
+const MAX_BENEFIT_PERCENT_SCALED = 100 * 10_000;
+
+/** Matches server `commercial-benefit-decimal` percent bounds (0–100, max 4 decimals). */
+export function validateBenefitPercent(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 16 || !BENEFIT_PERCENT_PATTERN.test(trimmed)) {
+    return "Porcentaje inválido.";
+  }
+  const [whole, fraction = ""] = trimmed.split(".");
+  const wholeDigits = whole.replace(/^0+(?=\d)/, "") || "0";
+  const scaled =
+    BigInt(wholeDigits) * BigInt(10_000) +
+    BigInt(`${fraction}${"0".repeat(4)}`.slice(0, 4));
+  if (scaled < 0n || scaled > BigInt(MAX_BENEFIT_PERCENT_SCALED)) {
+    return "El porcentaje no puede superar 100.";
+  }
+  return null;
+}
+
 export function validateMonetaryAmount(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) {

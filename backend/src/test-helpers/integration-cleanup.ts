@@ -5,6 +5,7 @@ import {
   deleteOperationCascade,
 } from "./integration-entity-cascade";
 import { fixtureCompanyNameSqlPredicate } from "./fixture-company-patterns";
+import { removeEphemeralFixturePermanentExemptions } from "./historical-permanent-exemption-cleanup";
 
 export { deleteCompanyCascade, deleteEmployeeCascade, deleteOperationCascade };
 
@@ -26,6 +27,7 @@ export const listFixtureCompaniesByPrefix = async (): Promise<FixtureCompanyRow[
 /** Deletes every company whose name matches a sweep prefix. For the ephemeral test database. */
 export const sweepFixtureCompaniesByPrefix = async (): Promise<FixtureCompanyRow[]> => {
   const rows = await listFixtureCompaniesByPrefix();
+  await removeEphemeralFixturePermanentExemptions(rows.map((row) => row.id));
   for (const row of rows) {
     await deleteCompanyCascade(row.id);
   }
@@ -87,7 +89,11 @@ export const createIntegrationFixtureTracker = (): IntegrationFixtureTracker => 
       }
       employees.length = 0;
 
-      for (const companyId of [...companies].reverse()) {
+      const companyIds = [...companies].reverse();
+      if (companyIds.length > 0) {
+        await removeEphemeralFixturePermanentExemptions(companyIds);
+      }
+      for (const companyId of companyIds) {
         await deleteCompanyCascade(companyId);
       }
       companies.length = 0;

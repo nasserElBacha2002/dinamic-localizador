@@ -20,6 +20,12 @@ COMPOSE_ENV_KEY = re.compile(r"^\s+([A-Z][A-Z0-9_]*):\s*\$\{", re.M)
 # Mapped inside compose but not declared in env.ts schema.
 COMPOSE_BACKEND_ALIASES = {"GOOGLE_APPLICATION_CREDENTIALS"}
 
+# Declared via z.enum([...]) — ZOD_KEY regex only matches `z.` immediately after the key.
+COMPOSE_BACKEND_ZOD_ENUM_ALIASES = {
+    "COMMERCIAL_SEAT_QUOTA_GLOBAL_MODE",
+    "WHATSAPP_QUOTA_GLOBAL_MODE",
+}
+
 # Not consumed by backend runtime inside the container (compose/host only).
 COMPOSE_ONLY_KEYS = {
     "BACKEND_HOST_PORT",
@@ -130,7 +136,12 @@ def main() -> int:
     expected_backend_keys = schema_keys - COMPOSE_ONLY_KEYS
     missing = sorted(expected_backend_keys - merged_compose_keys)
     missing_critical = sorted(PRODUCTION_CRITICAL_BACKEND_ENV - merged_compose_keys)
-    extra_compose = sorted(merged_compose_keys - schema_keys - COMPOSE_BACKEND_ALIASES)
+    extra_compose = sorted(
+        merged_compose_keys
+        - schema_keys
+        - COMPOSE_BACKEND_ALIASES
+        - COMPOSE_BACKEND_ZOD_ENUM_ALIASES
+    )
 
     if missing:
         print("ERROR: backend env schema keys missing from Docker Compose backend.environment:", file=sys.stderr)

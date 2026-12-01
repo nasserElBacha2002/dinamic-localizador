@@ -34,7 +34,9 @@ import type {
   PublicCommercialPriceOption,
   ValidatedPublicCommercialOffer,
 } from "../../types/public-commercial";
-import { getApiErrorMessage } from "../../utils/errors";
+import { getApiErrorCode, getApiErrorMessage } from "../../utils/errors";
+import { resolvePublicRegistrationConflict } from "./public-registration-conflict";
+import { resolveCheckoutOfferRefresh } from "./public-registration-checkout-flow";
 import classes from "../login-page.module.css";
 import {
   formatPublicAmount,
@@ -126,7 +128,14 @@ export function CompanyRegistrationPage() {
       return offer;
     } catch (error) {
       setValidatedOffer(null);
-      setErrorMessage(getApiErrorMessage(error, "Las condiciones comerciales ya no están disponibles."));
+      const resolution = resolvePublicRegistrationConflict(getApiErrorCode(error));
+      if (resolution?.action === "restart_plan") {
+        setStep("plan");
+      }
+      setErrorMessage(
+        resolution?.userMessage ??
+          getApiErrorMessage(error, "Las condiciones comerciales ya no están disponibles."),
+      );
       return null;
     } finally {
       setIsValidatingOffer(false);
@@ -218,6 +227,26 @@ export function CompanyRegistrationPage() {
       setResendNotice(null);
       setStep("done");
     } catch (error) {
+      const resolution = resolvePublicRegistrationConflict(getApiErrorCode(error));
+      if (resolution?.action === "restart_plan") {
+        setValidatedOffer(null);
+        setStep("plan");
+        setErrorMessage(resolution.userMessage);
+        return;
+      }
+      if (resolution?.action === "refresh_offer") {
+        setValidatedOffer(null);
+        const refreshed = await runOfferValidation();
+        const refreshOutcome = resolveCheckoutOfferRefresh(resolution, refreshed);
+        if (refreshOutcome.kind === "refreshed") {
+          setStep("review");
+          setErrorMessage(refreshOutcome.userMessage);
+          return;
+        }
+        if (refreshOutcome.kind === "validation_failed") {
+          return;
+        }
+      }
       setErrorMessage(getApiErrorMessage(error, "No pudimos completar el checkout."));
     } finally {
       setIsSubmitting(false);

@@ -24,10 +24,30 @@ export const stripLegacyDatabaseUse = (batch: string): string =>
     .join("\n")
     .trim();
 
-const listMigrationFiles = (): string[] =>
+export const listMigrationFiles = (): string[] =>
   readdirSync(migrationDir)
     .filter((file) => file.endsWith(".sql"))
     .sort((a, b) => a.localeCompare(b));
+
+/** Applies forward migrations in filename order, stopping after `inclusiveLastFile` (lexicographic). */
+export const runMigrationsOnPoolUntil = async (
+  pool: sql.ConnectionPool,
+  inclusiveLastFile: string,
+): Promise<void> => {
+  const files = listMigrationFiles();
+  const applied = await getAppliedMigrations(pool);
+
+  for (const file of files) {
+    if (file.localeCompare(inclusiveLastFile) > 0) {
+      break;
+    }
+    if (applied.has(file)) {
+      continue;
+    }
+    const script = readFileSync(join(migrationDir, file), "utf8");
+    await applySqlScriptInTransaction(pool, script, { registerMigrationName: file });
+  }
+};
 
 const connectPool = async (): Promise<sql.ConnectionPool> =>
   sql.connect({

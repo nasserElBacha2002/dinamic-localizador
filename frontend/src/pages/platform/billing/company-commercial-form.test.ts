@@ -154,6 +154,24 @@ describe("company commercial form validation", () => {
     assert.ok(errors.confirmChanges);
   });
 
+  it("rejects benefit percent above 100", () => {
+    const errors = validateCommercialBenefitForm({
+      benefitKind: "PERCENT_DISCOUNT",
+      baseAmount: "300.000000",
+      discountPercent: "150",
+      discountAmount: "",
+      finalAgreedAmount: "90.000000",
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      seatMin: "1",
+      seatMax: "",
+      effectiveFromLocal: defaultNegotiatedAgreementForm().effectiveFromLocal,
+      effectiveToLocal: "",
+      reason: "Promo",
+    });
+    assert.ok(errors.discountPercent);
+  });
+
   it("requires benefit kind", () => {
     const errors = validateCommercialBenefitForm({
       benefitKind: "",

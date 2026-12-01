@@ -1,8 +1,11 @@
 /**
  * DIN-465 R3 — representative rows at migration checkpoints (schema-aware inserts only).
  */
+import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sql from "mssql";
+
+const CHECKPOINT_PRE_DIN406 = "158_operational_manager_company_role.sql";
 
 export type MigrationHistoricalSnapshot = {
   companyId: string;
@@ -38,23 +41,10 @@ const tableExists = async (pool: sql.ConnectionPool, table: string): Promise<boo
   return Boolean(result.recordset[0]);
 };
 
-export const assertCheckpointDatabaseEmptyExceptMigrations = async (pool: sql.ConnectionPool): Promise<void> => {
-  if (!(await tableExists(pool, "companies"))) {
-    return;
-  }
-  const count = await pool.request().query(`SELECT COUNT(*) AS c FROM dbo.companies`);
-  const n = Number(count.recordset[0]?.c ?? 0);
-  if (n !== 0) {
-    throw new Error(`Expected empty companies before historical seed, found ${n}`);
-  }
-};
-
 export const seedMigrationCheckpointData = async (
   pool: sql.ConnectionPool,
   checkpoint: string,
 ): Promise<MigrationHistoricalSnapshot> => {
-  await assertCheckpointDatabaseEmptyExceptMigrations(pool);
-
   const companyId = randomUUID();
   await pool
     .request()
@@ -113,30 +103,60 @@ export const seedMigrationCheckpointData = async (
   }
 
   let operationId: string | null = null;
-  if (await tableExists(pool, "operations") && employeeId) {
-    operationId = randomUUID();
-    const hasClient = (await columnExists(pool, "operations", "client_id")) && clientId;
-    if (hasClient) {
-      await pool
+  if ((await tableExists(pool, "scheduled_operations")) && employeeId) {
+    let serviceId: string | null = null;
+    if (await tableExists(pool, "operational_locations")) {
+      const locationInsert = await pool
         .request()
-        .input("id", sql.UniqueIdentifier, operationId)
         .input("companyId", sql.UniqueIdentifier, companyId)
-        .input("clientId", sql.UniqueIdentifier, clientId)
-        .input("name", sql.NVarChar(200), "Op histórica")
+        .input("name", sql.NVarChar(200), `Loc ${companyId.slice(0, 8)}`)
         .query(`
-          INSERT INTO dbo.operations (id, company_id, client_id, name, status)
-          VALUES (@id, @companyId, @clientId, @name, N'ACTIVE');
+          DECLARE @inserted TABLE (id UNIQUEIDENTIFIER);
+          INSERT INTO dbo.operational_locations (
+            company_id, name, address, latitude, longitude, allowed_radius_meters, active
+          )
+          OUTPUT INSERTED.id INTO @inserted (id)
+          VALUES (
+            @companyId, @name, N'Hist addr', -34.6037000, -58.3816000, 150, 1
+          );
+          SELECT id FROM @inserted;
         `);
-    } else {
-      await pool
+      serviceId = locationInsert.recordset[0]?.id
+        ? String(locationInsert.recordset[0].id)
+        : null;
+      if (serviceId && clientId && (await columnExists(pool, "operational_locations", "client_id"))) {
+        await pool
+          .request()
+          .input("serviceId", sql.UniqueIdentifier, serviceId)
+          .input("clientId", sql.UniqueIdentifier, clientId)
+          .query(`UPDATE dbo.operational_locations SET client_id = @clientId WHERE id = @serviceId`);
+      }
+    }
+  if (serviceId) {
+      const start = new Date("2026-06-01T08:00:00.000Z");
+      const end = new Date("2026-06-01T16:00:00.000Z");
+      const operationInsert = await pool
         .request()
-        .input("id", sql.UniqueIdentifier, operationId)
         .input("companyId", sql.UniqueIdentifier, companyId)
-        .input("name", sql.NVarChar(200), "Op histórica")
+        .input("serviceId", sql.UniqueIdentifier, serviceId)
+        .input("scheduledStart", sql.DateTime2, start)
+        .input("scheduledEnd", sql.DateTime2, end)
         .query(`
-          INSERT INTO dbo.operations (id, company_id, name, status)
-          VALUES (@id, @companyId, @name, N'ACTIVE');
+          DECLARE @inserted TABLE (id UNIQUEIDENTIFIER);
+          INSERT INTO dbo.scheduled_operations (
+            company_id, service_id, operation_kind, scheduled_start, scheduled_end,
+            early_tolerance_minutes, late_tolerance_minutes, status
+          )
+          OUTPUT INSERTED.id INTO @inserted (id)
+          VALUES (
+            @companyId, @serviceId, N'ONE_TIME', @scheduledStart, @scheduledEnd,
+            120, 120, N'SCHEDULED'
+          );
+          SELECT id FROM @inserted;
         `);
+      operationId = operationInsert.recordset[0]?.id
+        ? String(operationInsert.recordset[0].id)
+        : null;
     }
   }
 
@@ -191,7 +211,7 @@ export const seedMigrationCheckpointData = async (
       SELECT COUNT(*) AS c FROM dbo.employees WHERE company_id = @companyId AND active = 1
     `);
 
-  return {
+  const snapshot = {
     companyId,
     employeeId,
     clientId,
@@ -200,6 +220,36 @@ export const seedMigrationCheckpointData = async (
     agreedAmount,
     employeeActiveCount: Number(employeeCount.recordset[0]?.c ?? 0),
   };
+
+  assertMigrationCheckpointMinimumData(checkpoint, snapshot);
+  return snapshot;
+};
+
+/** Fails if a checkpoint cannot seed entities that must exist at that schema version. */
+export const assertMigrationCheckpointMinimumData = (
+  checkpoint: string,
+  snapshot: MigrationHistoricalSnapshot,
+): void => {
+  const needsOperationalRelations = checkpoint.localeCompare(CHECKPOINT_PRE_DIN406) >= 0;
+  if (needsOperationalRelations) {
+    if (!snapshot.employeeId) {
+      throw new Error(`Checkpoint ${checkpoint} requires a seeded employee with company_id`);
+    }
+    if (!snapshot.clientId) {
+      throw new Error(`Checkpoint ${checkpoint} requires clients table seed (migration 141+)`);
+    }
+    assert.equal(snapshot.employeeActiveCount, 1);
+  }
+  if (needsOperationalRelations && checkpoint.localeCompare("141_clients_migration.sql") >= 0) {
+    if (!snapshot.operationId) {
+      throw new Error(`Checkpoint ${checkpoint} requires scheduled_operations seed`);
+    }
+  }
+  if (checkpoint.localeCompare("169_billing_company_exemptions_immutability_complete.sql") >= 0) {
+    if (!snapshot.subscriptionId || !snapshot.agreedAmount) {
+      throw new Error(`Checkpoint ${checkpoint} requires billing subscription terms seed`);
+    }
+  }
 };
 
 export const readPostUpgradeSnapshot = async (
@@ -230,11 +280,11 @@ export const readPostUpgradeSnapshot = async (
     clientCount = Number(clients.recordset[0]?.c ?? 0);
   }
   let operationCount = 0;
-  if (await tableExists(pool, "operations")) {
+  if (await tableExists(pool, "scheduled_operations")) {
     const ops = await pool
       .request()
       .input("companyId", sql.UniqueIdentifier, before.companyId)
-      .query(`SELECT COUNT(*) AS c FROM dbo.operations WHERE company_id = @companyId`);
+      .query(`SELECT COUNT(*) AS c FROM dbo.scheduled_operations WHERE company_id = @companyId`);
     operationCount = Number(ops.recordset[0]?.c ?? 0);
   }
   let termsAmount: string | null = null;

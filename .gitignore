@@ -29,7 +29,11 @@ audit/DIN-465/**/tests.txt
 audit/DIN-465/**/git-diff.txt
 audit/DIN-465/**/corrections-round-1-diff.txt
 audit/DIN-465/**/corrections-round-2-diff.txt
+audit/DIN-465/**/corrections-round-3-diff.txt
+audit/DIN-465/**/corrections-round-4-diff.txt
 audit/DIN-465/**/full-diff-from-original-base.txt
+audit/DIN-465/**/full-functional-diff-from-original-base.txt
+audit/DIN-465/**/git-diff.txt
 audit/DIN-465/**/*.zip
 
 # Phase audit: never version recursive/full workspace diffs (keep markdown inventories)

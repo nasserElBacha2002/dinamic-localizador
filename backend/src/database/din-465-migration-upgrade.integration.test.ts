@@ -20,6 +20,7 @@ import {
   readPostUpgradeSnapshot,
   seedMigrationCheckpointData,
 } from "../test-helpers/din-465-migration-historical-seed";
+import { normalizeDecimalString } from "../utils/money-decimal";
 
 const CHECKPOINT_PRE_DIN406 = "158_operational_manager_company_role.sql";
 const CHECKPOINT_DIN406 = "169_billing_company_exemptions_immutability_complete.sql";
@@ -71,7 +72,11 @@ const runUpgradeScenario = async (checkpoint: string) => {
       assert.equal(after.operationCount, 1);
     }
     if (before.agreedAmount) {
-      assert.equal(after.termsAmount, before.agreedAmount);
+      assert.ok(after.termsAmount);
+      assert.equal(
+        normalizeDecimalString(after.termsAmount!),
+        normalizeDecimalString(before.agreedAmount),
+      );
     }
 
     await runMigrationsOnPool(pool);

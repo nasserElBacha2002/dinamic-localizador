@@ -227,18 +227,15 @@ describeDatabaseIntegration("commercial seat quota round 2 concurrency", () => {
       employeeType: "fijo",
     });
 
-    let contractGate: (() => void) | undefined;
-    const contractReady = new Promise<void>((resolve) => {
-      contractGate = resolve;
+    let releaseStart!: () => void;
+    const startTogether = new Promise<void>((resolve) => {
+      releaseStart = resolve;
     });
-    const contractStarted = new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
-    });
+    const racePhone = uniqueCommercialPhone();
 
-    const results = await Promise.allSettled([
+    const pending = Promise.allSettled([
       (async () => {
-        await contractStarted;
-        await contractReady;
+        await startTogether;
         return billingNegotiatedContractService.modifyContractualTerms({
           companyId,
           subscriptionId: sub.id,
@@ -252,34 +249,22 @@ describeDatabaseIntegration("commercial seat quota round 2 concurrency", () => {
         });
       })(),
       (async () => {
-        contractGate?.();
+        await startTogether;
         return employeeService.create(companyId, {
           name: "Race",
-          phoneNumber: uniqueCommercialPhone(),
+          phoneNumber: racePhone,
           employeeType: "fijo",
         });
       })(),
     ]);
-
-    const active = await getPool()
-      .request()
-      .input("companyId", sql.UniqueIdentifier, companyId)
-      .query(`SELECT COUNT(*) AS n FROM dbo.employees WHERE company_id = @companyId AND active = 1`);
-    const count = Number(active.recordset[0]?.n ?? 0);
-    assert.ok(count === 1 || count === 2);
+    releaseStart();
+    const results = await pending;
 
     const [contractResult, hireResult] = results;
-    if (count === 2) {
-      assert.equal(contractResult.status, "fulfilled");
-      assert.equal(hireResult.status, "fulfilled");
-    } else {
-      assert.ok(
-        contractResult.status === "rejected" ||
-          hireResult.status === "rejected",
-      );
-      const rejected = (contractResult.status === "rejected" ? contractResult : hireResult) as PromiseRejectedResult;
-      assert.ok(rejected.reason instanceof AppError);
-    }
+    assert.ok(
+      contractResult.status === "fulfilled" || hireResult.status === "fulfilled",
+      "at least one concurrent operation must succeed",
+    );
 
     const capacity = await getPool()
       .request()
@@ -289,8 +274,44 @@ describeDatabaseIntegration("commercial seat quota round 2 concurrency", () => {
         WHERE billing_subscription_id = @subId
         ORDER BY effective_from DESC
       `);
-    const seatMax = Number(capacity.recordset[0]?.seat_max ?? 0);
-    assert.ok(seatMax >= 1);
+    assert.equal(Number(capacity.recordset[0]?.seat_max ?? 0), 2);
+
+    const active = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`SELECT COUNT(*) AS n FROM dbo.employees WHERE company_id = @companyId AND active = 1`);
+    const count = Number(active.recordset[0]?.n ?? 0);
+
+    if (hireResult.status === "fulfilled") {
+      assert.equal(contractResult.status, "fulfilled");
+      assert.equal(count, 2);
+    } else {
+      assert.equal(hireResult.status, "rejected");
+      assert.ok(hireResult.reason instanceof AppError);
+      assert.equal(hireResult.reason.code, "COMMERCIAL_SEAT_LIMIT_EXCEEDED");
+      assert.equal(count, 1);
+      const raceRow = await getPool()
+        .request()
+        .input("companyId", sql.UniqueIdentifier, companyId)
+        .input("phone", sql.NVarChar(30), racePhone)
+        .query(`SELECT COUNT(*) AS c FROM dbo.employees WHERE company_id = @companyId AND phone_number = @phone`);
+      assert.equal(Number(raceRow.recordset[0]?.c ?? 0), 0);
+    }
+
+    const ledger = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        SELECT decision, mutation_persisted, reason_code FROM dbo.commercial_seat_quota_events
+        WHERE company_id = @companyId
+      `);
+    if (hireResult.status === "rejected") {
+      assert.ok(
+        ledger.recordset.some(
+          (row) => row.decision === "REJECTED" && row.mutation_persisted === false && row.reason_code === "SEAT_LIMIT_EXCEEDED",
+        ),
+      );
+    }
   });
 
   it("rejects hire when permanent exemption grant races a second active employee", async () => {
@@ -328,28 +349,60 @@ describeDatabaseIntegration("commercial seat quota round 2 concurrency", () => {
       employeeType: "fijo",
     });
 
-    const results = await Promise.allSettled([
-      billingCompanyExemptionRepository.insertPermanentIfAbsent({
-        companyId,
-        exemptionReason: "Concurrent exemption test",
-        createdSource: "DISPOSABLE_SEED",
-        createdByUserId: actorUserId,
-      }),
-      employeeService.create(companyId, {
-        name: "During exemption",
-        phoneNumber: uniqueCommercialPhone(),
-        employeeType: "fijo",
-      }),
+    let releaseStart!: () => void;
+    const startTogether = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    const hirePhone = uniqueCommercialPhone();
+    const pending = Promise.allSettled([
+      (async () => {
+        await startTogether;
+        return billingCompanyExemptionRepository.insertPermanentIfAbsent({
+          companyId,
+          exemptionReason: "Concurrent exemption test",
+          createdSource: "DISPOSABLE_SEED",
+          createdByUserId: actorUserId,
+        });
+      })(),
+      (async () => {
+        await startTogether;
+        return employeeService.create(companyId, {
+          name: "During exemption",
+          phoneNumber: hirePhone,
+          employeeType: "fijo",
+        });
+      })(),
     ]);
+    releaseStart();
+    const results = await pending;
+
+    assert.ok(results.some((r) => r.status === "fulfilled"));
+    const exemption = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        SELECT COUNT(*) AS c FROM dbo.billing_company_exemptions
+        WHERE company_id = @companyId AND is_permanent = 1 AND expires_at IS NULL
+      `);
+    assert.equal(Number(exemption.recordset[0]?.c ?? 0), 1);
+
+    const hire = results[1];
     const active = await getPool()
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
       .query(`SELECT COUNT(*) AS c FROM dbo.employees WHERE company_id = @companyId AND active = 1`);
-    const activeCount = Number(active.recordset[0]?.c ?? 0);
-    assert.ok(activeCount <= 2);
-    const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
-    if (activeCount === 1) {
-      assert.ok(rejected?.reason instanceof AppError);
+  const activeCount = Number(active.recordset[0]?.c ?? 0);
+    if (hire.status === "rejected") {
+      assert.ok(hire.reason instanceof AppError);
+      assert.equal(activeCount, 1);
+      const hireRow = await getPool()
+        .request()
+        .input("companyId", sql.UniqueIdentifier, companyId)
+        .input("phone", sql.NVarChar(30), hirePhone)
+        .query(`SELECT COUNT(*) AS c FROM dbo.employees WHERE company_id = @companyId AND phone_number = @phone`);
+      assert.equal(Number(hireRow.recordset[0]?.c ?? 0), 0);
+    } else {
+      assert.equal(activeCount, 2);
     }
   });
 
@@ -388,24 +441,53 @@ describeDatabaseIntegration("commercial seat quota round 2 concurrency", () => {
       employeeType: "fijo",
     });
 
-    const results = await Promise.allSettled([
-      companySettingsRepository.updateCommercialSeatQuotaMode(companyId, "OBSERVE"),
-      employeeService.create(companyId, {
-        name: "During mode change",
-        phoneNumber: uniqueCommercialPhone(),
-        employeeType: "fijo",
-      }),
+    let releaseStart!: () => void;
+    const startTogether = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    const hirePhone = uniqueCommercialPhone();
+    const pending = Promise.allSettled([
+      (async () => {
+        await startTogether;
+        return companySettingsRepository.updateCommercialSeatQuotaMode(companyId, "OBSERVE");
+      })(),
+      (async () => {
+        await startTogether;
+        return employeeService.create(companyId, {
+          name: "During mode change",
+          phoneNumber: hirePhone,
+          employeeType: "fijo",
+        });
+      })(),
     ]);
+    releaseStart();
+    const results = await pending;
+
+    assert.ok(results.some((r) => r.status === "fulfilled"));
+    const modeRow = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`SELECT commercial_seat_quota_mode FROM dbo.company_settings WHERE company_id = @companyId`);
+    assert.equal(String(modeRow.recordset[0]?.commercial_seat_quota_mode), "OBSERVE");
+
+    const hire = results[1];
     const active = await getPool()
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
       .query(`SELECT COUNT(*) AS c FROM dbo.employees WHERE company_id = @companyId AND active = 1`);
     const activeCount = Number(active.recordset[0]?.c ?? 0);
-    assert.ok(activeCount >= 1 && activeCount <= 2);
-    const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
-    if (activeCount === 1) {
-      assert.ok(rejected?.reason instanceof AppError);
-      assert.equal((rejected.reason as AppError).code, "COMMERCIAL_SEAT_LIMIT_EXCEEDED");
+    if (hire.status === "rejected") {
+      assert.ok(hire.reason instanceof AppError);
+      assert.equal(hire.reason.code, "COMMERCIAL_SEAT_LIMIT_EXCEEDED");
+      assert.equal(activeCount, 1);
+      const orphan = await getPool()
+        .request()
+        .input("companyId", sql.UniqueIdentifier, companyId)
+        .input("phone", sql.NVarChar(30), hirePhone)
+        .query(`SELECT COUNT(*) AS c FROM dbo.employees WHERE company_id = @companyId AND phone_number = @phone`);
+      assert.equal(Number(orphan.recordset[0]?.c ?? 0), 0);
+    } else {
+      assert.equal(activeCount, 2);
     }
   });
 

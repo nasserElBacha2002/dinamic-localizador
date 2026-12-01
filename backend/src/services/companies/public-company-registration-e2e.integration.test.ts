@@ -120,8 +120,11 @@ describeDatabaseIntegration("public company registration e2e (SQL)", () => {
     );
     assert.ok(replaced);
     const accept = await userInvitationService.accept({ rawToken: forcedToken });
-    assert.ok(accept.userId);
-    const membership = await userCompanyMembershipRepository.findMembership(accept.userId, checkout.companyId!);
+    assert.ok(accept.data.userId);
+    const membership = await userCompanyMembershipRepository.findMembership(
+      accept.data.userId,
+      checkout.companyId!,
+    );
     assert.equal(membership?.role, "OWNER");
     assert.equal(membership?.status, "ACTIVE");
   });

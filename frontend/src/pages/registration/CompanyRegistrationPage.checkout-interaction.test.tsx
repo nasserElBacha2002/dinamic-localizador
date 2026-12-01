@@ -82,6 +82,8 @@ let failRevalidationAfterPriceChange = false;
 
 let checkoutCalls = 0;
 let validationCalls = 0;
+let checkoutInputs: Array<{ registrationRequestKey: string; confirmedCommercialReview: { amount: string } }> =
+  [];
 let failCheckoutWithPriceChange = false;
 let priceChangeAlreadyHandled = false;
 
@@ -138,7 +140,11 @@ mockApiModule(
       seatMax: offer.seatMax,
       validatedAt: offer.validatedAt,
     }),
-    submitPublicCompanyRegistrationCheckout: async () => {
+    submitPublicCompanyRegistrationCheckout: async (input) => {
+      checkoutInputs.push({
+        registrationRequestKey: input.registrationRequestKey,
+        confirmedCommercialReview: { amount: input.confirmedCommercialReview.amount },
+      });
       checkoutCalls += 1;
       if (failCheckoutWithPriceChange && !priceChangeAlreadyHandled) {
         throw new ApiError(
@@ -207,6 +213,7 @@ afterEach(() => {
   clearActiveTestQueryClients();
   checkoutCalls = 0;
   validationCalls = 0;
+  checkoutInputs = [];
   failCheckoutWithPriceChange = false;
   failRevalidationAfterPriceChange = false;
   priceChangeAlreadyHandled = false;
@@ -241,6 +248,12 @@ describe("CompanyRegistrationPage checkout interactions", () => {
     await user.click(view.getByRole("button", { name: /simular compra aprobada/i }));
     await waitFor(() => view.getByText(/checkout completado/i));
     assert.equal(checkoutCalls, 2);
+    assert.equal(checkoutInputs.length, 2);
+    const keyA = checkoutInputs[0]!.registrationRequestKey;
+    const keyB = checkoutInputs[1]!.registrationRequestKey;
+    assert.equal(keyA, keyB);
+    assert.equal(keyA.length > 0, true);
+    assert.equal(checkoutInputs[1]!.confirmedCommercialReview.amount, "350.000000");
   });
 
   it("keeps validation error when revalidation fails after price change conflict", async () => {

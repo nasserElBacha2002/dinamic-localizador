@@ -141,6 +141,11 @@ describeDatabaseIntegration("DIN-465 commercial security HTTP", () => {
   });
 
   it("denies company admin modifying another tenant contractual terms", async () => {
+    const termsBefore = await getPool()
+      .request()
+      .input("subId", sql.UniqueIdentifier, subscriptionBId)
+      .query(`SELECT COUNT(*) AS c FROM dbo.billing_subscription_terms WHERE billing_subscription_id = @subId`);
+    const beforeCount = Number(termsBefore.recordset[0]?.c ?? 0);
     const response = await apiRequest(
       baseUrl,
       `/api/platform/billing/companies/${companyBId}/subscriptions/${subscriptionBId}/contractual-terms`,
@@ -166,7 +171,13 @@ describeDatabaseIntegration("DIN-465 commercial security HTTP", () => {
         WHERE billing_subscription_id = @subId
         ORDER BY effective_from DESC
       `);
-    assert.notEqual(String(terms.recordset[0]?.agreed_amount), "1.000000");
+    const amount = terms.recordset[0]?.agreed_amount;
+    assert.ok(amount === null || String(amount).trim() !== "1");
+    const termsAfter = await getPool()
+      .request()
+      .input("subId", sql.UniqueIdentifier, subscriptionBId)
+      .query(`SELECT COUNT(*) AS c FROM dbo.billing_subscription_terms WHERE billing_subscription_id = @subId`);
+    assert.equal(Number(termsAfter.recordset[0]?.c ?? 0), beforeCount);
   });
 
   it("denies company admin updating seat quota mode via platform route", async () => {

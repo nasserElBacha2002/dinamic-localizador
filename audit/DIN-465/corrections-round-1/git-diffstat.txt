@@ -1,0 +1,24 @@
+ audit/DIN-465/corrections-round-1/build.log        |   231 +
+ .../corrections-round-1/concurrency-tests.log      |    75 +
+ audit/DIN-465/corrections-round-1/lint-backend.log |    90 +
+ .../corrections-round-1/sql-integration-run.log    | 22276 +++++++++++++++
+ audit/DIN-465/corrections-round-1/tests.txt        | 28593 +++++++++++++++++++
+ backend/.env.test                                  |    16 +
+ ...n-175-commercial-seat-quota.integration.test.ts |    80 +
+ .../billing-commercial-seat-quota.http.test.ts     |   163 +
+ .../billing-commercial-benefit.schema.test.ts      |    39 +
+ .../schemas/billing-commercial-benefit.schema.ts   |     6 +-
+ ...mercial-seat-quota-extended.integration.test.ts |   155 +
+ ...-465-operational-regression.integration.test.ts |    98 +
+ .../src/test-helpers/fixture-company-patterns.ts   |     2 +
+ .../utils/billing/commercial-benefit-decimal.ts    |    10 +
+ .../billing/commercial-catalog-form.test.ts        |     8 +
+ .../platform/billing/commercial-catalog-form.ts    |    20 +
+ .../billing/company-commercial-form.test.ts        |    18 +
+ .../platform/billing/company-commercial-form.ts    |     8 +-
+ .../pages/registration/CompanyRegistrationPage.tsx |    33 +-
+ .../public-registration-checkout-flow.test.ts      |    31 +
+ .../public-registration-checkout-flow.ts           |    23 +
+ .../public-registration-conflict.test.ts           |    25 +
+ .../registration/public-registration-conflict.ts   |    33 +
+ 23 files changed, 52026 insertions(+), 7 deletions(-)

@@ -15,6 +15,7 @@ import {
   commercialInstantSchemaIssue,
   SQL_INT_MAX,
   validateCurrency,
+  validateBenefitPercent,
   validateMonetaryAmount,
   validateSeatMax,
   validateSeatMin,
@@ -23,7 +24,6 @@ import { stableCatalogPayloadDigest } from "../../../utils/billing-commercial-ad
 import { datetimeLocalToIso, getCurrentDatetimeLocal, isoToDatetimeLocal } from "../../../utils/dates";
 import type { BillingSubscriptionTerm } from "../../../types/billing-company-commercial";
 
-const PERCENT_PATTERN = /^\d+(\.\d{1,4})?$/;
 
 export type NegotiatedAgreementFormState = {
   billingPlanId: string;
@@ -355,9 +355,9 @@ export function validateCommercialBenefitForm(state: CommercialBenefitFormState)
     errors.currency = currencyIssue;
   }
   if (kind === "PERCENT_DISCOUNT") {
-    const trimmed = state.discountPercent.trim();
-    if (!trimmed || trimmed.length > 16 || !PERCENT_PATTERN.test(trimmed)) {
-      errors.discountPercent = "Indicá un porcentaje válido.";
+    const percentIssue = validateBenefitPercent(state.discountPercent);
+    if (percentIssue) {
+      errors.discountPercent = percentIssue;
     }
   }
   if (kind === "FIXED_AMOUNT_DISCOUNT") {

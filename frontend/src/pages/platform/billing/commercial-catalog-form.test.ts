@@ -9,6 +9,7 @@ import {
   editPlanRequiresCommercialConfirmation,
   editTierRequiresCapacityConfirmation,
   localCommercialDateTimeSchemaIssue,
+  validateBenefitPercent,
   validateCreatePlanForm,
   validateMonetaryAmount,
   validatePublishPriceForm,
@@ -21,6 +22,13 @@ describe("commercial catalog form validation", () => {
     assert.equal(validateMonetaryAmount("12.34.56"), "Monto inválido.");
     assert.equal(validateMonetaryAmount("350.000000"), null);
     assert.equal(validateMonetaryAmount("1000000000000.5"), "Monto inválido.");
+  });
+
+  it("caps benefit percent at 100", () => {
+    assert.equal(validateBenefitPercent("10"), null);
+    assert.equal(validateBenefitPercent("100"), null);
+    assert.equal(validateBenefitPercent("100.0001"), "El porcentaje no puede superar 100.");
+    assert.equal(validateBenefitPercent("150"), "El porcentaje no puede superar 100.");
   });
 
   it("requires timezone on commercial instants", () => {

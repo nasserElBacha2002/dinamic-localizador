@@ -1,0 +1,10 @@
+# Subtest: migration 175 commercial seat quota rollback
+ok 20 - migration 175 commercial seat quota rollback
+# Subtest: commercial seat quota extended concurrency
+ok 89 - commercial seat quota extended concurrency
+# Subtest: commercial seat quota concurrency
+ok 90 - commercial seat quota concurrency
+# Subtest: commercial seat quota policy integration
+ok 91 - commercial seat quota policy integration
+# Subtest: DIN-465 commercial operational regression
+ok 92 - DIN-465 commercial operational regression

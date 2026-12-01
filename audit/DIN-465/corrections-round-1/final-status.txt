@@ -1,0 +1,26 @@
+DIN-465_ROUND=corrections-round-1
+BASE_SHA=db12331e5c40b2490473a4383cac59906b1684d0
+REVIEW_STATUS=CHANGES_ADDRESSED_PARTIAL
+TICKET_STATUS=INTEGRATED_PENDING_VALIDATION
+DATE=2026-12-01
+
+SQL_INTEGRATION
+  status=PASS
+  tests=909 pass=909 fail=0
+  log=sql-integration-run.log
+
+UNIT_TESTS
+  backend=2428 pass 0 fail
+  frontend=1070 pass 0 fail
+  website=108 pass 0 fail 1 skipped
+  total_executed=3606 pass 1 skipped
+
+COMMERCIAL_SEAT_QUOTA_GLOBAL_MODE=DISABLED (unchanged)
+
+P1_REMAINING
+  - Dedicated migration upgrade ladder from pre-DIN-406 snapshot (scenarios 2–4 explicit harness) = PARTIAL via full migrator only
+  - Browser E2E /registro = NOT_EXECUTED (no Playwright harness in repo; service script exists)
+
+P0_P1_OPEN=0 blocking SQL/concurrency; 2 documentation/ harness gaps above
+
+MERGE_DEPLOY=NO

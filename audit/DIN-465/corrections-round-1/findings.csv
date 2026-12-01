@@ -1,0 +1,6 @@
+id,cr,status
+CR-01,sql,PASS
+CR-02,migrations,PARTIAL
+CR-03,regression,PARTIAL
+CR-04,diff,PASS
+CR-05,checkout,PASS

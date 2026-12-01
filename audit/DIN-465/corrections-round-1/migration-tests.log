@@ -1,6 +1,0 @@
-# Subtest: migration 159 billing commercial catalog
-ok 14 - migration 159 billing commercial catalog
-# Subtest: migration 175 commercial seat quota rollback
-ok 20 - migration 175 commercial seat quota rollback
-# Subtest: phase3 clean-db migration runner
-ok 25 - phase3 clean-db migration runner

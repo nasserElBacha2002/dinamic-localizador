@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { Window } from "happy-dom";
+import { EDITORIAL_INDEX_PATH, editorialPages, editorialPath } from "../content/editorial";
+import { LANDING_INTERNAL_LINKS } from "../content/landing-editorial";
+import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage } from "../../vite-plugins/editorial-html";
+import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
+
+const origin = "https://dinamicoperations.com";
+const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+const window = new Window();
+const parse = (html: string, type: "text/html" | "text/xml" = "text/html") =>
+  new window.DOMParser().parseFromString(html, type);
+const hrefs = (html: string) => [...parse(html).querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+const pages = [
+  [EDITORIAL_INDEX_PATH, buildEditorialIndex()],
+  ...editorialPages.map((page) => [editorialPath(page), buildEditorialPage(page)] as const),
+] as const;
+
+describe("DIN-583: contenido editorial prerenderizado", () => {
+  it("publica 15 destinos editoriales distintos y un índice visible desde la Home", () => {
+    const paths = editorialPages.map(editorialPath);
+    assert.ok(paths.length >= 15);
+    assert.equal(new Set(paths).size, paths.length);
+    assert.equal(new Set(editorialPages.map((page) => page.slug)).size, paths.length);
+    assert.ok(hrefs(buildHomePrerenderHtml()).includes(EDITORIAL_INDEX_PATH));
+    const indexLinks = hrefs(buildEditorialIndex());
+    for (const path of paths) assert.ok(indexLinks.includes(path), path);
+    assert.ok(indexLinks.includes(LANDING_INTERNAL_LINKS.limpieza));
+  });
+
+  it("mantiene títulos, descripciones, H1 y FAQ únicos con canonicals y datos estructurados coherentes", () => {
+    const titles = new Set<string>();
+    const descriptions = new Set<string>();
+    const headings = new Set<string>();
+    const questions = new Set<string>();
+    for (const [path, html] of pages) {
+      const doc = parse(html);
+      const heading = doc.querySelector("main h1")?.textContent;
+      const description = doc.querySelector('meta[name="description"]')?.getAttribute("content");
+      assert.equal(doc.querySelectorAll("h1").length, 1, path);
+      assert.ok(heading && !headings.has(heading), path);
+      assert.ok(doc.title && !titles.has(doc.title), path);
+      assert.ok(description && !descriptions.has(description), path);
+      headings.add(heading);
+      titles.add(doc.title);
+      descriptions.add(description);
+      assert.equal(doc.documentElement.lang, "es-AR");
+      assert.equal(doc.querySelectorAll('link[rel="canonical"]').length, 1);
+      assert.equal(doc.querySelector('link[rel="canonical"]')?.getAttribute("href"), `${origin}${path}`);
+      assert.equal(doc.querySelector('meta[property="og:url"]')?.getAttribute("content"), `${origin}${path}`);
+      assert.equal(doc.querySelectorAll('script:not([type="application/ld+json"])').length, 0);
+      assert.ok(!doc.querySelector("main [hidden], main [style], article [aria-hidden]"), path);
+      assert.equal(doc.querySelectorAll('meta[name="robots"]').length, 0);
+      const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent);
+      const main = schema["@graph"]?.[0] ?? schema;
+      assert.equal(main.url, `${origin}${path}`);
+      assert.equal(main.headline ?? main.name, heading);
+      assert.equal(main.description, description);
+      if (path !== EDITORIAL_INDEX_PATH) {
+        assert.equal(schema["@graph"][1].itemListElement.at(-1).item, main.url);
+        assert.equal(doc.querySelectorAll(".faq h3").length, 2);
+        assert.equal(doc.querySelectorAll("main a.cta").length, 2);
+        assert.equal(doc.querySelector(".example h2")?.textContent, "Ejemplo ilustrativo");
+        for (const item of doc.querySelectorAll(".faq h3")) {
+          const question = item.textContent;
+          assert.ok(question && !questions.has(question), path);
+          questions.add(question);
+        }
+      }
+    }
+  });
+
+  it("no genera enlaces contextuales rotos ni rutas faltantes en sitemap y robots", () => {
+    const published = new Set(pages.map(([pathname]) => pathname));
+    const robots = read("public/robots.txt");
+    const sitemap = parse(appendEditorialSitemap(read("public/sitemap.xml")), "text/xml");
+    const sitemapPaths = [...sitemap.querySelectorAll("loc")].map((loc) => loc.textContent);
+    assert.equal(new Set(sitemapPaths).size, sitemapPaths.length);
+    assert.equal(sitemapPaths.length, pages.length + 3);
+    assert.match(robots, /^Disallow: \/$/m);
+    for (const [path, html] of pages) {
+      assert.ok(sitemapPaths.includes(`${origin}${path}`), path);
+      assert.ok(robots.includes(`Allow: /${path.split("/")[1]}/\n`), path);
+      const links = hrefs(html);
+      assert.ok(links.includes(LANDING_INTERNAL_LINKS.solicitarDemo), path);
+      for (const href of links) {
+        assert.ok(href && (published.has(href) || [
+          "/", LANDING_INTERNAL_LINKS.solicitarDemo, LANDING_INTERNAL_LINKS.privacidad, LANDING_INTERNAL_LINKS.limpieza,
+        ].includes(href)), `${path}: ${href}`);
+      }
+      if (path !== EDITORIAL_INDEX_PATH) {
+        const related = [...parse(html).querySelectorAll("main article li a")].map((a) => a.getAttribute("href")!);
+        assert.equal(new Set(related).size, 2, path);
+        assert.ok(related.every((href) => published.has(href) && href !== path), path);
+      }
+    }
+  });
+
+  it("emite el mismo HTML y sitemap en el build", (t) => {
+    if (!existsSync(new URL("../../dist/index.html", import.meta.url))) {
+      t.skip("Requiere npm run build");
+      return;
+    }
+    for (const [path, html] of pages) assert.equal(read(`dist${path}index.html`), html, path);
+    assert.equal(read("dist/sitemap.xml"), appendEditorialSitemap(read("public/sitemap.xml")));
+    assert.match(read("dist/marketing/editorial.css"), /\.editorial \.cards/);
+    assert.ok(hrefs(read("dist/index.html")).includes(EDITORIAL_INDEX_PATH));
+  });
+});

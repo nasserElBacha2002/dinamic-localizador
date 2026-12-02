@@ -8,6 +8,8 @@ import {
   teardownDatabaseIntegration,
 } from "../../test-helpers/integration-test";
 import { createIntegrationFixtureTracker } from "../../test-helpers/integration-cleanup";
+import { insertOperationalLocationFixture } from "../../test-helpers/operational-location-fixture";
+import { createPlatformCompanyFixture } from "../../test-helpers/platform-company-fixture";
 import { getPool } from "../../database/connection";
 import { attendanceRepository } from "./attendance.repository";
 import { attendanceService } from "../../services/attendance/attendance.service";
@@ -24,29 +26,36 @@ describeDatabaseIntegration("attendance list expected workdays integration", () 
   let companyId = "";
   let otherCompanyId = "";
   let serviceId = "";
+  let workdaySequence = 0;
   let clockNow = new Date("2026-09-30T15:00:00.000Z");
   let restoreClock: (() => void) | null = null;
 
   before(async () => {
     await setupDatabaseIntegration();
-    const pool = getPool();
-    const companies = await pool.request().query(`
-      SELECT TOP 2 id FROM companies WHERE status = N'ACTIVE' ORDER BY created_at ASC
+    const seedCompany = await getPool().request().query(`
+      SELECT TOP 1 id FROM companies WHERE status = N'ACTIVE' ORDER BY created_at ASC
     `);
-    companyId = String(companies.recordset[0]?.id ?? "");
-    otherCompanyId = String(companies.recordset[1]?.id ?? companies.recordset[0]?.id ?? "");
-    assert.ok(companyId);
+    otherCompanyId = String(seedCompany.recordset[0]?.id ?? "");
+    assert.ok(otherCompanyId);
 
-    const service = await pool
-      .request()
-      .input("companyId", sql.UniqueIdentifier, companyId)
-      .query(`
-        SELECT TOP 1 id FROM operational_locations
-        WHERE company_id = @companyId AND active = 1
-        ORDER BY created_at ASC
-      `);
-    serviceId = String(service.recordset[0]?.id ?? "");
-    assert.ok(serviceId);
+    const fixtureId = uuid();
+    const created = await createPlatformCompanyFixture({
+      name: `Integration Test Co Attendance List ${fixtureId}`,
+      defaultTimezone: "America/Argentina/Buenos_Aires",
+      owner: {
+        name: "Attendance List Fixture Owner",
+        email: `attendance-list-${fixtureId}@integration.test`,
+      },
+    });
+    companyId = created.data.company.id;
+    fixtures.trackCompany(companyId);
+
+    serviceId = await insertOperationalLocationFixture({
+      companyId,
+      name: "Attendance list fixture location",
+      latitude: -34.6,
+      longitude: -58.4,
+    });
 
     restoreClock = (() => {
       const original = attendanceAuthoritativeClock.now.bind(attendanceAuthoritativeClock);
@@ -72,11 +81,12 @@ describeDatabaseIntegration("attendance list expected workdays integration", () 
     expectationStatus?: "EXPECTED" | "CANCELLED" | "JUSTIFIED";
   }) {
     const pool = getPool();
-    const phone = `+54911${Date.now().toString().slice(-8)}${Math.floor(Math.random() * 9)}`;
-    // Unique start to avoid UQ_scheduled_operations_active_service_start collisions.
-    const uniqueSkewMs = (Date.now() % 1_000_000) + Math.floor(Math.random() * 1_000_000);
-    const expectedStart = new Date(input.expectedStart.getTime() + uniqueSkewMs);
-    const expectedEnd = new Date(input.expectedEnd.getTime() + uniqueSkewMs);
+    const fixtureNumber = ++workdaySequence;
+    const phone = `+54911${String(fixtureNumber).padStart(8, "0")}`;
+    // Vary starts within the same second while preserving day, window and duration.
+    const offsetMs = fixtureNumber;
+    const expectedStart = new Date(input.expectedStart.getTime() + offsetMs);
+    const expectedEnd = new Date(input.expectedEnd.getTime() + offsetMs);
     const workDate = expectedStart.toISOString().slice(0, 10);
 
     const employeeInsert = await pool
@@ -478,13 +488,11 @@ describeDatabaseIntegration("attendance list expected workdays integration", () 
     assert.equal(detail.hasAttendanceRecord, false);
     assert.equal(detail.effectiveState, "ABSENT");
 
-    if (otherCompanyId && otherCompanyId !== companyId) {
-      const foreign = await attendanceRepository.findExpectedByEmployeeWorkdayId(
-        otherCompanyId,
-        seeded.employeeWorkdayId,
-      );
-      assert.equal(foreign, null);
-    }
+    const foreign = await attendanceRepository.findExpectedByEmployeeWorkdayId(
+      otherCompanyId,
+      seeded.employeeWorkdayId,
+    );
+    assert.equal(foreign, null);
 
     const csv = await attendanceService.exportCsv(companyId, {
       page: 1,

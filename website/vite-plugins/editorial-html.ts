@@ -2,6 +2,7 @@ import { BRAND_FAVICON_SRC, BRAND_LOGO_HORIZONTAL_SRC, BRAND_PRODUCT_NAME } from
 import { CLEANING_LANDING_SEO } from "../src/content/cleaning-landing-content";
 import { EDITORIAL_INDEX_PATH, editorialCategories, editorialPages, editorialPath } from "../src/content/editorial";
 import type { EditorialPage } from "../src/content/editorial/types";
+import { buildGtagHeadSnippet } from "../src/analytics/gtag-snippet";
 import { LANDING_INTERNAL_LINKS, LANDING_OG_IMAGE } from "../src/content/landing-editorial";
 
 export const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
@@ -61,6 +62,7 @@ function layout({
   <meta property="og:image:alt" content="${escapeHtml(LANDING_OG_IMAGE.alt)}">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">${jsonLd}</script>
+  ${buildGtagHeadSnippet()}
 </head>
 <body class="marketing-root editorial">
   <header class="site-header">
@@ -75,8 +77,10 @@ function layout({
       ${link("/", "Inicio")}
       ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}
       ${link(LANDING_INTERNAL_LINKS.privacidad, "Política de privacidad")}
+      <button type="button" class="cookie-preferences" data-cookie-preferences>Preferencias de cookies</button>
     </nav>
   </footer>
+  <script type="module" src="/marketing/cookie-consent.js"></script>
 </body>
 </html>
 `;

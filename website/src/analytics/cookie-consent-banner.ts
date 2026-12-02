@@ -1,0 +1,184 @@
+import type { CookieConsentChoice } from "./cookie-consent";
+
+const BANNER_ID = "dop-cookie-banner";
+const STYLE_ID = "dop-cookie-consent-style";
+
+const BANNER_CSS = `
+#dop-cookie-banner {
+  position: static;
+  z-index: auto;
+  margin: 0;
+  border-bottom: 1px solid #e9ecef;
+  background: #fff;
+  color: #082433;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+#dop-cookie-banner[hidden] {
+  display: none !important;
+}
+#dop-cookie-banner .dop-consent__inner {
+  width: min(100% - 2rem, 72rem);
+  margin-inline: auto;
+  padding: 0.85rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+#dop-cookie-banner p {
+  margin: 0;
+  max-width: 46rem;
+}
+#dop-cookie-banner a {
+  color: #9b3800;
+  font-weight: 600;
+}
+#dop-cookie-banner a:focus-visible,
+#dop-cookie-banner .dop-consent__action:focus-visible {
+  outline: 2px solid #082433;
+  outline-offset: 2px;
+}
+#dop-cookie-banner .dop-consent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+#dop-cookie-banner .dop-consent__action {
+  appearance: none;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid #082433;
+  background: #fff;
+  color: #082433;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  padding: 0.55rem 1rem;
+  min-height: 2.75rem;
+  min-width: 7.5rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+#dop-cookie-banner .dop-consent__action:hover {
+  background: #f6f8fa;
+}
+@media (max-width: 768px) {
+  #dop-cookie-banner .dop-consent__actions {
+    width: 100%;
+  }
+  #dop-cookie-banner .dop-consent__action {
+    flex: 1 1 0;
+  }
+}
+`;
+
+let onChoice: ((choice: CookieConsentChoice) => void) | null = null;
+let preferencesBound = false;
+let preferencesListener: ((event: Event) => void) | null = null;
+
+function ensureStyles(): void {
+  if (document.getElementById(STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = BANNER_CSS;
+  document.head.appendChild(style);
+}
+
+function createBanner(): HTMLElement {
+  const banner = document.createElement("section");
+  banner.id = BANNER_ID;
+  banner.tabIndex = -1;
+  banner.setAttribute("role", "region");
+  banner.setAttribute("aria-label", "Aviso de cookies");
+
+  const inner = document.createElement("div");
+  inner.className = "dop-consent__inner";
+
+  const copy = document.createElement("p");
+  copy.append(
+    document.createTextNode(
+      "Usamos Google Analytics y Google Ads para medir el sitio. Solo guardamos cookies de medición si las aceptás. Más info en la ",
+    ),
+  );
+  const link = document.createElement("a");
+  link.href = "/privacidad/";
+  link.textContent = "Política de privacidad";
+  copy.append(link, document.createTextNode("."));
+
+  const actions = document.createElement("div");
+  actions.className = "dop-consent__actions";
+  actions.append(createChoiceButton("Aceptar", "accepted"), createChoiceButton("Rechazar", "rejected"));
+
+  inner.append(copy, actions);
+  banner.append(inner);
+  document.body.insertBefore(banner, document.body.firstChild);
+  return banner;
+}
+
+function createChoiceButton(label: string, choice: CookieConsentChoice): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dop-consent__action";
+  button.textContent = label;
+  button.addEventListener("click", () => {
+    onChoice?.(choice);
+  });
+  return button;
+}
+
+function ensureBanner(): HTMLElement {
+  return document.getElementById(BANNER_ID) ?? createBanner();
+}
+
+export function initCookieBanner(choose: (choice: CookieConsentChoice) => void): void {
+  onChoice = choose;
+  ensureStyles();
+  if (preferencesBound) {
+    return;
+  }
+  preferencesListener = (event) => {
+    const target = event.target;
+    if (!(target instanceof Element) || !target.closest("[data-cookie-preferences]")) {
+      return;
+    }
+    event.preventDefault();
+    showCookieBanner({ focus: true });
+  };
+  document.addEventListener("click", preferencesListener);
+  preferencesBound = true;
+}
+
+export function showCookieBanner(options: { focus: boolean }): void {
+  ensureStyles();
+  const banner = ensureBanner();
+  banner.hidden = false;
+  if (!options.focus) {
+    return;
+  }
+  banner.scrollIntoView({ block: "nearest" });
+  banner.focus();
+}
+
+export function hideCookieBanner(): void {
+  const banner = document.getElementById(BANNER_ID);
+  if (banner) {
+    banner.hidden = true;
+  }
+}
+
+export function resetCookieBannerForTests(): void {
+  if (preferencesListener) {
+    document.removeEventListener("click", preferencesListener);
+    preferencesListener = null;
+  }
+  onChoice = null;
+  preferencesBound = false;
+  document.getElementById(BANNER_ID)?.remove();
+  document.getElementById(STYLE_ID)?.remove();
+}

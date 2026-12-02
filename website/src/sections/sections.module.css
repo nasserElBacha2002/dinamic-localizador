@@ -2430,16 +2430,28 @@
   font-size: 0.875rem;
 }
 
-.footerNav a {
+.footerNav a,
+.footerNav button {
   color: var(--m-ink-muted);
   text-decoration: none;
 }
 
-.footerNav a:hover {
+.footerNav button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.footerNav a:hover,
+.footerNav button:hover {
   color: var(--m-ink);
 }
 
-.footerNav a:focus-visible {
+.footerNav a:focus-visible,
+.footerNav button:focus-visible {
   outline: 2px solid var(--m-brand);
   outline-offset: 2px;
 }

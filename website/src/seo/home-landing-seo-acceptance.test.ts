@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleanup } from "@testing-library/react";
-import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
+import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 import { LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
 import { landingFaqAnswerById } from "../content/landing-prerender-blocks";
@@ -19,6 +19,7 @@ import React from "react";
 import { LandingPage } from "../pages/LandingPage";
 import {
   assertHomeJsonLdInHtml,
+  assertHomePrerenderHiddenWhenJsEnabled,
   assertHomePrerenderNotHiddenByDefaultCss,
   assertHomePrerenderReactParity,
   buildHomeEditorialPlainText,
@@ -40,9 +41,10 @@ afterEach(() => {
 });
 
 describe("home landing SEO (DIN-471)", () => {
-  it("prerender incluye H1, PDR, FAQ y JSON-LD sin ocultar por has-js", () => {
+  it("prerender incluye H1, PDR, FAQ y reglas CSS sin ocultar el fallback sin JS", () => {
     const html = buildHomePrerenderHtml();
-    const wrapped = `<!doctype html><html><head></head><body>${html}<div id="root"></div></body></html>`;
+    const head = buildHomeHeadSnippets();
+    const wrapped = `<!doctype html><html><head>${head}</head><body>${html}<div id="root"></div></body></html>`;
     const articleText = extractHomePrerenderArticleText(wrapped);
     validateHomeEditorialText(articleText, "prerender modular");
     assert.match(html, new RegExp(`<h1>${escapeRegex(HERO_CONTENT.title)}</h1>`));
@@ -51,7 +53,8 @@ describe("home landing SEO (DIN-471)", () => {
       const plain = landingFaqAnswerPlainText(item);
       assert.ok(articleText.includes(plain.slice(0, Math.min(48, plain.length))), `falta FAQ ${item.id}`);
     }
-    assertHomePrerenderNotHiddenByDefaultCss("");
+    assertHomePrerenderNotHiddenByDefaultCss(head);
+    assertHomePrerenderHiddenWhenJsEnabled(head);
   });
 
   it("dist: home incluye prerender, canonical y structured data", async (t) => {
@@ -66,6 +69,7 @@ describe("home landing SEO (DIN-471)", () => {
     assert.match(built, /rel="canonical" href="https:\/\/dinamicoperations\.com\/"/);
     assertHomeJsonLdInHtml(built);
     assertHomePrerenderNotHiddenByDefaultCss(built);
+    assertHomePrerenderHiddenWhenJsEnabled(built);
     validateHomeEditorialText(extractHomePrerenderArticleText(built), "dist index");
   });
 

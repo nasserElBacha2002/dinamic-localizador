@@ -1,5 +1,10 @@
 import type { BillingPlanCatalogEntry } from "../../../types/billing-commercial-catalog";
+import { createBillingAdminRequestKey } from "../../../utils/billing-commercial-admin-request-key";
 import { formatPlanKind } from "./commercial-catalog-labels";
+
+export function createModalityAdminRequestKey(): string {
+  return createBillingAdminRequestKey("commercial-modality");
+}
 
 export function planOptions(catalog: BillingPlanCatalogEntry[]) {
   return catalog

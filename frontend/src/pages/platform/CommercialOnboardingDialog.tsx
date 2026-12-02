@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect -- Modal open sync resets form state. */
 import { Alert, Button, Group, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_COMPANY_OPERATIONAL_DEFAULTS } from "../../constants/company-operational-defaults";
@@ -8,9 +9,11 @@ import type { CommercialOnboardingInput, CommercialOnboardingModality } from "..
 import type { CreatePlatformCompanyInput } from "../../types/platform-company";
 import { toCompanySettingsFormValues, toCompanySettingsUpdateInput } from "../../utils/company-settings-validation";
 import { datetimeLocalToIso } from "../../utils/dates";
-import { planOptions } from "./billing/company-commercial-modality-dialog-helpers";
+import {
+  createModalityAdminRequestKey,
+  planOptions,
+} from "./billing/company-commercial-modality-dialog-helpers";
 import { formatOnboardingModality } from "./billing/company-commercial-modality-labels";
-import { createModalityAdminRequestKey } from "./billing/CompanyCommercialModalityDialogs";
 import { COMMERCIAL_ONBOARDING_MODALITIES } from "../../types/billing-company-commercial";
 import {
   isCreateCompanyValidationValid,

@@ -12,10 +12,7 @@ import {
   type GrantTemporaryExemptionInput,
   type RevokePermanentExemptionInput,
 } from "../../../types/billing-company-commercial";
-import {
-  CatalogMutationIntentLockedError,
-  createBillingAdminRequestKey,
-} from "../../../utils/billing-commercial-admin-request-key";
+import { CatalogMutationIntentLockedError } from "../../../utils/billing-commercial-admin-request-key";
 import { datetimeLocalToIso } from "../../../utils/dates";
 import { formatLocalDateTimeZoneHint } from "./commercial-catalog-form";
 import { formatOnboardingModality } from "./company-commercial-modality-labels";
@@ -537,8 +534,4 @@ export function RevokePermanentExemptionDialog({
       </Stack>
     </ResponsiveModal>
   );
-}
-
-export function createModalityAdminRequestKey(): string {
-  return createBillingAdminRequestKey("commercial-modality");
 }

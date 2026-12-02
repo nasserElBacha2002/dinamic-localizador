@@ -78,7 +78,15 @@ export function TrialCompanyRegistrationPage() {
   }, [verifyToken]);
 
   useEffect(() => {
-    void bootstrap();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        void bootstrap();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [bootstrap]);
 
   const onSubmitCompanyOwner = async () => {

@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 /** URL base de la app operativa (sin barra final). Vacío = mismo origen (producción unificada). */
 export function getOperationsAppUrl(): string {
   const fromEnv = import.meta.env?.VITE_OPERATIONS_APP_URL?.trim();
@@ -42,4 +44,13 @@ export function buildOperationsRegistrationUrl(query?: {
     return suffix;
   }
   return `${base}${suffix}`;
+}
+
+export function buildOperationsTrialRegistrationUrl(): string {
+  const base = getOperationsAppUrl();
+  const path = "/registro/prueba-gratis";
+  if (!base) {
+    return path;
+  }
+  return `${base}${path}`;
 }

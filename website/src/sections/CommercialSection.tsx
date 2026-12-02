@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { COMMERCIAL_SECTION } from "../content/landing-content";
-import { buildOperationsRegistrationUrl } from "../config/operations-app-url";
+import { buildOperationsRegistrationUrl, buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
+import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
+import { rememberSelectedCommercialPlan } from "../content/selected-commercial-plan";
 import { useInView } from "../hooks/useInView";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import type { PublicCommercialPlanOffering } from "../types/public-commercial-catalog";
@@ -45,6 +47,7 @@ export function CommercialSection() {
   const reducedMotion = usePrefersReducedMotion();
   const { ref, inView } = useInView<HTMLElement>({ threshold: 0.18, once: true });
   const catalogQuery = usePublicCommercialCatalog();
+  const trialRegistration = usePublicTrialRegistration();
 
   return (
     <section
@@ -100,7 +103,12 @@ export function CommercialSection() {
           ) : null}
 
           {catalogQuery.data?.plans.map((offering, index) => (
-            <PublicPlanCard key={offering.planId} offering={offering} animationIndex={index} />
+            <PublicPlanCard
+              key={offering.planId}
+              offering={offering}
+              animationIndex={index}
+              trialRegistrationReady={trialRegistration.ready}
+            />
           ))}
         </div>
       </div>
@@ -112,11 +120,27 @@ function TextFallback({ message }: { message: string }) {
   return <p className={classes.commercialBillingNote}>{message}</p>;
 }
 
-function PlanCommercialHeader({ offering }: { offering: PublicCommercialPlanOffering }) {
+function PlanCommercialHeader({
+  offering,
+  mode = "default",
+}: {
+  offering: PublicCommercialPlanOffering;
+  mode?: "default" | "trial" | "custom";
+}) {
   const badgeLabel = offering.marketingBadge?.trim() || formatPublicPlanKindBadge(offering.planKind);
   const briefDescription =
-    offering.marketingDescription?.trim() || offering.description?.trim() || null;
-  const features = offering.marketingFeatures ?? [];
+    mode === "default"
+      ? offering.marketingDescription?.trim() || offering.description?.trim() || null
+      : null;
+  const features = (offering.marketingFeatures ?? []).filter((feature) => {
+    if (mode === "trial") {
+      return false;
+    }
+    if (mode === "custom" && /precio a convenir/i.test(feature)) {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <header className={classes.commercialPlanCardHeader}>
@@ -144,14 +168,67 @@ function PlanCommercialHeader({ offering }: { offering: PublicCommercialPlanOffe
   );
 }
 
+function TrialOfferBody({
+  offering,
+  trialRegistrationReady,
+}: {
+  offering: PublicCommercialPlanOffering;
+  trialRegistrationReady: boolean;
+}) {
+  const limits = offering.trialLimits;
+  const showCta = trialRegistrationReady && limits?.registrationAvailable === true;
+  const price = offering.tiers[0]?.priceOptions[0];
+  const facts = limits
+    ? [
+        `${limits.durationDays} días`,
+        `Hasta ${limits.seatMax} colaboradores`,
+        `Hasta ${limits.locationMax} ubicaciones operativas`,
+        `WhatsApp: ${limits.whatsappDailyTurns} turnos por día y ${limits.whatsappWeeklyTurns} por semana`,
+        `WhatsApp saliente: ${limits.whatsappDailyOutbounds} por día y ${limits.whatsappWeeklyOutbounds} por semana`,
+      ]
+    : [];
+  const priceLabel = price ? formatPublicAmount(price.amount, price.currency) : "US$ 0";
+
+  return (
+    <>
+      {facts.length > 0 ? (
+        <ul className={classes.commercialPlanIncludesList}>
+          {facts.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+        </ul>
+      ) : null}
+      <footer className={classes.commercialPlanCardFooter}>
+        <p className={classes.commercialCustomPriceLabel}>Precio: {priceLabel}</p>
+        {showCta ? (
+          <a
+            className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
+            href={buildOperationsTrialRegistrationUrl()}
+            data-testid="trial-registration-cta"
+            onClick={() => trackMarketingEvent("cta_trial_click", { location: "commercial", planId: offering.planId })}
+          >
+            {`Probá gratis ${limits?.durationDays ?? ""} días`.replace("  ", " ")}
+          </a>
+        ) : (
+          <p className={classes.commercialBillingNote}>El registro de la prueba no está disponible en este momento.</p>
+        )}
+      </footer>
+    </>
+  );
+}
+
 function PublicPlanCard({
   offering,
   animationIndex,
+  trialRegistrationReady,
 }: {
   offering: PublicCommercialPlanOffering;
   animationIndex: number;
+  trialRegistrationReady: boolean;
 }) {
-  const isCustom = offering.planKind === "CUSTOM";
+  const offerKind = offering.offerKind ?? (offering.planKind === "CUSTOM" ? "CUSTOM" : "STANDARD");
+  const isCustom = offerKind === "CUSTOM";
+  const isTrial = offerKind === "TRIAL";
 
   return (
     <article
@@ -159,24 +236,33 @@ function PublicPlanCard({
       aria-labelledby={`plan-${offering.planId}`}
       data-testid="public-plan-card"
       data-plan-kind={offering.planKind}
+      data-offer-kind={offerKind}
+      data-plan-id={offering.planId}
       style={{ animationDelay: `${0.12 + animationIndex * 0.08}s` }}
     >
-      <PlanCommercialHeader offering={offering} />
+      <PlanCommercialHeader
+        offering={offering}
+        mode={isTrial ? "trial" : isCustom ? "custom" : "default"}
+      />
 
-      {isCustom ? (
+      {isTrial ? (
+        <TrialOfferBody offering={offering} trialRegistrationReady={trialRegistrationReady} />
+      ) : isCustom ? (
         <>
           <div className={classes.commercialPlanCardGrow} aria-hidden="true" />
           <footer className={classes.commercialPlanCardFooter}>
-            <p className={classes.commercialCustomPriceLabel}>Precio: A medida</p>
+            <p className={classes.commercialCustomPriceLabel}>Precio: A convenir</p>
             <a
               className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
               href="#solicitar-demo"
-              onClick={() =>
+              data-plan-id={offering.planId}
+              onClick={() => {
+                rememberSelectedCommercialPlan(offering.planId);
                 trackMarketingEvent("cta_demo_click", {
                   location: "commercial_custom_plan",
                   planId: offering.planId,
-                })
-              }
+                });
+              }}
             >
               Contactar ventas
             </a>

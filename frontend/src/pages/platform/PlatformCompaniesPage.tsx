@@ -20,6 +20,9 @@ import {
   usePlatformCompanies,
   useReactivatePlatformCompany,
 } from "../../hooks/usePlatformCompanies";
+import { useCreateCompanyCommercialOnboarding } from "../../hooks/useBillingCompanyCommercial";
+import type { CommercialOnboardingInput } from "../../types/billing-company-commercial";
+import { CommercialOnboardingDialog } from "./CommercialOnboardingDialog";
 import type { CreatePlatformCompanyInput, PlatformCompany } from "../../types/platform-company";
 import { getApiErrorMessage } from "../../utils/errors";
 import { CreatePlatformCompanyDialog } from "./CreatePlatformCompanyDialog";
@@ -67,14 +70,32 @@ export function PlatformCompaniesPage() {
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
   const companiesQuery = usePlatformCompanies(isPlatformAdmin);
   const createMutation = useCreatePlatformCompany();
+  const commercialOnboardingMutation = useCreateCompanyCommercialOnboarding();
   const deactivateMutation = useDeactivatePlatformCompany();
   const reactivateMutation = useReactivatePlatformCompany();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [commercialOpen, setCommercialOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [commercialError, setCommercialError] = useState<string | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<PlatformCompany | null>(null);
   const [deactivateError, setDeactivateError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const handleCommercialCreate = async (input: CommercialOnboardingInput) => {
+    setCommercialError(null);
+    try {
+      const result = await commercialOnboardingMutation.mutateAsync(input);
+      setCommercialOpen(false);
+      await refreshCompanies();
+      notifications.show({
+        color: "green",
+        message: `Empresa ${result.company.name} creada con modalidad ${input.modality}.`,
+      });
+    } catch (error) {
+      setCommercialError(getApiErrorMessage(error));
+    }
+  };
 
   const handleCreate = async (input: CreatePlatformCompanyInput) => {
     setCreateError(null);
@@ -296,14 +317,25 @@ export function PlatformCompaniesPage() {
         title="Empresas de plataforma"
         description="Creá empresas, desactiválas con período de gracia y reactiválas antes de la eliminación."
         action={
-          <Button
-            onClick={() => {
-              setCreateError(null);
-              setCreateOpen(true);
-            }}
-          >
-            Crear empresa
-          </Button>
+          <Group>
+            <Button
+              variant="default"
+              onClick={() => {
+                setCommercialError(null);
+                setCommercialOpen(true);
+              }}
+            >
+              Alta comercial
+            </Button>
+            <Button
+              onClick={() => {
+                setCreateError(null);
+                setCreateOpen(true);
+              }}
+            >
+              Crear empresa
+            </Button>
+          </Group>
         }
       />
 
@@ -340,6 +372,14 @@ export function PlatformCompaniesPage() {
         errorMessage={createError}
         onClose={() => setCreateOpen(false)}
         onSubmit={handleCreate}
+      />
+
+      <CommercialOnboardingDialog
+        open={commercialOpen}
+        loading={commercialOnboardingMutation.isPending}
+        errorMessage={commercialError}
+        onClose={() => setCommercialOpen(false)}
+        onSubmit={handleCommercialCreate}
       />
 
       <DeactivatePlatformCompanyDialog

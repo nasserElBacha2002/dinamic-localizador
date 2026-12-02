@@ -2,6 +2,7 @@ import type {
   BillingPeriod,
   BillingPriceKind,
 } from "../constants/billing-catalog";
+import type { BillingContractKind } from "../constants/billing-contract-kind";
 import type { CommercialBenefitKind } from "../constants/billing-commercial-benefit";
 import type { BillingSubscriptionStatus } from "../constants/billing-subscription";
 
@@ -41,6 +42,7 @@ export interface BillingSubscriptionTerm {
   commercialBenefitDiscountPercent: string | null;
   commercialBenefitDiscountAmount: string | null;
   commercialBenefitReason: string | null;
+  contractKind: BillingContractKind | null;
   createdByUserId: string | null;
   adminRequestKey: string | null;
   adminRequestIdempotencyDigest: string | null;

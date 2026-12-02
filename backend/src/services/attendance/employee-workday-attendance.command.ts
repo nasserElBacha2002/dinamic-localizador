@@ -15,6 +15,7 @@ import type { AttendanceValidationResult } from "../../utils/attendance/attendan
 import { isWithinCheckInAvailabilityWindow } from "../../utils/attendance/resolve-check-in-availability-window";
 import { getSimulationSessionId } from "../../utils/bot/bot-runtime-context";
 import { absenceOperationalImpactQueryService } from "../absence/absence-operational-impact-query.service";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 import { auditService } from "../audit.service";
 
 export type CreateAttendanceForEmployeeWorkdayInput = {
@@ -152,6 +153,7 @@ export const employeeWorkdayAttendanceCommand = {
   async createAttendanceForEmployeeWorkday(
     input: CreateAttendanceForEmployeeWorkdayInput,
   ): Promise<CreateAttendanceForEmployeeWorkdayResult> {
+    await commercialOperationalAccessService.assertCanStartAttendance(input.companyId);
     const simulationSessionId = getSimulationSessionId();
     const pool = getPool();
     const transaction = new sql.Transaction(pool);

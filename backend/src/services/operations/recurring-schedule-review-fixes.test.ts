@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { AppError } from "../../errors/app-error";
 import { companyWorkScheduleRepository } from "../../repositories/companies/company-work-schedule.repository";
 import { operationScheduleRepository } from "../../repositories/operations/operation-schedule.repository";
@@ -92,6 +92,13 @@ describe("recurringScheduleService.resolveEffectiveSchedule", () => {
 });
 
 describe("operationService.createRecurring COMPANY validation", () => {
+  beforeEach(async () => {
+    const { mockCommercialOperationalAccessAllowAll } = await import(
+      "../../test-helpers/mock-commercial-operational-access"
+    );
+    await mockCommercialOperationalAccessAllowAll();
+  });
+
   afterEach(() => {
     mock.restoreAll();
   });

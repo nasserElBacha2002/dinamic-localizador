@@ -47,6 +47,7 @@ export function fingerprint(lead: MarketingDemoRequestInput): string {
     lead.company.trim().toLowerCase(),
     lead.fullName.trim().toLowerCase(),
     lead.employeeRange,
+    ...(lead.selectedPlanId ? [lead.selectedPlanId] : []),
   ].join("|");
   return createHash("sha256").update(payload).digest("hex");
 }

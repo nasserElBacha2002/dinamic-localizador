@@ -99,6 +99,28 @@ describe("resolveManualAttendanceActions", () => {
     assert.equal(actions.length, 0);
   });
 
+  it("keeps checkout of an existing arrival when the trial is expired", () => {
+    const open = resolveManualAttendanceActions(
+      baseAttendance({ receivedAt: "2026-09-18T11:00:00.000Z", checkoutAt: null }),
+      {
+        permissions: ["attendance:manual_create", "attendance:manual_edit"],
+        allowManualAttendanceCorrections: true,
+        expiredTrialReadOnly: true,
+      },
+    );
+    assert.deepEqual(
+      open.map((action) => action.key),
+      ["register-check-out"],
+    );
+
+    const fresh = resolveManualAttendanceActions(null, {
+      permissions: ["attendance:manual_create"],
+      allowManualAttendanceCorrections: true,
+      expiredTrialReadOnly: true,
+    });
+    assert.equal(fresh.length, 0);
+  });
+
   it("hides actions when company flag is off", () => {
     const actions = resolveManualAttendanceActions(null, {
       permissions: ["attendance:manual_create"],

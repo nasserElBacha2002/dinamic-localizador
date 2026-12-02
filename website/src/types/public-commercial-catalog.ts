@@ -21,9 +21,25 @@ export interface PublicCommercialTierOffering {
   priceOptions: PublicCommercialPriceOption[];
 }
 
+export type PublicCommercialOfferKind = "TRIAL" | "CUSTOM" | "STANDARD";
+
+export interface PublicCommercialTrialLimits {
+  durationDays: number;
+  seatMax: number;
+  locationMax: number;
+  requiresPaymentMethod: false;
+  whatsappDailyTurns: number;
+  whatsappWeeklyTurns: number;
+  whatsappDailyOutbounds: number;
+  whatsappWeeklyOutbounds: number;
+  registrationAvailable: boolean;
+}
+
 export interface PublicCommercialPlanOffering {
   planId: string;
+  planCode?: string;
   planKind: BillingPlanKind;
+  offerKind?: PublicCommercialOfferKind;
   sortOrder: number;
   displayName: string;
   description: string | null;
@@ -31,6 +47,7 @@ export interface PublicCommercialPlanOffering {
   marketingDrive: string | null;
   marketingDescription: string | null;
   marketingFeatures: string[];
+  trialLimits?: PublicCommercialTrialLimits | null;
   tiers: PublicCommercialTierOffering[];
 }
 

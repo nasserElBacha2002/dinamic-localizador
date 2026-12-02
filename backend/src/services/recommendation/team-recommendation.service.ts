@@ -456,6 +456,11 @@ export const teamRecommendationService = {
     });
 
     try {
+      const { commercialOperationalAccessService } = await import(
+        "../billing/commercial-operational-access.service"
+      );
+      await commercialOperationalAccessService.assertCanUseTrialCostlyAiFeatures(companyId);
+
       const operation = await operationRepository.findById(companyId, operationId);
       if (!operation) {
         throw new AppError(404, "OPERATION_NOT_FOUND", "Operación no encontrada");

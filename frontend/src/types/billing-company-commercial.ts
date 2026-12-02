@@ -14,6 +14,17 @@ export type CommercialBenefitKind = (typeof COMMERCIAL_BENEFIT_KINDS)[number];
 
 export type CommercialBenefitLifecycle = "ACTIVE" | "FUTURE" | "ENDED";
 
+export const COMMERCIAL_MODALITIES = [
+  "TRIAL",
+  "STANDARD",
+  "CUSTOM",
+  "EXEMPTION_TEMP",
+  "EXEMPTION_PERM",
+  "TRIAL_EXPIRED_READ_ONLY",
+  "LEGACY_UNMARKED",
+] as const;
+export type CommercialModality = (typeof COMMERCIAL_MODALITIES)[number];
+
 export interface CompanyBillingPolicy {
   companyId: string;
   isExempt: boolean;
@@ -21,6 +32,10 @@ export interface CompanyBillingPolicy {
   requiresPayment: boolean;
   enforceSeatLimit: boolean;
   allowCommercialSuspension: boolean;
+  commercialModality?: CommercialModality;
+  operationalRestriction?: "NONE" | "TRIAL_LIMITS" | "TRIAL_EXPIRED_READ_ONLY";
+  trialEndsAt?: string | null;
+  trialStartedAt?: string | null;
 }
 
 export interface BillingSubscription {
@@ -171,3 +186,105 @@ export type BillingSubscriptionWithTerms = BillingSubscription & {
 export type BillingSubscriptionTermResult = BillingSubscriptionTerm & {
   idempotentReplay?: boolean;
 };
+
+export const COMMERCIAL_ONBOARDING_MODALITIES = [
+  "TRIAL",
+  "STANDARD",
+  "CUSTOM",
+  "EXEMPTION_TEMP",
+  "EXEMPTION_PERM",
+] as const;
+export type CommercialOnboardingModality = (typeof COMMERCIAL_ONBOARDING_MODALITIES)[number];
+
+export const CONVERT_TRIAL_TARGETS = ["STANDARD", "CUSTOM", "EXEMPTION_TEMP", "EXEMPTION_PERM"] as const;
+export type ConvertTrialTarget = (typeof CONVERT_TRIAL_TARGETS)[number];
+
+export interface CommercialOnboardingSubscriptionTerms {
+  billingPlanId: string;
+  billingPlanTierId?: string | null;
+  agreedAmount: string;
+  currency: string;
+  billingPeriod: BillingPeriod;
+  priceKind?: BillingPriceKind;
+  seatMin: number;
+  seatMax?: number | null;
+  billingPlanPriceId?: string | null;
+  effectiveFrom?: string;
+  effectiveTo?: string | null;
+}
+
+export interface CommercialTemporaryExemptionInput {
+  exemptionReason: string;
+  expiresAt: string;
+}
+
+export interface CommercialOnboardingInput {
+  company: import("./platform-company").CreatePlatformCompanyInput;
+  modality: CommercialOnboardingModality;
+  adminRequestKey?: string | null;
+  trialEndsAt?: string | null;
+  subscription?: CommercialOnboardingSubscriptionTerms;
+  temporaryExemption?: CommercialTemporaryExemptionInput;
+  permanentExemptionReason?: string | null;
+}
+
+export interface ExtendTrialInput {
+  newTrialEndsAt: string;
+  adminRequestKey?: string | null;
+}
+
+export interface ConvertTrialInput {
+  target: ConvertTrialTarget;
+  adminRequestKey?: string | null;
+  paidTerms?: CommercialOnboardingSubscriptionTerms;
+  temporaryExemption?: CommercialTemporaryExemptionInput;
+  permanentExemptionReason?: string | null;
+}
+
+export interface GrantPermanentExemptionInput {
+  exemptionReason: string;
+}
+
+export interface GrantTemporaryExemptionInput {
+  exemptionReason: string;
+  expiresAt: string;
+}
+
+export interface ExtendTemporaryExemptionInput {
+  exemptionReason: string;
+  expiresAt: string;
+}
+
+export interface RevokeTemporaryExemptionInput {
+  at?: string;
+}
+
+export interface RevokePermanentExemptionInput {
+  revocationReason: string;
+  adminRequestKey?: string | null;
+}
+
+export interface CommercialOnboardingResult {
+  company: {
+    id: string;
+    name: string;
+    status: string;
+    defaultTimezone: string;
+  };
+  invitationId: string;
+  subscription: BillingSubscription | null;
+  billingPolicy: CompanyBillingPolicy;
+}
+
+export interface CompanyCommercialWorkspace {
+  companyId: string;
+  billingPolicy: CompanyBillingPolicy;
+  trialDaysRemaining?: number | null;
+  trialEndsAt?: string | null;
+  trialStartedAt?: string | null;
+  seatMax?: number | null;
+  seatsUsed?: number | null;
+  locationLimit?: number | null;
+  locationsUsed?: number | null;
+  contactHref?: string | null;
+}

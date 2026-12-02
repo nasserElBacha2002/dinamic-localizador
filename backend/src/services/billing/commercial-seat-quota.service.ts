@@ -280,10 +280,25 @@ export const commercialSeatQuotaService = {
       return null;
     }
 
+    let policyForTrialFloor: Awaited<
+      ReturnType<typeof billingPolicyService.getCompanyBillingPolicyInTransaction>
+    > | null = null;
+    try {
+      policyForTrialFloor = await billingPolicyService.getCompanyBillingPolicyInTransaction(
+        input.transaction,
+        companyId,
+      );
+    } catch {
+      policyForTrialFloor = null;
+    }
+    const trialHardSeatLimit =
+      policyForTrialFloor?.operationalRestriction === "TRIAL_LIMITS" &&
+      policyForTrialFloor.enforceSeatLimit === true;
+
     let effectiveMode = input.lockPrepared?.effectiveMode;
     let lockResult: { acquired: boolean; reasonCode: string | null };
 
-    if (input.lockPrepared) {
+    if (input.lockPrepared && !trialHardSeatLimit) {
       effectiveMode = input.lockPrepared.effectiveMode;
       lockResult = {
         acquired: input.lockPrepared.lockAcquired,
@@ -293,7 +308,7 @@ export const commercialSeatQuotaService = {
       };
     } else {
       const globalMode = this.getGlobalMode();
-      if (globalMode === "DISABLED") {
+      if (globalMode === "DISABLED" && !trialHardSeatLimit) {
         return null;
       }
 
@@ -305,6 +320,9 @@ export const commercialSeatQuotaService = {
         );
         const companyMode = parseCommercialSeatQuotaMode(settings?.commercialSeatQuotaMode ?? null);
         effectiveMode = resolveEffectiveCommercialSeatMode(globalMode, companyMode);
+        if (trialHardSeatLimit) {
+          effectiveMode = "ENFORCE";
+        }
       } catch {
         await assertTransactionActiveForMutation(input.transaction);
         const fallbackMode = globalMode === "OBSERVE" ? "OBSERVE" : "ENFORCE";
@@ -317,26 +335,31 @@ export const commercialSeatQuotaService = {
           delta,
           input,
         );
-        evaluation.shouldBlockMutation = fallbackMode === "ENFORCE";
+        evaluation.shouldBlockMutation = fallbackMode === "ENFORCE" || trialHardSeatLimit;
         return evaluation;
       }
-      if (effectiveMode === "DISABLED") {
+      if (effectiveMode === "DISABLED" && !trialHardSeatLimit) {
         return null;
+      }
+      if (trialHardSeatLimit) {
+        effectiveMode = "ENFORCE";
       }
 
       lockResult = await tryAcquireCommercialSeatLock(input.transaction, companyId, effectiveMode!);
     }
 
-    if (!effectiveMode || effectiveMode === "DISABLED") {
+    if ((!effectiveMode || effectiveMode === "DISABLED") && !trialHardSeatLimit) {
       return null;
     }
 
     let policy;
     try {
-      policy = await billingPolicyService.getCompanyBillingPolicyInTransaction(
-        input.transaction,
-        companyId,
-      );
+      policy =
+        policyForTrialFloor ??
+        (await billingPolicyService.getCompanyBillingPolicyInTransaction(
+          input.transaction,
+          companyId,
+        ));
     } catch {
       await assertTransactionActiveForMutation(input.transaction);
       const evaluation = skippedEvaluation(
@@ -493,7 +516,9 @@ export const commercialSeatQuotaService = {
 
     const seatMax = capacity.seatMax;
     if (projectedCount > seatMax) {
-      if (effectiveMode === "ENFORCE") {
+      const trialLimitsHardBlock =
+        policy.operationalRestriction === "TRIAL_LIMITS" && policy.enforceSeatLimit;
+      if (effectiveMode === "ENFORCE" || trialLimitsHardBlock) {
         return base("FINITE", "REJECTED", "SEAT_LIMIT_EXCEEDED", {
           seatMax,
           billingSubscriptionId: capacity.subscriptionId,

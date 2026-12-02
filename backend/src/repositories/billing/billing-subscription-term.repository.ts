@@ -56,6 +56,8 @@ const mapRow = (row: Record<string, unknown>): BillingSubscriptionTerm => ({
       : normalizeDecimalString(String(row.commercial_benefit_discount_amount)),
   commercialBenefitReason:
     row.commercial_benefit_reason == null ? null : String(row.commercial_benefit_reason),
+  contractKind:
+    row.contract_kind == null ? null : (String(row.contract_kind) as import("../../constants/billing-contract-kind").BillingContractKind),
   createdByUserId:
     row.created_by_user_id == null ? null : String(row.created_by_user_id),
   adminRequestKey: row.admin_request_key == null ? null : String(row.admin_request_key),
@@ -130,6 +132,30 @@ export const billingSubscriptionTermRepository = {
           AND cancelled_at IS NULL
           AND effective_from <= @at
           AND (effective_to IS NULL OR effective_to > @at)
+        ORDER BY effective_from DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
+  /**
+   * Term covering @at with inclusive end (transition instant when a successor starts at effective_to).
+   */
+  async findTermForCommercialTransitionInTransaction(
+    transaction: sql.Transaction,
+    billingSubscriptionId: string,
+    at: Date,
+  ): Promise<BillingSubscriptionTerm | null> {
+    const result = await new sql.Request(transaction)
+      .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .input("at", sql.DateTime2, at)
+      .query(`
+        SELECT TOP 1 *
+        FROM dbo.billing_subscription_terms WITH (UPDLOCK, HOLDLOCK)
+        WHERE billing_subscription_id = @billingSubscriptionId
+          AND cancelled_at IS NULL
+          AND effective_from <= @at
+          AND (effective_to IS NULL OR effective_to >= @at)
         ORDER BY effective_from DESC
       `);
     const row = result.recordset[0] as Record<string, unknown> | undefined;
@@ -221,6 +247,26 @@ export const billingSubscriptionTermRepository = {
     return Number(result.rowsAffected[0] ?? 0);
   },
 
+  async findLatestByCompanyAdminRequestKey(
+    companyId: string,
+    adminRequestKey: string,
+  ): Promise<BillingSubscriptionTerm | null> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("adminRequestKey", sql.NVarChar(128), adminRequestKey)
+      .query(`
+        SELECT TOP 1 t.*
+        FROM dbo.billing_subscription_terms t
+        INNER JOIN dbo.billing_subscriptions s ON s.id = t.billing_subscription_id
+        WHERE s.company_id = @companyId
+          AND t.admin_request_key = @adminRequestKey
+        ORDER BY t.effective_from DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
   async findBySubscriptionAdminRequestKey(
     billingSubscriptionId: string,
     adminRequestKey: string,
@@ -264,6 +310,7 @@ export const billingSubscriptionTermRepository = {
       commercialBenefitDiscountPercent?: string | null;
       commercialBenefitDiscountAmount?: string | null;
       commercialBenefitReason?: string | null;
+      contractKind?: import("../../constants/billing-contract-kind").BillingContractKind | null;
     },
   ): Promise<BillingSubscriptionTerm> {
     const termId = randomUUID();
@@ -324,6 +371,7 @@ export const billingSubscriptionTermRepository = {
           sql.NVarChar(500),
           input.commercialBenefitReason ?? null,
         )
+        .input("contractKind", sql.NVarChar(40), input.contractKind ?? null)
         .query(`
           DECLARE @inserted TABLE (
             id UNIQUEIDENTIFIER NOT NULL,
@@ -345,6 +393,7 @@ export const billingSubscriptionTermRepository = {
             commercial_benefit_discount_percent DECIMAL(9, 4) NULL,
             commercial_benefit_discount_amount DECIMAL(18, 6) NULL,
             commercial_benefit_reason NVARCHAR(500) NULL,
+            contract_kind NVARCHAR(40) NULL,
             created_by_user_id UNIQUEIDENTIFIER NULL,
             admin_request_key NVARCHAR(128) NULL,
             admin_request_idempotency_digest CHAR(64) NULL,
@@ -371,6 +420,7 @@ export const billingSubscriptionTermRepository = {
             commercial_benefit_discount_percent,
             commercial_benefit_discount_amount,
             commercial_benefit_reason,
+            contract_kind,
             created_by_user_id,
             admin_request_key,
             admin_request_idempotency_digest
@@ -395,6 +445,7 @@ export const billingSubscriptionTermRepository = {
             INSERTED.commercial_benefit_discount_percent,
             INSERTED.commercial_benefit_discount_amount,
             INSERTED.commercial_benefit_reason,
+            INSERTED.contract_kind,
             INSERTED.created_by_user_id,
             INSERTED.admin_request_key,
             INSERTED.admin_request_idempotency_digest,
@@ -420,6 +471,7 @@ export const billingSubscriptionTermRepository = {
             @commercialBenefitDiscountPercent,
             @commercialBenefitDiscountAmount,
             @commercialBenefitReason,
+            @contractKind,
             @createdByUserId,
             @adminRequestKey,
             @adminRequestIdempotencyDigest

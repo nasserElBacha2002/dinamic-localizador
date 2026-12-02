@@ -3,6 +3,7 @@ import type { SimulatedCheckoutOutcome } from "../constants/public-commercial-ch
 
 export const COMPANY_REGISTRATION_REQUEST_STATUSES = [
   "PENDING_REVIEW",
+  "PENDING_EMAIL_VERIFICATION",
   "ACTIVATED",
   "APPROVED",
   "REJECTED",
@@ -12,9 +13,13 @@ export const COMPANY_REGISTRATION_REQUEST_STATUSES = [
 export type CompanyRegistrationRequestStatus =
   (typeof COMPANY_REGISTRATION_REQUEST_STATUSES)[number];
 
+export const COMPANY_REGISTRATION_FLOWS = ["CHECKOUT_SIMULATION", "FREE_TRIAL"] as const;
+export type CompanyRegistrationFlow = (typeof COMPANY_REGISTRATION_FLOWS)[number];
+
 export interface CompanyRegistrationRequest {
   id: string;
   status: CompanyRegistrationRequestStatus;
+  registrationFlow: CompanyRegistrationFlow;
   companyName: string;
   defaultTimezone: string;
   ownerName: string;
@@ -34,7 +39,17 @@ export interface CompanyRegistrationRequest {
   simulationOutcome: SimulatedCheckoutOutcome | null;
   companyId: string | null;
   billingSubscriptionId: string | null;
+  taxIdNormalized: string | null;
+  emailVerifiedAt: string | null;
+  trialProvisionedAt: string | null;
   offerValidatedAt: string;
   createdAt: string;
   updatedAt: string;
 }
+
+/** Server-only fields; never expose outside service layer. */
+export type CompanyRegistrationRequestWithSecrets = CompanyRegistrationRequest & {
+  ownerPasswordHash: string | null;
+  emailVerificationTokenHash: string | null;
+  emailVerificationTokenExpiresAt: string | null;
+};

@@ -1,6 +1,8 @@
-import { AppShell } from "@mantine/core";
+import { AppShell, Stack } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { PropsWithChildren } from "react";
+import { CommercialTrialBanner } from "../../components/commercial/CommercialTrialBanner";
+import { useCompanyCommercialWorkspace } from "../../hooks/useCompanyCommercialWorkspace";
 import { AppSidebar } from "./AppSidebar";
 import { AppTopbar } from "./AppTopbar";
 
@@ -11,6 +13,8 @@ const NAVBAR_BREAKPOINT = "md";
 
 export function AppLayout({ children }: PropsWithChildren) {
   const [mobileOpened, { toggle, close }] = useDisclosure();
+  const workspaceQuery = useCompanyCommercialWorkspace();
+  const policy = workspaceQuery.data?.billingPolicy;
 
   return (
     <AppShell
@@ -30,7 +34,12 @@ export function AppLayout({ children }: PropsWithChildren) {
         <AppSidebar onNavigate={close} />
       </AppShell.Navbar>
 
-      <AppShell.Main>{children}</AppShell.Main>
+      <AppShell.Main>
+        <Stack gap="md">
+          <CommercialTrialBanner workspace={workspaceQuery.data ?? null} policy={policy} />
+          {children}
+        </Stack>
+      </AppShell.Main>
     </AppShell>
   );
 }

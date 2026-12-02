@@ -8,6 +8,7 @@ import {
   LANDING_PRERENDER_FALLBACK,
   LANDING_PUBLIC_CONTACT_EMAIL,
 } from "../src/content/landing-editorial";
+import { buildOperationsTrialRegistrationUrl } from "../src/config/operations-app-url";
 import { COMMERCIAL_SECTION, HERO_CONTENT, SITUATIONS_SUPPORTING_TEXT } from "../src/content/landing-content";
 import {
   renderLandingCommercialFeaturesHtml,
@@ -34,7 +35,10 @@ export function buildHomePrerenderHtml(): string {
       <a href="${escapeHtml(HERO_CONTENT.ctaPrimary.href)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
       ·
       <a href="${escapeHtml(HERO_CONTENT.ctaSecondary.href)}">${escapeHtml(HERO_CONTENT.ctaSecondary.label)}</a>
+      ·
+      <a href="${escapeHtml(buildOperationsTrialRegistrationUrl())}">${escapeHtml(HERO_CONTENT.ctaTrial.label)}</a>
     </p>
+    <p>${escapeHtml(HERO_CONTENT.ctaTrial.note)}</p>
   </header>
   <section aria-labelledby="home-prerender-pdr">
     <h2 id="home-prerender-pdr">${escapeHtml(LANDING_PDR_FRAMEWORK.sectionTitle)}</h2>

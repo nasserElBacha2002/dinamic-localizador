@@ -5,4 +5,5 @@ export type DemoRequestValues = {
   employeeRange: string;
   phone?: string;
   serviceLocations?: string;
+  selectedPlanId?: string;
 };

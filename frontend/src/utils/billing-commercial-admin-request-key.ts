@@ -15,7 +15,11 @@ export type BillingCatalogAdminOperation =
   | "PUBLISH_PRICE"
   | "CREATE_NEGOTIATED_AGREEMENT"
   | "MODIFY_CONTRACTUAL_TERMS"
-  | "REGISTER_COMMERCIAL_BENEFIT";
+  | "REGISTER_COMMERCIAL_BENEFIT"
+  | "CREATE_COMMERCIAL_ONBOARDING"
+  | "EXTEND_COMPANY_TRIAL"
+  | "CONVERT_COMPANY_TRIAL"
+  | "REVOKE_PERMANENT_EXEMPTION";
 
 export type CatalogMutationIntentScope = {
   operation: BillingCatalogAdminOperation;

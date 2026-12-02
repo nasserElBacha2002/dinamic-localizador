@@ -306,6 +306,154 @@ describeDatabaseIntegration("billing subscription service integration", () => {
     assert.equal(normalizeDecimalString(String(poolRow.recordset[0].agreed_amount)), "250.5");
   });
 
+  it("extends STANDARD_TRIAL without losing contract_kind (DIN-584)", async () => {
+    const company = await seedCompany();
+    const { plan, tier } = await seedPlanWithTier();
+    const trialStart = new Date("2026-04-01T00:00:00.000Z");
+    const trialEnd = new Date("2026-04-16T00:00:00.000Z");
+
+    const created = await billingSubscriptionService.createAdminSubscription({
+      companyId: company.id,
+      billingPlanId: plan.id,
+      billingPlanTierId: tier.id,
+      effectiveFrom: trialStart,
+      effectiveTo: trialEnd,
+      initialTerms: {
+        agreedAmount: "0",
+        currency: "USD",
+        billingPeriod: "MONTHLY",
+        effectiveFrom: trialStart,
+        effectiveTo: trialEnd,
+        contractKind: "STANDARD_TRIAL",
+      },
+    });
+    createdSubscriptionIds.push(created.id);
+
+    const extendedEnd = new Date("2026-04-30T00:00:00.000Z");
+    await billingSubscriptionService.registerContractualTerms({
+      subscriptionId: created.id,
+      agreedAmount: "0",
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      seatMin: tier.seatMin,
+      seatMax: tier.seatMax,
+      effectiveFrom: trialEnd,
+      effectiveTo: extendedEnd,
+      contractKind: "STANDARD_TRIAL",
+    });
+
+    const rows = await getPool()
+      .request()
+      .input("subscriptionId", sql.UniqueIdentifier, created.id)
+      .query(`
+        SELECT contract_kind, effective_from, effective_to
+        FROM dbo.billing_subscription_terms
+        WHERE billing_subscription_id = @subscriptionId
+        ORDER BY effective_from ASC
+      `);
+    assert.equal(rows.recordset.length, 2);
+    assert.equal(String(rows.recordset[0].contract_kind), "STANDARD_TRIAL");
+    assert.equal(String(rows.recordset[1].contract_kind), "STANDARD_TRIAL");
+
+    const subRow = await getPool()
+      .request()
+      .input("subscriptionId", sql.UniqueIdentifier, created.id)
+      .query(`SELECT effective_to FROM dbo.billing_subscriptions WHERE id = @subscriptionId`);
+    assert.equal(
+      new Date(subRow.recordset[0].effective_to as Date).toISOString(),
+      extendedEnd.toISOString(),
+    );
+  });
+
+  it("extends STANDARD_TRIAL when new term starts exactly at prior effective_to", async () => {
+    const company = await seedCompany();
+    const { plan, tier } = await seedPlanWithTier();
+    const trialStart = new Date("2026-06-01T00:00:00.000Z");
+    const trialEnd = new Date("2026-06-16T00:00:00.000Z");
+
+    const created = await billingSubscriptionService.createAdminSubscription({
+      companyId: company.id,
+      billingPlanId: plan.id,
+      billingPlanTierId: tier.id,
+      effectiveFrom: trialStart,
+      effectiveTo: trialEnd,
+      initialTerms: {
+        agreedAmount: "0",
+        currency: "USD",
+        billingPeriod: "MONTHLY",
+        effectiveFrom: trialStart,
+        effectiveTo: trialEnd,
+        contractKind: "STANDARD_TRIAL",
+      },
+    });
+    createdSubscriptionIds.push(created.id);
+
+    await billingSubscriptionService.registerContractualTerms({
+      subscriptionId: created.id,
+      agreedAmount: "0",
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      seatMin: tier.seatMin,
+      seatMax: tier.seatMax,
+      effectiveFrom: trialEnd,
+      effectiveTo: new Date("2026-06-20T00:00:00.000Z"),
+      contractKind: "STANDARD_TRIAL",
+    });
+
+    const rows = await getPool()
+      .request()
+      .input("subscriptionId", sql.UniqueIdentifier, created.id)
+      .query(`
+        SELECT contract_kind
+        FROM dbo.billing_subscription_terms
+        WHERE billing_subscription_id = @subscriptionId
+        ORDER BY effective_from ASC
+      `);
+    assert.equal(String(rows.recordset[1].contract_kind), "STANDARD_TRIAL");
+  });
+
+  it("blocks implicit trial conversion to paid (DIN-584)", async () => {
+    const company = await seedCompany();
+    const { plan, tier } = await seedPlanWithTier();
+    const trialStart = new Date("2026-05-01T00:00:00.000Z");
+    const trialEnd = new Date("2026-05-16T00:00:00.000Z");
+
+    const created = await billingSubscriptionService.createAdminSubscription({
+      companyId: company.id,
+      billingPlanId: plan.id,
+      billingPlanTierId: tier.id,
+      effectiveFrom: trialStart,
+      effectiveTo: trialEnd,
+      initialTerms: {
+        agreedAmount: "0",
+        currency: "USD",
+        billingPeriod: "MONTHLY",
+        effectiveFrom: trialStart,
+        effectiveTo: trialEnd,
+        contractKind: "STANDARD_TRIAL",
+      },
+    });
+    createdSubscriptionIds.push(created.id);
+
+    await assert.rejects(
+      () =>
+        billingSubscriptionService.registerContractualTerms({
+          subscriptionId: created.id,
+          agreedAmount: "199",
+          currency: "USD",
+          billingPeriod: "MONTHLY",
+          seatMin: tier.seatMin,
+          seatMax: tier.seatMax,
+          effectiveFrom: trialEnd,
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.code, "BILLING_TRIAL_IMPLICIT_CONVERSION_BLOCKED");
+        return true;
+      },
+    );
+  });
+
   it("records term history and rejects overlapping intervals", async () => {
     const { subscription } = await createActiveSubscription();
     const versionFrom = new Date("2026-07-01T00:00:00.000Z");

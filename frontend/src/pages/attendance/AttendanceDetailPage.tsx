@@ -3,6 +3,7 @@ import { notifications } from "@mantine/notifications";
 import { useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { EntityLink } from "../../components/entity-link";
+import { useCommercialOperationalPolicy } from "../../hooks/useCommercialOperationalPolicy";
 import { useListBackNavigation } from "../../hooks/useListBackNavigation";
 import {
   ManualAttendanceDialog,
@@ -142,6 +143,7 @@ export function AttendanceDetailPage() {
   const createManualMutation = useCreateManualAttendance();
   const editManualMutation = useEditManualAttendance();
   const permissionsQuery = useCompanyPermissions();
+  const commercialPolicy = useCommercialOperationalPolicy();
   const companySettingsQuery = useCompanySettings(true);
 
   const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
@@ -301,6 +303,7 @@ export function AttendanceDetailPage() {
     permissions: permissionsQuery.data?.permissions,
     allowManualAttendanceCorrections:
       companySettingsQuery.data?.allowManualAttendanceCorrections ?? false,
+    expiredTrialReadOnly: commercialPolicy.blockNewAttendance,
   });
 
   const reviews = hasAttendanceRecord ? (reviewsQuery.data?.data ?? []) : [];

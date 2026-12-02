@@ -19,7 +19,9 @@ void (async () => {
     "../services/billing/public-commercial-catalog.service"
   );
   const payload = await publicCommercialCatalogService.getPublicCatalog();
-  const plan = payload.plans.find((row) => row.planKind === "STANDARD" && row.tiers.length > 0);
+  const plan = payload.plans.find(
+    (row) => row.offerKind === "STANDARD" && row.planKind === "STANDARD" && row.tiers.length > 0,
+  );
   if (!plan) {
     throw new Error("No STANDARD public plan available for E2E");
   }

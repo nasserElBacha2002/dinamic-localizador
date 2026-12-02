@@ -36,6 +36,7 @@ import {
   triggerBlobDownload,
   UNSUPPORTED_IMPORT_FILE_MESSAGE,
 } from "../../utils/import-file";
+import { useCommercialOperationalPolicy } from "../../hooks/useCommercialOperationalPolicy";
 import { hasPermission } from "../../utils/permissions";
 
 type RowFilter = "all" | "valid" | "invalid";
@@ -117,6 +118,7 @@ function buildMobileCard(
 
 export function ImportPage() {
   const permissionsQuery = useCompanyPermissions();
+  const commercialPolicy = useCommercialOperationalPolicy();
   const permissions = permissionsQuery.data?.permissions;
   const [searchParams, setSearchParams] = useSearchParams();
   const availableStrategies = IMPORT_ENTITY_STRATEGIES.filter((strategy) =>
@@ -279,6 +281,11 @@ export function ImportPage() {
   return (
     <Stack gap="md">
       <PageHeader title="Importaciones" description="Carga masiva por archivo de operaciones, servicios, colaboradores o clientes." />
+      {commercialPolicy.blockImports ? (
+        <Alert color="yellow" title="Prueba vencida">
+          {commercialPolicy.reason}
+        </Alert>
+      ) : null}
 
       <SectionCard title="Tipo de importación">
         <SegmentedControl
@@ -306,7 +313,11 @@ export function ImportPage() {
             {strategy.description}
           </Text>
           <Group gap="sm" wrap="wrap">
-            <Button onClick={() => fileInputRef.current?.click()} loading={previewMutation.isPending}>
+            <Button
+              onClick={() => fileInputRef.current?.click()}
+              loading={previewMutation.isPending}
+              disabled={commercialPolicy.blockImports}
+            >
               Cargar archivo
             </Button>
             <Button
@@ -482,6 +493,7 @@ export function ImportPage() {
                   <Button
                     onClick={() => void handleConfirm()}
                     disabled={
+                      commercialPolicy.blockImports ||
                       !activePreview.summary.canConfirm ||
                       executeMutation.isPending ||
                       Boolean(activeExecuteResult)

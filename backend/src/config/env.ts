@@ -145,6 +145,12 @@ const envSchema = z
       .positive()
       .max(500_000)
       .default(120),
+    /** Scheduled email reminders before/on trial expiry (DIN-584). */
+    BILLING_TRIAL_REMINDER_WORKER_ENABLED: z.stringbool().default(false),
+    BILLING_TRIAL_REMINDER_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
+    BILLING_TRIAL_REMINDER_LEAD_DAYS: z.coerce.number().int().positive().max(14).default(3),
+    /** When true, records delivery ledger without SMTP (safe for tests). */
+    BILLING_TRIAL_REMINDER_DRY_RUN: z.stringbool().default(true),
     /** Google Cloud Storage — absence attachments (optional until feature enabled). */
     GCS_PROJECT_ID: z.string().min(1).optional(),
     GCS_BUCKET_NAME: z.string().min(1).optional(),

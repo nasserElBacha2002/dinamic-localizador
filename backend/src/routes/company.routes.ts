@@ -4,6 +4,7 @@ import { resolveCompanyContext, requirePermission } from "../middleware/company-
 import { requirePlatformAdmin } from "../middleware/require-platform-admin";
 import { asyncHandler } from "../middleware/async-handler";
 import { validate } from "../middleware/validate";
+import { commercialContractRequestSchema } from "../schemas/commercial-contract-request.schema";
 import {
   companyIdParamSchema,
   companyRoleCapabilitiesParamSchema,
@@ -65,6 +66,23 @@ companyRouter.get(
   resolveCompanyContext,
   requirePermission("company:read"),
   asyncHandler(companyController.getSettings),
+);
+
+companyRouter.get(
+  "/:companyId/commercial-workspace",
+  validate(companyIdParamSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:read"),
+  asyncHandler(companyController.getCommercialWorkspace),
+);
+
+companyRouter.post(
+  "/:companyId/commercial-contract-requests",
+  validate(companyIdParamSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  validate(commercialContractRequestSchema),
+  asyncHandler(companyController.requestCommercialContract),
 );
 
 companyRouter.patch(

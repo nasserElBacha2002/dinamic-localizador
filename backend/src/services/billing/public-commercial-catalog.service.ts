@@ -1,3 +1,4 @@
+import { publicTrialRegistrationReadiness } from "../../config/public-trial-registration-readiness";
 import { billingCommercialAdminService } from "./billing-commercial-admin.service";
 import { buildPublicCommercialCatalog } from "../../utils/billing/public-commercial-catalog";
 import type { PublicCommercialCatalogPayload } from "../../types/public-commercial-catalog";
@@ -8,6 +9,13 @@ export const publicCommercialCatalogService = {
     const entries = await billingCommercialAdminService.listPlansAvailableForNewPublicSubscription(
       referenceAt,
     );
-    return buildPublicCommercialCatalog(entries, referenceAt);
+    let trialRegistrationAvailable = false;
+    try {
+      const status = await publicTrialRegistrationReadiness.getPublicStatus();
+      trialRegistrationAvailable = status.available;
+    } catch {
+      trialRegistrationAvailable = false;
+    }
+    return buildPublicCommercialCatalog(entries, referenceAt, { trialRegistrationAvailable });
   },
 };

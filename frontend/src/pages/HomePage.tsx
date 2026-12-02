@@ -16,6 +16,8 @@ import { formatDateTime } from "../utils/dates";
 import { getApiErrorMessage } from "../utils/errors";
 import { operationStatusLabels } from "../utils/labels";
 import { buildOperationDetailHref } from "../utils/statistics-deep-links";
+import { CommercialTrialOnboardingPanel } from "../components/commercial/CommercialTrialOnboardingPanel";
+import { useCompanyCommercialWorkspace } from "../hooks/useCompanyCommercialWorkspace";
 import { HomeAttentionPanel } from "./home/HomeAttentionPanel";
 import { buildHomeAttentionSummary } from "./home/home-dashboard-attention-presentation";
 import { HomeDashboardKpiCards } from "./home/HomeDashboardKpiCards";
@@ -141,6 +143,8 @@ function attentionPanelDescription(
 
 export function HomePage() {
   const dashboard = useHomeDashboard();
+  const workspaceQuery = useCompanyCommercialWorkspace();
+  const trialActive = workspaceQuery.data?.billingPolicy.commercialModality === "TRIAL";
   const attentionDescription = attentionPanelDescription(dashboard.attentionPanelState);
 
   return (
@@ -149,6 +153,8 @@ export function HomePage() {
         title="Inicio"
         description={`${dashboard.todayLabel} · Planificá · Detectá · Resolvé`}
       />
+
+      {trialActive ? <CommercialTrialOnboardingPanel /> : null}
 
       {!dashboard.showOperationalContent ? (
         <SectionCard title="Estado de la operación" description="Resumen del entorno de la plataforma.">

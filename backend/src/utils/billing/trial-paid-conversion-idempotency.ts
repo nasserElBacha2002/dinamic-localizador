@@ -100,66 +100,44 @@ export const tryReplayPaidTrialConversion = async (input: {
     return false;
   }
 
-  const planChange =
-    input.trialBillingPlanId != null &&
-    input.paidTerms.billingPlanId !== input.trialBillingPlanId;
-
-  if (planChange) {
-    const existing = await billingSubscriptionRepository.findByCompanyAdminRequestKey(
-      input.companyId,
-      adminRequestKey,
-    );
-    if (!existing) {
-      return false;
-    }
-    if (
-      existing.billingPlanId.toUpperCase() !== input.paidTerms.billingPlanId.toUpperCase()
-    ) {
-      throw new AppError(
-        409,
-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
-      );
-    }
-    const terms = await billingSubscriptionTermRepository.listBySubscriptionId(existing.id);
-    const term = terms.find(
-      (row) => row.adminRequestKey != null && row.adminRequestKey.trim() === adminRequestKey.trim(),
-    );
-    if (!term) {
-      return true;
-    }
-    const expectedAmount = parseAgreedAmount(input.paidTerms.agreedAmount);
-    if (term.agreedAmount !== expectedAmount && normalizeDecimalString(term.agreedAmount) !== expectedAmount) {
-      throw new AppError(
-        409,
-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
-      );
-    }
-    if (term.seatMin !== input.paidTerms.seatMin) {
-      throw new AppError(
-        409,
-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
-      );
-    }
-    if ((term.seatMax ?? null) !== (input.paidTerms.seatMax === undefined ? null : input.paidTerms.seatMax)) {
-      throw new AppError(
-        409,
-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
-      );
-    }
-    return true;
-  }
-
   const term = await billingSubscriptionTermRepository.findLatestByCompanyAdminRequestKey(
     input.companyId,
     adminRequestKey,
   );
   if (!term) {
+    const existingSubscription = await billingSubscriptionRepository.findByCompanyAdminRequestKey(
+      input.companyId,
+      adminRequestKey,
+    );
+    if (existingSubscription) {
+      return false;
+    }
     return false;
   }
+
+  const subscription = await billingSubscriptionRepository.findById(term.billingSubscriptionId);
+  if (!subscription) {
+    return false;
+  }
+  if (
+    subscription.billingPlanId.toUpperCase() !== input.paidTerms.billingPlanId.toUpperCase()
+  ) {
+    throw new AppError(
+      409,
+      "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
+      "La clave de idempotencia administrativa ya existe con condiciones distintas.",
+    );
+  }
+  const planTierId = input.paidTerms.billingPlanTierId ?? null;
+  const subscriptionTierId = subscription.billingPlanTierId ?? null;
+  if ((subscriptionTierId ?? "").toUpperCase() !== (planTierId ?? "").toUpperCase()) {
+    throw new AppError(
+      409,
+      "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
+      "La clave de idempotencia administrativa ya existe con condiciones distintas.",
+    );
+  }
+
   const termSnapshot = buildTermSnapshot({
     subscriptionId: term.billingSubscriptionId,
     paidTerms: input.paidTerms,

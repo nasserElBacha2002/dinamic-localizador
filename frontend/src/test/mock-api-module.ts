@@ -115,6 +115,15 @@ export const BILLING_COMPANY_COMMERCIAL_API_EXPORTS = [
   "createNegotiatedAgreement",
   "modifyContractualTerms",
   "registerCommercialBenefit",
+  "getCompanyCommercialPolicy",
+  "createCompanyCommercialOnboarding",
+  "extendCompanyTrial",
+  "convertCompanyTrial",
+  "grantPermanentExemption",
+  "grantTemporaryExemption",
+  "extendTemporaryExemption",
+  "revokeTemporaryExemption",
+  "revokePermanentExemption",
 ] as const;
 
 export const BILLING_COMMERCIAL_CATALOG_API_EXPORTS = [

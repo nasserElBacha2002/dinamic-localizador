@@ -230,7 +230,7 @@ export const companyRegistrationRequestRepository = {
 
   async createTrialPending(
     input: Omit<CreateCompanyRegistrationRequestInput, "simulationOutcome" | "status"> & {
-      taxIdNormalized: string;
+      taxIdNormalized: string | null;
       ownerPasswordHash: string | null;
       emailVerificationTokenHash: string;
       verificationTokenExpiresAt: Date;

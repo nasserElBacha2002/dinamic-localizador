@@ -1,6 +1,7 @@
 import { Button, Select, Stack, Text, Alert } from "@mantine/core";
 import { useCallback, useMemo } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+import { CommercialCreateLink } from "../../components/commercial/CommercialCreateLink";
 import {
   ActionMenu,
   DataTable,
@@ -14,6 +15,7 @@ import {
   type DataTableColumn,
   type DataTableMobileCardConfig,
 } from "../../design-system";
+import { useCommercialOperationalPolicy } from "../../hooks/useCommercialOperationalPolicy";
 import { useEmployeeCategories } from "../../hooks/useEmployeeCategories";
 import { useEmployees } from "../../hooks/useEmployees";
 import { useCompanyPermissions } from "../../hooks/useCompanyUsers";
@@ -45,6 +47,7 @@ export function EmployeesListPage() {
     permissionsQuery.data?.permissions,
     "employees:manage",
   );
+  const commercialPolicy = useCommercialOperationalPolicy();
 
   const table = useTableUrlState({
     defaults: EMPLOYEE_TABLE_DEFAULTS,
@@ -201,14 +204,15 @@ export function EmployeesListPage() {
           canManageEmployees ? (
             <ActionMenu
               primary={
-                <Button component={Link} to="/employees/new" state={listNav}>
+                <CommercialCreateLink action="employee" to="/employees/new" state={listNav}>
                   {`Nuevo ${terminology.worker.singular.toLowerCase()}`}
-                </Button>
+                </CommercialCreateLink>
               }
               items={[
                 {
                   key: "import",
                   label: `Importar ${terminology.worker.plural.toLowerCase()}`,
+                  disabled: commercialPolicy.blockImports,
                   onClick: () =>
                     navigateWithListContext(
                       navigate,

@@ -1,12 +1,17 @@
 import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
+import { buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import { HERO_CONTENT } from "../content/landing-content";
+import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
 import shared from "../styles/landing-shared.module.css";
 import { ProblemChaosRoadmap } from "./problem/ProblemChaosRoadmap";
 import classes from "./sections.module.css";
 
 export function HeroSection() {
+  const trialRegistration = usePublicTrialRegistration();
+  const trialHref = trialRegistration.ready ? buildOperationsTrialRegistrationUrl() : null;
+
   useEffect(() => {
     trackMarketingEvent("landing_view");
   }, []);
@@ -44,7 +49,22 @@ export function HeroSection() {
                 >
                   {HERO_CONTENT.ctaSecondary.label}
                 </a>
+                {trialHref ? (
+                  <a
+                    className={shared.btnGhost}
+                    href={trialHref}
+                    data-testid="hero-trial-cta"
+                    onClick={() => trackMarketingEvent("cta_trial_click", { location: "hero" })}
+                  >
+                    {HERO_CONTENT.ctaTrial.label}
+                  </a>
+                ) : null}
               </div>
+              {trialHref ? (
+                <p className={classes.heroTrialNote} data-testid="hero-trial-note">
+                  {HERO_CONTENT.ctaTrial.note}
+                </p>
+              ) : null}
             </div>
             <div className={classes.heroChaos}>
               <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />

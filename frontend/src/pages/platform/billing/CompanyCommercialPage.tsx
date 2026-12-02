@@ -14,9 +14,17 @@ import {
 import {
   useCompanyCommercialBenefits,
   useCompanyCommercialContracts,
+  useCompanyCommercialPolicy,
+  useConvertCompanyTrial,
   useCreateNegotiatedAgreement,
+  useExtendCompanyTrial,
+  useExtendTemporaryExemption,
+  useGrantPermanentExemption,
+  useGrantTemporaryExemption,
   useModifyContractualTerms,
   useRegisterCommercialBenefit,
+  useRevokePermanentExemption,
+  useRevokeTemporaryExemption,
 } from "../../../hooks/useBillingCompanyCommercial";
 import { useCommercialCatalog } from "../../../hooks/useBillingCommercialCatalog";
 import { useAuth } from "../../../hooks/useAuth";
@@ -48,6 +56,18 @@ import {
   ModifyContractualTermsDialog,
   RegisterCommercialBenefitDialog,
 } from "./CompanyCommercialDialogs";
+import {
+  ConvertTrialDialog,
+  ExtendTrialDialog,
+  GrantPermanentExemptionDialog,
+  GrantTemporaryExemptionDialog,
+  RevokePermanentExemptionDialog,
+  RevokeTemporaryExemptionDialog,
+} from "./CompanyCommercialModalityDialogs";
+import {
+  formatCommercialModality,
+  formatOperationalRestriction,
+} from "./company-commercial-modality-labels";
 import { useCatalogMutationIntent } from "./use-catalog-mutation-intent";
 import { runCatalogMutation } from "./catalog-mutation-run";
 import {
@@ -94,11 +114,19 @@ export function CompanyCommercialPage() {
 
   const catalogQuery = useCommercialCatalog(undefined, isPlatformAdmin);
   const contractsQuery = useCompanyCommercialContracts(companyId, isPlatformAdmin);
+  const policyQuery = useCompanyCommercialPolicy(companyId, isPlatformAdmin);
   const benefitsQuery = useCompanyCommercialBenefits(companyId, isPlatformAdmin);
 
   const createAgreementMutation = useCreateNegotiatedAgreement();
   const modifyTermsMutation = useModifyContractualTerms();
   const registerBenefitMutation = useRegisterCommercialBenefit();
+  const extendTrialMutation = useExtendCompanyTrial();
+  const convertTrialMutation = useConvertCompanyTrial();
+  const grantPermanentMutation = useGrantPermanentExemption();
+  const grantTemporaryMutation = useGrantTemporaryExemption();
+  const extendTemporaryMutation = useExtendTemporaryExemption();
+  const revokeTemporaryMutation = useRevokeTemporaryExemption();
+  const revokePermanentMutation = useRevokePermanentExemption();
   const mutationIntent = useCatalogMutationIntent();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -107,10 +135,20 @@ export function CompanyCommercialPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [reviseError, setReviseError] = useState<string | null>(null);
   const [benefitError, setBenefitError] = useState<string | null>(null);
+  const [extendTrialOpen, setExtendTrialOpen] = useState(false);
+  const [convertTrialOpen, setConvertTrialOpen] = useState(false);
+  const [grantPermanentOpen, setGrantPermanentOpen] = useState(false);
+  const [grantTemporaryOpen, setGrantTemporaryOpen] = useState(false);
+  const [extendTemporaryOpen, setExtendTemporaryOpen] = useState(false);
+  const [revokeTemporaryOpen, setRevokeTemporaryOpen] = useState(false);
+  const [revokePermanentOpen, setRevokePermanentOpen] = useState(false);
+  const [modalityError, setModalityError] = useState<string | null>(null);
 
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
   const contracts = contractsQuery.data;
+  const billingPolicy = policyQuery.data ?? contracts?.billingPolicy;
   const benefits = benefitsQuery.data;
+  const commercialModality = billingPolicy?.commercialModality;
 
   const clearCreateError = useCallback(() => setCreateError(null), []);
   const clearReviseError = useCallback(() => setReviseError(null), []);
@@ -413,8 +451,58 @@ export function CompanyCommercialPage() {
 
       {companyId && contracts && !loading ? (
         <Stack gap="lg">
-          <SectionCard title="Política comercial">
+          <SectionCard
+            title="Política comercial"
+            action={
+              companyId ? (
+                <Group>
+                  {commercialModality === "TRIAL" ? (
+                    <>
+                      <Button variant="light" onClick={() => setExtendTrialOpen(true)}>
+                        Extender prueba
+                      </Button>
+                      <Button variant="default" onClick={() => setConvertTrialOpen(true)}>
+                        Convertir prueba
+                      </Button>
+                    </>
+                  ) : null}
+                  {!contracts.billingPolicy.isExempt ? (
+                    <>
+                      <Button variant="light" onClick={() => setGrantTemporaryOpen(true)}>
+                        Exención temporal
+                      </Button>
+                      <Button variant="default" onClick={() => setGrantPermanentOpen(true)}>
+                        Exención permanente
+                      </Button>
+                    </>
+                  ) : contracts.billingPolicy.isExempt ? (
+                    <Group>
+                      <Button variant="light" onClick={() => setExtendTemporaryOpen(true)}>
+                        Extender exención temporal
+                      </Button>
+                      <Button color="red" variant="light" onClick={() => setRevokeTemporaryOpen(true)}>
+                        Revocar exención temporal
+                      </Button>
+                      <Button color="red" onClick={() => setRevokePermanentOpen(true)}>
+                        Revocar exención permanente
+                      </Button>
+                    </Group>
+                  ) : null}
+                </Group>
+              ) : undefined
+            }
+          >
             <Stack gap="xs">
+              <Text size="sm">Modalidad: {formatCommercialModality(commercialModality)}</Text>
+              <Text size="sm">
+                Restricción operativa: {formatOperationalRestriction(billingPolicy?.operationalRestriction)}
+              </Text>
+              {billingPolicy?.trialStartedAt ? (
+                <Text size="sm">Prueba desde: {formatDateTime(billingPolicy.trialStartedAt)}</Text>
+              ) : null}
+              {billingPolicy?.trialEndsAt ? (
+                <Text size="sm">Prueba hasta: {formatDateTime(billingPolicy.trialEndsAt)}</Text>
+              ) : null}
               <Text size="sm">
                 Exenta: {contracts.billingPolicy.isExempt ? "Sí" : "No"}
                 {contracts.billingPolicy.exemptionReason ? ` — ${contracts.billingPolicy.exemptionReason}` : ""}
@@ -675,6 +763,128 @@ export function CompanyCommercialPage() {
             )
           }
         />
+      ) : null}
+
+      {companyId ? (
+        <>
+          <ExtendTrialDialog
+            open={extendTrialOpen}
+            loading={extendTrialMutation.isPending}
+            errorMessage={modalityError}
+            onClose={() => setExtendTrialOpen(false)}
+            companyId={companyId}
+            intent={mutationIntent}
+            onSubmit={async (input) => {
+              const result = await runCatalogMutation(mutationIntent, setModalityError, () =>
+                extendTrialMutation.mutateAsync({ companyId, input }),
+              );
+              if (result.ok) {
+                setExtendTrialOpen(false);
+                notifications.show({ color: "green", title: "Prueba extendida", message: "Se actualizó el fin de la prueba." });
+              }
+            }}
+          />
+          <ConvertTrialDialog
+            open={convertTrialOpen}
+            loading={convertTrialMutation.isPending}
+            errorMessage={modalityError}
+            onClose={() => setConvertTrialOpen(false)}
+            companyId={companyId}
+            catalog={catalog}
+            intent={mutationIntent}
+            onSubmit={async (input) => {
+              const result = await runCatalogMutation(mutationIntent, setModalityError, () =>
+                convertTrialMutation.mutateAsync({ companyId, input }),
+              );
+              if (result.ok) {
+                setConvertTrialOpen(false);
+                notifications.show({ color: "green", title: "Conversión aplicada", message: "Se convirtió la modalidad comercial." });
+              }
+            }}
+          />
+          <GrantPermanentExemptionDialog
+            open={grantPermanentOpen}
+            loading={grantPermanentMutation.isPending}
+            errorMessage={modalityError}
+            onClose={() => setGrantPermanentOpen(false)}
+            onSubmit={async (input) => {
+              setModalityError(null);
+              try {
+                await grantPermanentMutation.mutateAsync({ companyId, input });
+                setGrantPermanentOpen(false);
+                notifications.show({ color: "green", message: "Exención permanente otorgada." });
+              } catch (error) {
+                setModalityError(getApiErrorMessage(error));
+              }
+            }}
+          />
+          <GrantTemporaryExemptionDialog
+            open={grantTemporaryOpen}
+            loading={grantTemporaryMutation.isPending}
+            errorMessage={modalityError}
+            onClose={() => setGrantTemporaryOpen(false)}
+            onSubmit={async (input) => {
+              setModalityError(null);
+              try {
+                await grantTemporaryMutation.mutateAsync({ companyId, input });
+                setGrantTemporaryOpen(false);
+                notifications.show({ color: "green", message: "Exención temporal otorgada." });
+              } catch (error) {
+                setModalityError(getApiErrorMessage(error));
+              }
+            }}
+          />
+          <GrantTemporaryExemptionDialog
+            open={extendTemporaryOpen}
+            title="Extender exención temporal"
+            loading={extendTemporaryMutation.isPending}
+            errorMessage={modalityError}
+            onClose={() => setExtendTemporaryOpen(false)}
+            onSubmit={async (input) => {
+              setModalityError(null);
+              try {
+                await extendTemporaryMutation.mutateAsync({ companyId, input });
+                setExtendTemporaryOpen(false);
+                notifications.show({ color: "green", message: "Exención temporal extendida." });
+              } catch (error) {
+                setModalityError(getApiErrorMessage(error));
+              }
+            }}
+          />
+          <RevokeTemporaryExemptionDialog
+            open={revokeTemporaryOpen}
+            loading={revokeTemporaryMutation.isPending}
+            errorMessage={modalityError}
+            onClose={() => setRevokeTemporaryOpen(false)}
+            onConfirm={async () => {
+              setModalityError(null);
+              try {
+                await revokeTemporaryMutation.mutateAsync({ companyId });
+                setRevokeTemporaryOpen(false);
+                notifications.show({ color: "yellow", message: "Exención temporal revocada." });
+              } catch (error) {
+                setModalityError(getApiErrorMessage(error));
+              }
+            }}
+          />
+          <RevokePermanentExemptionDialog
+            open={revokePermanentOpen}
+            loading={revokePermanentMutation.isPending}
+            errorMessage={modalityError}
+            onClose={() => setRevokePermanentOpen(false)}
+            companyId={companyId}
+            intent={mutationIntent}
+            onSubmit={async (input) => {
+              const result = await runCatalogMutation(mutationIntent, setModalityError, () =>
+                revokePermanentMutation.mutateAsync({ companyId, input }),
+              );
+              if (result.ok) {
+                setRevokePermanentOpen(false);
+                notifications.show({ color: "yellow", message: "Exención permanente revocada." });
+              }
+            }}
+          />
+        </>
       ) : null}
     </Stack>
   );

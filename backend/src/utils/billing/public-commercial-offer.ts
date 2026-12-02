@@ -1,4 +1,5 @@
 import type { BillingPeriod, BillingPriceKind } from "../../constants/billing-catalog";
+import { BILLING_TRIAL_PLAN_CODE } from "../../constants/billing-trial";
 import { AppError } from "../../errors/app-error";
 import { billingPlanPriceRepository } from "../../repositories/billing/billing-plan-price.repository";
 import { billingPlanTierRepository } from "../../repositories/billing/billing-plan-tier.repository";
@@ -51,7 +52,11 @@ export const validatePublicCommercialOfferSelection = async (input: {
   if (!plan || !plan.isActive) {
     throw new AppError(404, "PUBLIC_OFFER_PLAN_UNAVAILABLE", "El plan seleccionado ya no está disponible.");
   }
-  if (!plan.isPublicForNewSubscription || plan.planKind === "CUSTOM") {
+  if (
+    !plan.isPublicForNewSubscription ||
+    plan.planKind === "CUSTOM" ||
+    plan.planCode === BILLING_TRIAL_PLAN_CODE
+  ) {
     throw new AppError(409, "PUBLIC_OFFER_PLAN_UNAVAILABLE", "El plan seleccionado no está disponible para contratación pública.");
   }
 

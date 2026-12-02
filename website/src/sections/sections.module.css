@@ -11,6 +11,12 @@
   margin-top: 1.75rem;
 }
 
+.heroTrialNote {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: var(--landing-muted, #5c6670);
+}
+
 .heroSplit {
   display: flex;
   flex-direction: column;

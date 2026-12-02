@@ -1,0 +1,21 @@
+DIN-584 Phase 2D — targeted test results (2026-12-02)
+
+Backend unit:
+  npx tsx --test src/utils/billing/trial-paid-conversion-idempotency.test.ts \
+    src/services/billing/commercial-trial-reminder.service.test.ts \
+    src/utils/billing/billing-trial-contract.test.ts
+  → 5 pass, 0 fail
+
+Backend integration (round 4):
+  RUN_DB_INTEGRATION_TESTS=true npx tsx --test src/services/billing/din-584-backend-corrections-round-4.integration.test.ts
+  → skipped/failed (TEST_DB_* not configured in this environment)
+
+Frontend targeted:
+  npx tsx ... CommercialTrialBanner.test.tsx TrialCompanyRegistrationPage.test.tsx \
+    company-commercial-modality-labels.test.ts platform-company-commercial-access.test.tsx
+  → 8 pass, 0 fail
+
+Builds:
+  cd backend && npm run build → pass
+  cd frontend && npm run build → pass
+  cd website && npm run build → pass

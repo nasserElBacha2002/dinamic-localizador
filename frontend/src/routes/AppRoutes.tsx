@@ -11,6 +11,7 @@ import { LoginTwoFactorPage } from "../pages/LoginTwoFactorPage";
 import { TwoFactorRecoveryCodesPage } from "../pages/TwoFactorRecoveryCodesPage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { CompanyRegistrationPage } from "../pages/registration/CompanyRegistrationPage";
+import { TrialCompanyRegistrationPage } from "../pages/registration/TrialCompanyRegistrationPage";
 import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { AcceptInvitationPage } from "../pages/invitations/AcceptInvitationPage";
 import { PlatformCompaniesPage } from "../pages/platform/PlatformCompaniesPage";
@@ -155,6 +156,8 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/registro" element={<CompanyRegistrationPage />} />
+      <Route path="/registro/prueba-gratis" element={<TrialCompanyRegistrationPage />} />
+      <Route path="/registro/verificar-prueba" element={<TrialCompanyRegistrationPage />} />
       <Route path="/login/2fa" element={<LoginTwoFactorPage />} />
       <Route path="/login/2fa-recovery" element={<TwoFactorRecoveryCodesPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />

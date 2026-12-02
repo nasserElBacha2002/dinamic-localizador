@@ -9,7 +9,7 @@ export const resolveConfiguredPublicTrialOffer = async (
   at: Date = new Date(),
 ): Promise<ValidatedPublicCommercialOffer & { isTrialOffering: true }> => {
   const plan = await billingPlanRepository.findByCode(BILLING_TRIAL_PLAN_CODE);
-  if (!plan?.isActive || plan.isPublicForNewSubscription) {
+  if (!plan?.isActive) {
     throw new AppError(
       503,
       "PUBLIC_TRIAL_OFFER_UNAVAILABLE",

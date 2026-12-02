@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import {
+  BILLING_TRIAL_PLAN_CODE,
+  defaultTrialDurationDays,
+  defaultTrialLocationMax,
+  defaultTrialSeatMax,
+  defaultTrialWhatsappDailyTurns,
+} from "../../constants/billing-trial";
 import type { BillingPlanCatalogEntry } from "../../types/billing-catalog";
 import { buildPublicCommercialCatalog } from "./public-commercial-catalog";
 
@@ -183,5 +190,45 @@ describe("buildPublicCommercialCatalog", () => {
     assert.equal(plan?.marketingDrive, "Operación guiada desde el día uno");
     assert.equal(plan?.marketingDescription, "Para equipos en crecimiento");
     assert.deepEqual(plan?.marketingFeatures, ["Asistencia", "Capacitación"]);
+    assert.equal(plan?.offerKind, "STANDARD");
+    assert.equal(plan?.trialLimits, null);
+  });
+
+  it("publishes the existing trial plan with effective limits and no extra trial product", () => {
+    const catalog = buildPublicCommercialCatalog(
+      [
+        basePlan({
+          id: "trial-1",
+          planCode: BILLING_TRIAL_PLAN_CODE,
+          displayName: "Prueba gratuita",
+          planKind: "STANDARD",
+          sortOrder: 10,
+          tiers: [tierWithPrice("trial-1", "trial-tier", 0)],
+        }),
+        basePlan({
+          id: "custom-1",
+          planCode: "PLAN_A_MEDIDA",
+          planKind: "CUSTOM",
+          displayName: "Plan a medida",
+          sortOrder: 20,
+          tiers: [],
+        }),
+      ],
+      at,
+      { trialRegistrationAvailable: false },
+    );
+    assert.equal(catalog.plans.length, 2);
+    assert.deepEqual(
+      catalog.plans.map((plan) => plan.offerKind),
+      ["TRIAL", "CUSTOM"],
+    );
+    assert.equal(catalog.plans[0]?.trialLimits?.durationDays, defaultTrialDurationDays());
+    assert.equal(catalog.plans[0]?.trialLimits?.seatMax, defaultTrialSeatMax());
+    assert.equal(catalog.plans[0]?.trialLimits?.locationMax, defaultTrialLocationMax());
+    assert.equal(catalog.plans[0]?.trialLimits?.whatsappDailyTurns, defaultTrialWhatsappDailyTurns());
+    assert.equal(catalog.plans[0]?.trialLimits?.requiresPaymentMethod, false);
+    assert.equal(catalog.plans[0]?.trialLimits?.registrationAvailable, false);
+    assert.equal(catalog.plans[1]?.trialLimits, null);
+    assert.equal(catalog.plans[1]?.tiers.length, 0);
   });
 });

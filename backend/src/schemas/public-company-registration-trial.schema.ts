@@ -7,7 +7,7 @@ export const submitPublicTrialRegistrationSchema = z
     company: z.object({
       name: z.string().trim().min(1).max(200),
       defaultTimezone: z.string().trim().min(1).default("America/Argentina/Buenos_Aires"),
-      taxId: z.string().trim().min(8).max(20),
+      taxId: z.string().trim().min(8).max(20).optional(),
     }),
     owner: z
       .object({

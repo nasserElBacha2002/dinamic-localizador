@@ -9,6 +9,7 @@ import {
   defaultTrialDurationDays,
   defaultTrialSeatMax,
 } from "../../constants/billing-trial";
+import { buildPublicTrialVerificationUrl } from "../../constants/public-trial-registration-routes";
 import { getPool } from "../../database/connection";
 import { AppError } from "../../errors/app-error";
 import { companyRepository } from "../../repositories/companies/company.repository";
@@ -83,12 +84,12 @@ const deliverTrialVerificationEmail = async (input: {
       "El registro de prueba gratuita no está disponible en este entorno.",
     );
   }
-  const verifyUrl = `${baseUrl.replace(/\/$/, "")}/registro/verificar-prueba?token=${encodeURIComponent(input.verificationToken)}&requestId=${input.requestId}`;
+  const verifyUrl = buildPublicTrialVerificationUrl(baseUrl, input.verificationToken, input.requestId);
   const result = await sendEmail({
     to: input.ownerEmail,
     subject: "Confirmá tu correo — prueba gratuita Dinamic Operations",
-    text: "Recibimos tu solicitud. Abrí el enlace del correo para activar tu prueba gratuita.",
-    html: `<p>Recibimos tu solicitud.</p><p><a href="${verifyUrl}">Verificar correo</a></p>`,
+    text: `Recibimos tu solicitud. Abrí este enlace para activar tu prueba gratuita:\n${verifyUrl}`,
+    html: `<p>Recibimos tu solicitud.</p><p><a href="${verifyUrl.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">Verificar correo</a></p>`,
   });
   if (!result.sent && env.NODE_ENV === "production") {
     throw new AppError(
@@ -136,11 +137,14 @@ export const publicCompanyRegistrationTrialService = {
       return genericPendingResponse(ownerEmail);
     }
 
-    if (!isValidArgentinaCuit(input.company.taxId)) {
-      throw new AppError(400, "PUBLIC_TRIAL_REQUEST_INVALID", GENERIC_ACK_MESSAGE);
+    const rawTaxId = input.company.taxId?.trim() ?? "";
+    let taxIdNormalized: string | null = null;
+    if (rawTaxId.length > 0) {
+      if (!isValidArgentinaCuit(rawTaxId)) {
+        throw new AppError(400, "PUBLIC_TRIAL_REQUEST_INVALID", GENERIC_ACK_MESSAGE);
+      }
+      taxIdNormalized = normalizeArgentinaTaxId(rawTaxId);
     }
-
-    const taxIdNormalized = normalizeArgentinaTaxId(input.company.taxId);
     const companyName = input.company.name.trim();
     const idempotencyKey = input.registrationRequestKey.trim();
 
@@ -149,7 +153,7 @@ export const publicCompanyRegistrationTrialService = {
     const requestDigest = computePublicTrialRegistrationDigest({
       companyName,
       defaultTimezone: input.company.defaultTimezone,
-      taxIdNormalized,
+      taxIdNormalized: taxIdNormalized ?? "",
       ownerName: input.owner.name.trim(),
       ownerEmail,
       billingPlanId: validatedOffer.billingPlanId,
@@ -204,10 +208,12 @@ export const publicCompanyRegistrationTrialService = {
       return genericPendingResponse(ownerEmail);
     }
 
-    const provisionedConflict =
-      await companyRegistrationRequestRepository.findProvisionedTrialByTaxId(taxIdNormalized);
-    if (provisionedConflict) {
-      return genericPendingResponse(ownerEmail);
+    if (taxIdNormalized) {
+      const provisionedConflict =
+        await companyRegistrationRequestRepository.findProvisionedTrialByTaxId(taxIdNormalized);
+      if (provisionedConflict) {
+        return genericPendingResponse(ownerEmail);
+      }
     }
 
     const verificationToken = generateVerificationToken();
@@ -397,18 +403,20 @@ export const publicCompanyRegistrationTrialService = {
         throw new AppError(410, "PUBLIC_TRIAL_VERIFICATION_EXPIRED", GENERIC_ACK_MESSAGE);
       }
 
-      await acquireTransactionAppLock(transaction, {
-        resource: publicTrialRegistrationTaxLockResource(locked.taxIdNormalized!),
-      });
+      if (locked.taxIdNormalized) {
+        await acquireTransactionAppLock(transaction, {
+          resource: publicTrialRegistrationTaxLockResource(locked.taxIdNormalized),
+        });
 
-      const taxConflict =
-        await companyRegistrationRequestRepository.findProvisionedTrialByTaxIdInTransaction(
-          transaction,
-          locked.taxIdNormalized!,
-          locked.id,
-        );
-      if (taxConflict) {
-        throw new AppError(409, "PUBLIC_TRIAL_CUIT_ALREADY_USED", GENERIC_ACK_MESSAGE);
+        const taxConflict =
+          await companyRegistrationRequestRepository.findProvisionedTrialByTaxIdInTransaction(
+            transaction,
+            locked.taxIdNormalized,
+            locked.id,
+          );
+        if (taxConflict) {
+          throw new AppError(409, "PUBLIC_TRIAL_CUIT_ALREADY_USED", GENERIC_ACK_MESSAGE);
+        }
       }
 
       const existingCompany = await companyRepository.findByName(locked.companyName);

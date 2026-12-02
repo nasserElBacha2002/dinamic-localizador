@@ -1,0 +1,4692 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index d4a6600b6..267d1c497 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -143,40 +143,45 @@ SMTP_FROM=
+ SMTP_CONNECTION_TIMEOUT_MS=10000
+ SMTP_SOCKET_TIMEOUT_MS=20000
+ # Landing — solicitudes de demo (solo backend; no exponer al cliente).
+ # MARKETING_DEMO_LEAD_TO=nasserelbacha@dinamicoperations.com
+ MARKETING_DEMO_LEAD_TO=
+ MARKETING_DEMO_RATE_LIMIT_WINDOW_MINUTES=15
+ MARKETING_DEMO_RATE_LIMIT_MAX=12
+ MARKETING_DEMO_RATE_LIMIT_MAX_PER_EMAIL=3
+ MARKETING_DEMO_DEDUP_WINDOW_MINUTES=30
+ # Simulated public checkout (forced off when NODE_ENV=production).
+ # En NODE_ENV=development queda habilitado por defecto; poné false para desactivarlo en local.
+ PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED=true
+ # Optional platform actor for public registration auto-provisioning
+ # PUBLIC_REGISTRATION_ACTOR_USER_ID=
+ # Registro trial autónomo (independiente del checkout simulado). Default: false.
+ # PUBLIC_TRIAL_REGISTRATION_ENABLED=false
+ # PUBLIC_TRIAL_DURATION_DAYS=15
+ # PUBLIC_TRIAL_SEAT_MAX=10
+ # PUBLIC_TRIAL_LOCATION_MAX=3
+ # PUBLIC_TRIAL_VERIFICATION_BASE_URL=https://app.example.com
++# Recordatorios de vencimiento de prueba (email). Default worker OFF; dry-run ON (no SMTP real).
++# BILLING_TRIAL_REMINDER_WORKER_ENABLED=false
++# BILLING_TRIAL_REMINDER_WORKER_INTERVAL_MS=3600000
++# BILLING_TRIAL_REMINDER_LEAD_DAYS=3
++# BILLING_TRIAL_REMINDER_DRY_RUN=true
+ 
+ # Test-only toggles (local/CI). Leave empty/false for normal unit runs.
+ # Integration SQL uses TEST_DB_* only — never reuse DB_* from this file in npm run test:integration.
+ TEST_DB_HOST=
+ TEST_DB_PORT=1433
+ TEST_DB_USER=
+ TEST_DB_PASSWORD=
+ TEST_DB_ENCRYPT=false
+ TEST_DB_TRUST_SERVER_CERTIFICATE=true
+ # Optional dedicated login for CREATE/DROP DATABASE (defaults to TEST_DB_USER/PASSWORD).
+ TEST_DB_PROVISION_USER=
+ TEST_DB_PROVISION_PASSWORD=
+ # Required: explicit disposable SQL instance ack + @@SERVERNAME identity (never a persistent host).
+ TEST_SQL_DISPOSABLE_ACKNOWLEDGED=
+ TEST_SQL_ALLOWED_SERVER_NAME=
+ # Block sa unless this is intentionally disposable (CI container only).
+ TEST_SQL_ALLOW_SYSTEM_ADMIN=
+ # Optional: extra protected database names (comma-separated).
+ TEST_SQL_PROTECTED_DATABASE_NAMES=
+ # Optional read-only verification of habitual DB (does not run unless enabled).
+diff --git a/backend/src/config/env.ts b/backend/src/config/env.ts
+index d3c6c962b..d095b5c37 100644
+--- a/backend/src/config/env.ts
++++ b/backend/src/config/env.ts
+@@ -128,40 +128,46 @@ const envSchema = z
+     PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
+     /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */
+     PUBLIC_TRIAL_REGISTRATION_ENABLED: z.stringbool().default(false),
+     PUBLIC_TRIAL_DURATION_DAYS: z.coerce.number().int().positive().max(90).default(15),
+     PUBLIC_TRIAL_SEAT_MAX: z.coerce.number().int().positive().max(500).default(10),
+     PUBLIC_TRIAL_LOCATION_MAX: z.coerce.number().int().positive().max(100).default(3),
+     /** Base URL for email verification links (e.g. frontend origin). */
+     PUBLIC_TRIAL_VERIFICATION_BASE_URL: z.string().url().optional(),
+     PUBLIC_TRIAL_EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().max(168).default(48),
+     PUBLIC_TRIAL_CONSUMED_TOKEN_REPLAY_MINUTES: z.coerce.number().int().nonnegative().max(1440).default(15),
+     PUBLIC_TRIAL_WHATSAPP_DAILY_TURNS: z.coerce.number().int().positive().max(10_000).default(15),
+     PUBLIC_TRIAL_WHATSAPP_WEEKLY_TURNS: z.coerce.number().int().positive().max(50_000).default(45),
+     PUBLIC_TRIAL_WHATSAPP_DAILY_OUTBOUNDS: z.coerce.number().int().positive().max(20_000).default(25),
+     PUBLIC_TRIAL_WHATSAPP_WEEKLY_OUTBOUNDS: z.coerce.number().int().positive().max(100_000).default(75),
+     PUBLIC_TRIAL_WHATSAPP_COMPANY_DAILY_OUTBOUNDS: z.coerce
+       .number()
+       .int()
+       .positive()
+       .max(500_000)
+       .default(120),
++    /** Scheduled email reminders before/on trial expiry (DIN-584). */
++    BILLING_TRIAL_REMINDER_WORKER_ENABLED: z.stringbool().default(false),
++    BILLING_TRIAL_REMINDER_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
++    BILLING_TRIAL_REMINDER_LEAD_DAYS: z.coerce.number().int().positive().max(14).default(3),
++    /** When true, records delivery ledger without SMTP (safe for tests). */
++    BILLING_TRIAL_REMINDER_DRY_RUN: z.stringbool().default(true),
+     /** Google Cloud Storage — absence attachments (optional until feature enabled). */
+     GCS_PROJECT_ID: z.string().min(1).optional(),
+     GCS_BUCKET_NAME: z.string().min(1).optional(),
+     GCS_STORAGE_PREFIX: z.string().min(1).default("absence-attachments"),
+     GCS_SIGNED_URL_EXPIRATION_SECONDS: z.coerce.number().int().positive().default(300),
+     GCS_MAX_FILE_SIZE_BYTES: z.coerce.number().int().positive().default(5_242_880),
+     GCS_MAX_FILES_PER_REQUEST: z.coerce.number().int().positive().default(5),
+     GCS_MAX_TOTAL_SIZE_BYTES: z.coerce.number().int().positive().default(15_728_640),
+     GCS_UPLOAD_MODE: z.enum(["BACKEND_STREAM"]).default("BACKEND_STREAM"),
+     /** When true, missing/unavailable GCS makes platform diagnostics overall status non-ok. */
+     GCS_REQUIRED: z.stringbool().default(false),
+     PLATFORM_SERVER_STATUS_CHECK_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
+     API_SERVICE_NAME: z.string().min(1).default("dinamic-attendance-api"),
+     ABSENCE_ATTACHMENT_CLEANUP_JOB_ENABLED: z.stringbool().default(true),
+     ABSENCE_ATTACHMENT_PENDING_TTL_MINUTES: z.coerce.number().int().positive().default(60),
+     /** Google Cloud Storage prefix for payroll receipts (same bucket as absences). */
+     PAYROLL_RECEIPTS_STORAGE_PREFIX: z.string().min(1).default("payroll-receipts"),
+     PAYROLL_RECEIPTS_MAX_FILES_PER_BATCH: z.coerce.number().int().positive().default(50),
+     PAYROLL_RECEIPT_NOTIFICATION_WORKER_ENABLED: z.stringbool().default(true),
+     PAYROLL_RECEIPT_NOTIFICATION_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+diff --git a/backend/src/controllers/company.controller.ts b/backend/src/controllers/company.controller.ts
+index 13acfe337..4edcf64b4 100644
+--- a/backend/src/controllers/company.controller.ts
++++ b/backend/src/controllers/company.controller.ts
+@@ -1,29 +1,30 @@
+ import type { Request, Response } from "express";
+ import {
+   buildRoleCapabilities,
+   isCompanyRole,
+ } from "../constants/company-permission-catalog";
+ import { companyModuleService } from "../services/companies/company-module.service";
+ import { companyService } from "../services/companies/company.service";
+ import { companyUserService } from "../services/companies/company-user.service";
+ import { platformAdminService } from "../services/companies/platform-admin.service";
++import { commercialWorkspaceService } from "../services/billing/commercial-workspace.service";
+ import { whatsappQuotaSettingsService } from "../services/whatsapp/whatsapp-quota-settings.service";
+ import { userRepository } from "../repositories/identity/user.repository";
+ import { requireRequestCompanyId } from "../utils/request-company";
+ 
+ export const companyController = {
+   async listForCurrentUser(req: Request, res: Response) {
+     const user = await userRepository.findById(req.auth!.userId);
+     if (!user) {
+       res.status(401).json({ error: { code: "UNAUTHORIZED", message: "Usuario no válido." } });
+       return;
+     }
+ 
+     const companies = await companyService.listForUser(
+       req.auth!.userId,
+       platformAdminService.isPlatformAdmin(user),
+     );
+     res.status(200).json({ data: companies });
+   },
+ 
+   async getSettings(req: Request, res: Response) {
+@@ -162,21 +163,27 @@ export const companyController = {
+     }
+ 
+     res.status(200).json({ data: buildRoleCapabilities(roleParam) });
+   },
+ 
+   async listModules(req: Request, res: Response) {
+     const companyId = requireRequestCompanyId(req);
+     const modules = await companyModuleService.listModules(companyId);
+     res.status(200).json({ data: modules });
+   },
+ 
+   async updateModules(req: Request, res: Response) {
+     const companyId = requireRequestCompanyId(req);
+     const modules = await companyModuleService.updateModules(
+       companyId,
+       Boolean(req.isPlatformAdmin),
+       req.body,
+     );
+     res.status(200).json({ data: modules });
+   },
++
++  async getCommercialWorkspace(req: Request, res: Response) {
++    const companyId = requireRequestCompanyId(req);
++    const data = await commercialWorkspaceService.getCompanyCommercialWorkspace(companyId);
++    res.status(200).json({ data });
++  },
+ };
+diff --git a/backend/src/jobs/commercial-trial-reminder.job.ts b/backend/src/jobs/commercial-trial-reminder.job.ts
+new file mode 100644
+index 000000000..77a6a1a8b
+--- /dev/null
++++ b/backend/src/jobs/commercial-trial-reminder.job.ts
+@@ -0,0 +1,59 @@
++import { env } from "../config/env";
++import { commercialTrialReminderService } from "../services/billing/commercial-trial-reminder.service";
++import { runInstrumentedJobTick } from "../utils/system-logs/job-tick";
++
++let intervalHandle: NodeJS.Timeout | null = null;
++let isRunning = false;
++
++const runJobSafely = async (): Promise<void> => {
++  if (isRunning) {
++    console.info("[commercial-trial-reminder-job] previous run still in progress, skipping tick");
++    return;
++  }
++  if (!env.BILLING_TRIAL_REMINDER_WORKER_ENABLED) {
++    return;
++  }
++
++  isRunning = true;
++  try {
++    await runInstrumentedJobTick({
++      module: "billing",
++      jobName: "commercial-trial-reminder",
++      completedEvent: "billing.trial-reminder.run.completed",
++      failedEvent: "billing.trial-reminder.run.failed",
++      completedMessage: "Commercial trial reminder tick completed",
++      failedMessage: "Commercial trial reminder job failed",
++      run: async () => commercialTrialReminderService.processDueReminders(),
++    });
++  } finally {
++    isRunning = false;
++  }
++};
++
++export const startCommercialTrialReminderJob = (): void => {
++  if (intervalHandle) {
++    return;
++  }
++  if (!env.BILLING_TRIAL_REMINDER_WORKER_ENABLED) {
++    console.info("[commercial-trial-reminder-job] disabled by env");
++    return;
++  }
++  console.info(
++    `[commercial-trial-reminder-job] starting scheduler (every ${env.BILLING_TRIAL_REMINDER_WORKER_INTERVAL_MS}ms, dryRun=${env.BILLING_TRIAL_REMINDER_DRY_RUN})`,
++  );
++  void runJobSafely();
++  intervalHandle = setInterval(() => {
++    void runJobSafely();
++  }, env.BILLING_TRIAL_REMINDER_WORKER_INTERVAL_MS);
++};
++
++export const stopCommercialTrialReminderJob = (): void => {
++  if (intervalHandle) {
++    clearInterval(intervalHandle);
++    intervalHandle = null;
++  }
++};
++
++export const runCommercialTrialReminderJobOnce = async (): Promise<void> => {
++  await runJobSafely();
++};
+\ No newline at end of file
+diff --git a/backend/src/repositories/billing/billing-trial-reminder.repository.ts b/backend/src/repositories/billing/billing-trial-reminder.repository.ts
+new file mode 100644
+index 000000000..8624b0d04
+--- /dev/null
++++ b/backend/src/repositories/billing/billing-trial-reminder.repository.ts
+@@ -0,0 +1,171 @@
++import sql from "mssql";
++import { getPool } from "../../database/connection";
++
++export type TrialReminderKind = "BEFORE_EXPIRY" | "ON_EXPIRY";
++
++export type TrialReminderCandidate = {
++  companyId: string;
++  companyName: string;
++  termId: string;
++  trialEndsAt: Date;
++  ownerEmail: string;
++};
++
++const toIso = (value: Date | string): string =>
++  value instanceof Date ? value.toISOString() : new Date(value).toISOString();
++
++export const billingTrialReminderRepository = {
++  async listActiveTrialReminderCandidates(at: Date): Promise<TrialReminderCandidate[]> {
++    const result = await getPool()
++      .request()
++      .input("at", sql.DateTime2, at)
++      .query(`
++        SELECT
++          c.id AS company_id,
++          c.name AS company_name,
++          t.id AS term_id,
++          t.effective_to AS trial_ends_at,
++          u.email AS owner_email
++        FROM dbo.billing_subscription_terms t
++        INNER JOIN dbo.billing_subscriptions s ON s.id = t.billing_subscription_id
++        INNER JOIN dbo.companies c ON c.id = s.company_id
++        INNER JOIN dbo.company_users cu
++          ON cu.company_id = c.id
++         AND cu.role = N'OWNER'
++         AND cu.status = N'ACTIVE'
++        INNER JOIN dbo.users u ON u.id = cu.user_id AND u.status = N'ACTIVE'
++        WHERE t.contract_kind = N'STANDARD_TRIAL'
++          AND t.cancelled_at IS NULL
++          AND t.effective_to IS NOT NULL
++          AND s.subscription_status = N'ACTIVE'
++          AND s.ended_at IS NULL
++          AND t.effective_from <= @at
++          AND t.effective_to > @at
++          AND c.status = N'ACTIVE'
++      `);
++    return (result.recordset as Record<string, unknown>[]).map((row) => ({
++      companyId: String(row.company_id),
++      companyName: String(row.company_name),
++      termId: String(row.term_id),
++      trialEndsAt: new Date(row.trial_ends_at as Date | string),
++      ownerEmail: String(row.owner_email),
++    }));
++  },
++
++  async listRecentlyExpiredTrialCandidates(
++    at: Date,
++    lookbackHours: number,
++  ): Promise<TrialReminderCandidate[]> {
++    const result = await getPool()
++      .request()
++      .input("at", sql.DateTime2, at)
++      .input("lookbackHours", sql.Int, lookbackHours)
++      .query(`
++        SELECT
++          c.id AS company_id,
++          c.name AS company_name,
++          t.id AS term_id,
++          t.effective_to AS trial_ends_at,
++          u.email AS owner_email
++        FROM dbo.billing_subscription_terms t
++        INNER JOIN dbo.billing_subscriptions s ON s.id = t.billing_subscription_id
++        INNER JOIN dbo.companies c ON c.id = s.company_id
++        INNER JOIN dbo.company_users cu
++          ON cu.company_id = c.id
++         AND cu.role = N'OWNER'
++         AND cu.status = N'ACTIVE'
++        INNER JOIN dbo.users u ON u.id = cu.user_id AND u.status = N'ACTIVE'
++        WHERE t.contract_kind = N'STANDARD_TRIAL'
++          AND t.cancelled_at IS NULL
++          AND t.effective_to IS NOT NULL
++          AND t.effective_to <= @at
++          AND t.effective_to >= DATEADD(HOUR, -@lookbackHours, @at)
++          AND c.status = N'ACTIVE'
++      `);
++    return (result.recordset as Record<string, unknown>[]).map((row) => ({
++      companyId: String(row.company_id),
++      companyName: String(row.company_name),
++      termId: String(row.term_id),
++      trialEndsAt: new Date(row.trial_ends_at as Date | string),
++      ownerEmail: String(row.owner_email),
++    }));
++  },
++
++  buildDeduplicationKey(input: {
++    companyId: string;
++    termId: string;
++    kind: TrialReminderKind;
++    trialEndsAt: Date;
++  }): string {
++    const endsMs = input.trialEndsAt.getTime();
++    return `trial-reminder:${input.kind}:${input.companyId.toLowerCase()}:${input.termId.toLowerCase()}:${endsMs}`;
++  },
++
++  async hasDelivery(deduplicationKey: string): Promise<boolean> {
++    const result = await getPool()
++      .request()
++      .input("deduplicationKey", sql.NVarChar(200), deduplicationKey)
++      .query(`
++        SELECT 1 AS found
++        WHERE EXISTS (
++          SELECT 1
++          FROM dbo.billing_trial_reminder_deliveries
++          WHERE deduplication_key = @deduplicationKey
++        )
++      `);
++    return Boolean(result.recordset[0]);
++  },
++
++  async recordDelivery(input: {
++    companyId: string;
++    termId: string;
++    kind: TrialReminderKind;
++    trialEndsAt: Date;
++    recipientEmail: string;
++    deduplicationKey: string;
++    emailTransport: string | null;
++    emailMessageId: string | null;
++  }): Promise<void> {
++    try {
++      await getPool()
++        .request()
++        .input("companyId", sql.UniqueIdentifier, input.companyId)
++        .input("termId", sql.UniqueIdentifier, input.termId)
++        .input("kind", sql.NVarChar(40), input.kind)
++        .input("trialEndsAt", sql.DateTime2, input.trialEndsAt)
++        .input("recipientEmail", sql.NVarChar(255), input.recipientEmail)
++        .input("deduplicationKey", sql.NVarChar(200), input.deduplicationKey)
++        .input("emailTransport", sql.NVarChar(20), input.emailTransport)
++        .input("emailMessageId", sql.NVarChar(255), input.emailMessageId)
++        .query(`
++          INSERT INTO dbo.billing_trial_reminder_deliveries (
++            company_id,
++            billing_subscription_term_id,
++            reminder_kind,
++            trial_ends_at,
++            recipient_email,
++            deduplication_key,
++            email_transport,
++            email_message_id
++          )
++          VALUES (
++            @companyId,
++            @termId,
++            @kind,
++            @trialEndsAt,
++            @recipientEmail,
++            @deduplicationKey,
++            @emailTransport,
++            @emailMessageId
++          )
++        `);
++    } catch (error) {
++      if ((error as { number?: number }).number === 2627 || (error as { number?: number }).number === 2601) {
++        return;
++      }
++      throw error;
++    }
++  },
++
++  trialEndsAtIso: toIso,
++};
+\ No newline at end of file
+diff --git a/backend/src/routes/company.routes.ts b/backend/src/routes/company.routes.ts
+index 8b725d77c..cf4f68972 100644
+--- a/backend/src/routes/company.routes.ts
++++ b/backend/src/routes/company.routes.ts
+@@ -50,40 +50,48 @@ companyRouter.get(
+   resolveCompanyContext,
+   asyncHandler(companyController.getMembership),
+ );
+ 
+ companyRouter.get(
+   "/:companyId/roles/:role/capabilities",
+   validate(companyRoleCapabilitiesParamSchema, "params"),
+   resolveCompanyContext,
+   requirePermission("users:manage"),
+   asyncHandler(companyController.getRoleCapabilities),
+ );
+ 
+ companyRouter.get(
+   "/:companyId/settings",
+   validate(companyIdParamSchema, "params"),
+   resolveCompanyContext,
+   requirePermission("company:read"),
+   asyncHandler(companyController.getSettings),
+ );
+ 
++companyRouter.get(
++  "/:companyId/commercial-workspace",
++  validate(companyIdParamSchema, "params"),
++  resolveCompanyContext,
++  requirePermission("company:read"),
++  asyncHandler(companyController.getCommercialWorkspace),
++);
++
+ companyRouter.patch(
+   "/:companyId/settings",
+   validate(companyIdParamSchema, "params"),
+   validate(updateCompanySettingsSchema),
+   resolveCompanyContext,
+   requirePermission("company:settings:update"),
+   asyncHandler(companyController.updateSettings),
+ );
+ 
+ companyRouter.put(
+   "/:companyId/settings/admin-alert-delivery-mode",
+   validate(companyIdParamSchema, "params"),
+   validate(setAdminAlertDeliveryModeSchema),
+   resolveCompanyContext,
+   requirePermission("company:settings:update"),
+   asyncHandler(adminAlertCutoverController.setDeliveryMode),
+ );
+ 
+ companyRouter.get(
+   "/:companyId/settings/work-schedule",
+diff --git a/backend/src/server.ts b/backend/src/server.ts
+index 9d9b1e501..01eebbd55 100644
+--- a/backend/src/server.ts
++++ b/backend/src/server.ts
+@@ -37,67 +37,72 @@ import {
+   startDailyAttendanceReportJob,
+   stopDailyAttendanceReportJob,
+ } from "./jobs/daily-attendance-report.job";
+ import { startMonthlyAttendanceReportJob, stopMonthlyAttendanceReportJob } from "./jobs/monthly-attendance-report.job";
+ import {
+   startOperationLifecycleJob,
+   stopOperationLifecycleJob,
+ } from "./jobs/operation-lifecycle.job";
+ import {
+   startWhatsappMessageCostSyncJob,
+   stopWhatsappMessageCostSyncJob,
+ } from "./jobs/whatsapp-message-cost-sync.job";
+ import {
+   startSystemLogRetentionJob,
+   stopSystemLogRetentionJob,
+ } from "./jobs/system-log-retention.job";
+ import {
+   startRateLimitCleanupJob,
+   stopRateLimitCleanupJob,
+ } from "./jobs/rate-limit-cleanup.job";
++import {
++  startCommercialTrialReminderJob,
++  stopCommercialTrialReminderJob,
++} from "./jobs/commercial-trial-reminder.job";
+ import {
+   initSystemLogPersistSink,
+   shutdownSystemLogPersistSink,
+ } from "./utils/system-logs/persist-sink";
+ import { initiateFatalShutdown } from "./utils/system-logs/fatal-shutdown";
+ import { systemLogger } from "./utils/system-logs/logger";
+ import { registerOrderedShutdown, runOrderedShutdown } from "./utils/process-lifecycle";
+ 
+ let httpServer: Server | null = null;
+ let shuttingDown = false;
+ 
+ const stopAllSchedulers = (): void => {
+   stopAttendanceReminderJob();
+   stopRecurringWorkdayMaterializationJob();
+   stopAbsenceWorkdaySyncJob();
+   stopAbsenceAttachmentCleanupJob();
+   stopWhatsappRetentionCleanupJob();
+   stopWhatsappLifecycleJob();
+   stopCompanyDeletionJob();
+   stopPayrollReceiptNotificationJob();
+   stopOperationLifecycleJob();
+   stopAdminAlertJob();
+   stopDailyAttendanceReportJob();
+   stopMonthlyAttendanceReportJob();
+   stopWhatsappMessageCostSyncJob();
+   stopSystemLogRetentionJob();
+   stopRateLimitCleanupJob();
++  stopCommercialTrialReminderJob();
+ };
+ 
+ const closeHttpServer = async (): Promise<void> => {
+   if (!httpServer) {
+     return;
+   }
+   const server = httpServer;
+   httpServer = null;
+   await new Promise<void>((resolve) => {
+     server.close(() => resolve());
+     setTimeout(resolve, 5_000).unref?.();
+   });
+ };
+ 
+ const performOrderedShutdown = async (): Promise<void> => {
+   await closeHttpServer();
+   stopAllSchedulers();
+   await shutdownSystemLogPersistSink({ timeoutMs: 5_000 });
+   await closeDatabase();
+ };
+@@ -133,40 +138,41 @@ const startServer = async (): Promise<void> => {
+     NO_CHECKIN: env.TWILIO_TEMPLATE_NO_CHECKIN_SID,
+     ATTENDANCE_CONFIRMATION: env.TWILIO_ATTENDANCE_CONFIRMATION_CONTENT_SID,
+     ADMIN_OPERATIONAL: env.TWILIO_ADMIN_OPERATIONAL_ALERT_CONTENT_SID,
+     ADMIN_REQUEST: env.TWILIO_ADMIN_REQUEST_ALERT_CONTENT_SID,
+   });
+   startAttendanceReminderJob();
+   startRecurringWorkdayMaterializationJob();
+   startAbsenceWorkdaySyncJob();
+   startAbsenceAttachmentCleanupJob();
+   startWhatsappRetentionCleanupJob();
+   startWhatsappLifecycleJob();
+   startCompanyDeletionJob();
+   startPayrollReceiptNotificationJob();
+   startOperationLifecycleJob();
+   startAdminAlertJob();
+   startDailyAttendanceReportJob();
+   startMonthlyAttendanceReportJob();
+   startWhatsappMessageCostSyncJob();
+   startSystemLogRetentionJob();
+   startRateLimitCleanupJob();
++  startCommercialTrialReminderJob();
+ 
+   httpServer = app.listen(env.PORT, "0.0.0.0", () => {
+     console.log(`API listening on 0.0.0.0:${env.PORT}`);
+   });
+ 
+   httpServer.on("error", (error: NodeJS.ErrnoException) => {
+     systemLogger.error({
+       module: "http",
+       event: "http.request.failed",
+       message:
+         error.code === "EADDRINUSE"
+           ? `API listen failed: port ${env.PORT} already in use (another process is bound). Jobs may keep running without accepting HTTP.`
+           : `API listen failed: ${error.message}`,
+       error,
+       metadata: { port: env.PORT, code: error.code ?? null },
+     });
+     void gracefulShutdown(1);
+   });
+ };
+ 
+diff --git a/backend/src/services/billing/commercial-trial-reminder.service.test.ts b/backend/src/services/billing/commercial-trial-reminder.service.test.ts
+new file mode 100644
+index 000000000..6972d7cdf
+--- /dev/null
++++ b/backend/src/services/billing/commercial-trial-reminder.service.test.ts
+@@ -0,0 +1,29 @@
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++import { billingTrialReminderRepository } from "../../repositories/billing/billing-trial-reminder.repository";
++
++describe("billing-trial-reminder deduplication", () => {
++  it("builds stable keys per company, term, kind and trial end", () => {
++    const endsAt = new Date("2026-03-01T12:00:00.000Z");
++    const keyA = billingTrialReminderRepository.buildDeduplicationKey({
++      companyId: "C1",
++      termId: "T1",
++      kind: "BEFORE_EXPIRY",
++      trialEndsAt: endsAt,
++    });
++    const keyB = billingTrialReminderRepository.buildDeduplicationKey({
++      companyId: "c1",
++      termId: "t1",
++      kind: "BEFORE_EXPIRY",
++      trialEndsAt: endsAt,
++    });
++    const keyC = billingTrialReminderRepository.buildDeduplicationKey({
++      companyId: "c1",
++      termId: "t1",
++      kind: "ON_EXPIRY",
++      trialEndsAt: endsAt,
++    });
++    assert.equal(keyA, keyB);
++    assert.notEqual(keyA, keyC);
++  });
++});
+\ No newline at end of file
+diff --git a/backend/src/services/billing/commercial-trial-reminder.service.ts b/backend/src/services/billing/commercial-trial-reminder.service.ts
+new file mode 100644
+index 000000000..250f5cf66
+--- /dev/null
++++ b/backend/src/services/billing/commercial-trial-reminder.service.ts
+@@ -0,0 +1,149 @@
++import { env } from "../../config/env";
++import {
++  billingTrialReminderRepository,
++  type TrialReminderCandidate,
++  type TrialReminderKind,
++} from "../../repositories/billing/billing-trial-reminder.repository";
++import { sendEmail, type EmailTransportMode } from "../email.service";
++
++const MS_PER_DAY = 24 * 60 * 60 * 1000;
++
++const buildBeforeExpirySubject = (companyName: string, daysLeft: number): string =>
++  `Tu prueba de Dinamic Operations vence en ${daysLeft} día${daysLeft === 1 ? "" : "s"} (${companyName})`;
++
++const buildOnExpirySubject = (companyName: string): string =>
++  `Finalizó tu prueba gratuita de Dinamic Operations (${companyName})`;
++
++const buildBeforeExpiryBody = (input: { companyName: string; daysLeft: number; endsAt: Date }): {
++  text: string;
++  html: string;
++} => {
++  const endsLabel = input.endsAt.toLocaleString("es-AR", { dateStyle: "long", timeStyle: "short" });
++  const text = `Hola,\n\nTu prueba gratuita de Dinamic Operations para ${input.companyName} vence en ${input.daysLeft} día${input.daysLeft === 1 ? "" : "s"} (${endsLabel}).\n\nPodés solicitar la contratación desde la configuración de la empresa sin crear otra cuenta.\n\n— Dinamic Operations`;
++  const html = `<p>Hola,</p><p>Tu prueba gratuita de <strong>Dinamic Operations</strong> para <strong>${input.companyName}</strong> vence en <strong>${input.daysLeft}</strong> día${input.daysLeft === 1 ? "" : "s"} (${endsLabel}).</p><p>Podés solicitar la contratación desde la configuración de la empresa sin crear otra cuenta.</p><p>— Dinamic Operations</p>`;
++  return { text, html };
++};
++
++const buildOnExpiryBody = (companyName: string): { text: string; html: string } => {
++  const text = `Hola,\n\nLa prueba gratuita de Dinamic Operations para ${companyName} finalizó. La operación queda en modo solo lectura hasta contratar un plan.\n\nPodés solicitar la contratación desde la configuración de la empresa.\n\n— Dinamic Operations`;
++  const html = `<p>Hola,</p><p>La prueba gratuita de <strong>Dinamic Operations</strong> para <strong>${companyName}</strong> finalizó. La operación queda en modo solo lectura hasta contratar un plan.</p><p>Podés solicitar la contratación desde la configuración de la empresa.</p><p>— Dinamic Operations</p>`;
++  return { text, html };
++};
++
++const shouldSendBeforeExpiry = (candidate: TrialReminderCandidate, at: Date, leadDays: number): boolean => {
++  const msUntilEnd = candidate.trialEndsAt.getTime() - at.getTime();
++  if (msUntilEnd <= 0) {
++    return false;
++  }
++  const daysUntilEnd = msUntilEnd / MS_PER_DAY;
++  return daysUntilEnd <= leadDays;
++};
++
++const deliverReminder = async (input: {
++  candidate: TrialReminderCandidate;
++  kind: TrialReminderKind;
++  subject: string;
++  text: string;
++  html: string;
++}): Promise<"sent" | "skipped" | "dry_run"> => {
++  const deduplicationKey = billingTrialReminderRepository.buildDeduplicationKey({
++    companyId: input.candidate.companyId,
++    termId: input.candidate.termId,
++    kind: input.kind,
++    trialEndsAt: input.candidate.trialEndsAt,
++  });
++  if (await billingTrialReminderRepository.hasDelivery(deduplicationKey)) {
++    return "skipped";
++  }
++
++  if (env.BILLING_TRIAL_REMINDER_DRY_RUN) {
++    await billingTrialReminderRepository.recordDelivery({
++      companyId: input.candidate.companyId,
++      termId: input.candidate.termId,
++      kind: input.kind,
++      trialEndsAt: input.candidate.trialEndsAt,
++      recipientEmail: input.candidate.ownerEmail,
++      deduplicationKey,
++      emailTransport: "dry_run",
++      emailMessageId: null,
++    });
++    return "dry_run";
++  }
++
++  const emailResult = await sendEmail({
++    to: input.candidate.ownerEmail,
++    subject: input.subject,
++    text: input.text,
++    html: input.html,
++  });
++
++  await billingTrialReminderRepository.recordDelivery({
++    companyId: input.candidate.companyId,
++    termId: input.candidate.termId,
++    kind: input.kind,
++    trialEndsAt: input.candidate.trialEndsAt,
++    recipientEmail: input.candidate.ownerEmail,
++    deduplicationKey,
++    emailTransport: emailResult.transport as EmailTransportMode,
++    emailMessageId: emailResult.messageId,
++  });
++
++  return emailResult.sent ? "sent" : "dry_run";
++};
++
++export const commercialTrialReminderService = {
++  async processDueReminders(at: Date = new Date()): Promise<{
++    beforeExpiry: { sent: number; skipped: number; dryRun: number };
++    onExpiry: { sent: number; skipped: number; dryRun: number };
++  }> {
++    const leadDays = env.BILLING_TRIAL_REMINDER_LEAD_DAYS;
++    const summary = {
++      beforeExpiry: { sent: 0, skipped: 0, dryRun: 0 },
++      onExpiry: { sent: 0, skipped: 0, dryRun: 0 },
++    };
++
++    const activeTrials = await billingTrialReminderRepository.listActiveTrialReminderCandidates(at);
++    for (const candidate of activeTrials) {
++      if (!shouldSendBeforeExpiry(candidate, at, leadDays)) {
++        continue;
++      }
++      const daysLeft = Math.max(1, Math.ceil((candidate.trialEndsAt.getTime() - at.getTime()) / MS_PER_DAY));
++      const { text, html } = buildBeforeExpiryBody({
++        companyName: candidate.companyName,
++        daysLeft,
++        endsAt: candidate.trialEndsAt,
++      });
++      const outcome = await deliverReminder({
++        candidate,
++        kind: "BEFORE_EXPIRY",
++        subject: buildBeforeExpirySubject(candidate.companyName, daysLeft),
++        text,
++        html,
++      });
++      if (outcome === "sent") summary.beforeExpiry.sent += 1;
++      else if (outcome === "skipped") summary.beforeExpiry.skipped += 1;
++      else summary.beforeExpiry.dryRun += 1;
++    }
++
++    const lookbackHours = Math.max(48, leadDays * 24 + 24);
++    const expiredTrials = await billingTrialReminderRepository.listRecentlyExpiredTrialCandidates(
++      at,
++      lookbackHours,
++    );
++    for (const candidate of expiredTrials) {
++      const { text, html } = buildOnExpiryBody(candidate.companyName);
++      const outcome = await deliverReminder({
++        candidate,
++        kind: "ON_EXPIRY",
++        subject: buildOnExpirySubject(candidate.companyName),
++        text,
++        html,
++      });
++      if (outcome === "sent") summary.onExpiry.sent += 1;
++      else if (outcome === "skipped") summary.onExpiry.skipped += 1;
++      else summary.onExpiry.dryRun += 1;
++    }
++
++    return summary;
++  },
++};
+\ No newline at end of file
+diff --git a/backend/src/services/billing/commercial-workspace.service.ts b/backend/src/services/billing/commercial-workspace.service.ts
+new file mode 100644
+index 000000000..ea54a44bd
+--- /dev/null
++++ b/backend/src/services/billing/commercial-workspace.service.ts
+@@ -0,0 +1,74 @@
++import { defaultTrialLocationMax, defaultTrialSeatMax } from "../../constants/billing-trial";
++import { getPool } from "../../database/connection";
++import { employeeRepository } from "../../repositories/employees/employee.repository";
++import { serviceRepository } from "../../repositories/locations/service.repository";
++import type { CompanyBillingPolicy } from "../../types/billing-company-exemption";
++import { billingPolicyService } from "./billing-policy.service";
++import sql from "mssql";
++
++export type CompanyCommercialWorkspace = {
++  companyId: string;
++  billingPolicy: CompanyBillingPolicy;
++  trialDaysRemaining: number | null;
++  trialEndsAt: string | null;
++  trialStartedAt: string | null;
++  seatMax: number | null;
++  seatsUsed: number | null;
++  locationLimit: number | null;
++  locationsUsed: number | null;
++  contactHref: string | null;
++};
++
++const computeTrialDaysRemaining = (trialEndsAt: string | null): number | null => {
++  if (!trialEndsAt) {
++    return null;
++  }
++  const endsMs = new Date(trialEndsAt).getTime();
++  if (Number.isNaN(endsMs)) {
++    return null;
++  }
++  return Math.max(0, Math.ceil((endsMs - Date.now()) / (24 * 60 * 60 * 1000)));
++};
++
++export const commercialWorkspaceService = {
++  async getCompanyCommercialWorkspace(companyId: string): Promise<CompanyCommercialWorkspace> {
++    const billingPolicy = await billingPolicyService.getCompanyBillingPolicy(companyId);
++    const trialEndsAt = billingPolicy.trialEndsAt;
++    const trialStartedAt = billingPolicy.trialStartedAt;
++
++    const pool = getPool();
++    const transaction = new sql.Transaction(pool);
++    await transaction.begin();
++    let seatsUsed: number | null = null;
++    let locationsUsed: number | null = null;
++    try {
++      seatsUsed = await employeeRepository.countActiveInTransaction(companyId, transaction);
++      locationsUsed = await serviceRepository.countActiveByCompanyInTransaction(transaction, companyId);
++      await transaction.commit();
++    } catch (error) {
++      try {
++        await transaction.rollback();
++      } catch {
++        // preserve root
++      }
++      throw error;
++    }
++
++    const trialLimits =
++      billingPolicy.operationalRestriction === "TRIAL_LIMITS" ||
++      billingPolicy.commercialModality === "TRIAL";
++
++    return {
++      companyId,
++      billingPolicy,
++      trialDaysRemaining: computeTrialDaysRemaining(trialEndsAt),
++      trialEndsAt,
++      trialStartedAt,
++      seatMax: trialLimits ? defaultTrialSeatMax() : null,
++      seatsUsed: trialLimits ? seatsUsed : null,
++      locationLimit: trialLimits ? defaultTrialLocationMax() : null,
++      locationsUsed: trialLimits ? locationsUsed : null,
++      contactHref: "/settings/company",
++    };
++  },
++};
+\ No newline at end of file
+diff --git a/backend/src/utils/billing/trial-paid-conversion-idempotency.test.ts b/backend/src/utils/billing/trial-paid-conversion-idempotency.test.ts
+new file mode 100644
+index 000000000..c0d8717f7
+--- /dev/null
++++ b/backend/src/utils/billing/trial-paid-conversion-idempotency.test.ts
+@@ -0,0 +1,37 @@
++import assert from "node:assert/strict";
++import { afterEach, describe, it, mock } from "node:test";
++import { billingSubscriptionRepository } from "../../repositories/billing/billing-subscription.repository";
++import { billingSubscriptionTermRepository } from "../../repositories/billing/billing-subscription-term.repository";
++import { tryReplayPaidTrialConversion } from "./trial-paid-conversion-idempotency";
++
++describe("tryReplayPaidTrialConversion", () => {
++  afterEach(() => {
++    mock.restoreAll();
++  });
++
++  it("returns false when subscription exists without contractual term for identity", async () => {
++    mock.method(billingSubscriptionTermRepository, "findLatestByCompanyAdminRequestKey", async () => null);
++    mock.method(billingSubscriptionRepository, "findByCompanyAdminRequestKey", async () => ({
++      id: "sub-orphan",
++      billingPlanId: "plan-paid",
++      billingPlanTierId: "tier-1",
++    } as never));
++
++    const replayed = await tryReplayPaidTrialConversion({
++      companyId: "company-1",
++      adminRequestKey: "admin-key-12345678",
++      trialBillingPlanId: "plan-trial",
++      contractKind: "STANDARD_PAID",
++      paidTerms: {
++        billingPlanId: "plan-paid",
++        billingPlanTierId: "tier-1",
++        agreedAmount: "100.000000",
++        currency: "USD",
++        billingPeriod: "MONTHLY",
++        seatMin: 1,
++        seatMax: 10,
++      },
++    });
++    assert.equal(replayed, false);
++  });
++});
+\ No newline at end of file
+diff --git a/backend/src/utils/billing/trial-paid-conversion-idempotency.ts b/backend/src/utils/billing/trial-paid-conversion-idempotency.ts
+index c2b1cfe0d..95344ed2e 100644
+--- a/backend/src/utils/billing/trial-paid-conversion-idempotency.ts
++++ b/backend/src/utils/billing/trial-paid-conversion-idempotency.ts
+@@ -83,88 +83,66 @@ const buildTermSnapshot = (input: {
+     contractKind: input.contractKind,
+   };
+ };
+ 
+ /**
+  * Returns true when an identical paid trial conversion was already applied (safe replay).
+  * Throws BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH when the key exists with a different payload.
+  */
+ export const tryReplayPaidTrialConversion = async (input: {
+   companyId: string;
+   adminRequestKey?: string | null;
+   paidTerms: PaidTrialConversionTerms;
+   contractKind: "STANDARD_PAID" | "CUSTOM_NEGOTIATED";
+   trialBillingPlanId: string | null;
+ }): Promise<boolean> => {
+   const adminRequestKey = normalizeAdminRequestKey(input.adminRequestKey);
+   if (!adminRequestKey) {
+     return false;
+   }
+ 
+-  const planChange =
+-    input.trialBillingPlanId != null &&
+-    input.paidTerms.billingPlanId !== input.trialBillingPlanId;
+-
+-  if (planChange) {
+-    const existing = await billingSubscriptionRepository.findByCompanyAdminRequestKey(
++  const term = await billingSubscriptionTermRepository.findLatestByCompanyAdminRequestKey(
++    input.companyId,
++    adminRequestKey,
++  );
++  if (!term) {
++    const existingSubscription = await billingSubscriptionRepository.findByCompanyAdminRequestKey(
+       input.companyId,
+       adminRequestKey,
+     );
+-    if (!existing) {
++    if (existingSubscription) {
+       return false;
+     }
+-    if (
+-      existing.billingPlanId.toUpperCase() !== input.paidTerms.billingPlanId.toUpperCase()
+-    ) {
+-      throw new AppError(
+-        409,
+-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
+-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
+-      );
+-    }
+-    const terms = await billingSubscriptionTermRepository.listBySubscriptionId(existing.id);
+-    const term = terms.find(
+-      (row) => row.adminRequestKey != null && row.adminRequestKey.trim() === adminRequestKey.trim(),
+-    );
+-    if (!term) {
+-      return true;
+-    }
+-    const expectedAmount = parseAgreedAmount(input.paidTerms.agreedAmount);
+-    if (term.agreedAmount !== expectedAmount && normalizeDecimalString(term.agreedAmount) !== expectedAmount) {
+-      throw new AppError(
+-        409,
+-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
+-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
+-      );
+-    }
+-    if (term.seatMin !== input.paidTerms.seatMin) {
+-      throw new AppError(
+-        409,
+-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
+-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
+-      );
+-    }
+-    if ((term.seatMax ?? null) !== (input.paidTerms.seatMax === undefined ? null : input.paidTerms.seatMax)) {
+-      throw new AppError(
+-        409,
+-        "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
+-        "La clave de idempotencia administrativa ya existe con condiciones distintas.",
+-      );
+-    }
+-    return true;
++    return false;
+   }
+ 
+-  const term = await billingSubscriptionTermRepository.findLatestByCompanyAdminRequestKey(
+-    input.companyId,
+-    adminRequestKey,
+-  );
+-  if (!term) {
++  const subscription = await billingSubscriptionRepository.findById(term.billingSubscriptionId);
++  if (!subscription) {
+     return false;
+   }
++  if (
++    subscription.billingPlanId.toUpperCase() !== input.paidTerms.billingPlanId.toUpperCase()
++  ) {
++    throw new AppError(
++      409,
++      "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
++      "La clave de idempotencia administrativa ya existe con condiciones distintas.",
++    );
++  }
++  const planTierId = input.paidTerms.billingPlanTierId ?? null;
++  const subscriptionTierId = subscription.billingPlanTierId ?? null;
++  if ((subscriptionTierId ?? "").toUpperCase() !== (planTierId ?? "").toUpperCase()) {
++    throw new AppError(
++      409,
++      "BILLING_ADMIN_REQUEST_PAYLOAD_MISMATCH",
++      "La clave de idempotencia administrativa ya existe con condiciones distintas.",
++    );
++  }
++
+   const termSnapshot = buildTermSnapshot({
+     subscriptionId: term.billingSubscriptionId,
+     paidTerms: input.paidTerms,
+     contractKind: input.contractKind,
+   });
+   assertExistingTermMatchesSnapshot(term, termSnapshot);
+   return true;
+ };
+\ No newline at end of file
+diff --git a/database/migrations/185_billing_trial_reminder_deliveries.sql b/database/migrations/185_billing_trial_reminder_deliveries.sql
+new file mode 100644
+index 000000000..8f5686d4c
+--- /dev/null
++++ b/database/migrations/185_billing_trial_reminder_deliveries.sql
+@@ -0,0 +1,57 @@
++/*
++  Migration: 185_billing_trial_reminder_deliveries.sql
++  DIN-584 — idempotent trial expiry reminder delivery ledger.
++
++  Rollback: rollback/185_billing_trial_reminder_deliveries_rollback.sql
++*/
++
++USE dinamic_attendance;
++GO
++
++IF OBJECT_ID(N'dbo.billing_trial_reminder_deliveries', N'U') IS NULL
++BEGIN
++    CREATE TABLE dbo.billing_trial_reminder_deliveries (
++        id UNIQUEIDENTIFIER NOT NULL
++            CONSTRAINT PK_billing_trial_reminder_deliveries PRIMARY KEY
++            CONSTRAINT DF_billing_trial_reminder_deliveries_id DEFAULT NEWID(),
++        company_id UNIQUEIDENTIFIER NOT NULL,
++        billing_subscription_term_id UNIQUEIDENTIFIER NOT NULL,
++        reminder_kind NVARCHAR(40) NOT NULL,
++        trial_ends_at DATETIME2 NOT NULL,
++        recipient_email NVARCHAR(255) NOT NULL,
++        deduplication_key NVARCHAR(200) NOT NULL,
++        email_transport NVARCHAR(20) NULL,
++        email_message_id NVARCHAR(255) NULL,
++        created_at DATETIME2 NOT NULL
++            CONSTRAINT DF_billing_trial_reminder_deliveries_created_at DEFAULT SYSUTCDATETIME(),
++        CONSTRAINT FK_billing_trial_reminder_deliveries_company
++            FOREIGN KEY (company_id) REFERENCES dbo.companies (id),
++        CONSTRAINT FK_billing_trial_reminder_deliveries_term
++            FOREIGN KEY (billing_subscription_term_id) REFERENCES dbo.billing_subscription_terms (id),
++        CONSTRAINT CK_billing_trial_reminder_deliveries_kind
++            CHECK (reminder_kind IN (N'BEFORE_EXPIRY', N'ON_EXPIRY'))
++    );
++END;
++GO
++
++IF NOT EXISTS (
++    SELECT 1 FROM sys.indexes
++    WHERE name = N'UX_billing_trial_reminder_deliveries_dedup'
++      AND object_id = OBJECT_ID(N'dbo.billing_trial_reminder_deliveries')
++)
++BEGIN
++    CREATE UNIQUE INDEX UX_billing_trial_reminder_deliveries_dedup
++        ON dbo.billing_trial_reminder_deliveries (deduplication_key);
++END;
++GO
++
++IF NOT EXISTS (
++    SELECT 1 FROM sys.indexes
++    WHERE name = N'IX_billing_trial_reminder_deliveries_company'
++      AND object_id = OBJECT_ID(N'dbo.billing_trial_reminder_deliveries')
++)
++BEGIN
++    CREATE INDEX IX_billing_trial_reminder_deliveries_company
++        ON dbo.billing_trial_reminder_deliveries (company_id, created_at DESC);
++END;
++GO
+\ No newline at end of file
+diff --git a/database/migrations/rollback/185_billing_trial_reminder_deliveries_rollback.sql b/database/migrations/rollback/185_billing_trial_reminder_deliveries_rollback.sql
+new file mode 100644
+index 000000000..9f07a6a78
+--- /dev/null
++++ b/database/migrations/rollback/185_billing_trial_reminder_deliveries_rollback.sql
+@@ -0,0 +1,13 @@
++/*
++  Rollback: 185_billing_trial_reminder_deliveries_rollback.sql
++  DIN-584 — DISPOSABLE DATABASES ONLY.
++*/
++
++USE dinamic_attendance;
++GO
++
++IF OBJECT_ID(N'dbo.billing_trial_reminder_deliveries', N'U') IS NOT NULL
++BEGIN
++    DROP TABLE dbo.billing_trial_reminder_deliveries;
++END;
++GO
+\ No newline at end of file
+diff --git a/frontend/src/api/billing-company-commercial.api.ts b/frontend/src/api/billing-company-commercial.api.ts
+index 2532c5241..7ea4c8019 100644
+--- a/frontend/src/api/billing-company-commercial.api.ts
++++ b/frontend/src/api/billing-company-commercial.api.ts
+@@ -1,27 +1,37 @@
+ import { apiClient } from "./client";
+ import type {
++  CompanyBillingPolicy,
+   CompanyCommercialBenefitsView,
+   CompanyCommercialContractView,
++  CommercialOnboardingInput,
++  CommercialOnboardingResult,
++  ConvertTrialInput,
++  ExtendTemporaryExemptionInput,
++  ExtendTrialInput,
++  GrantPermanentExemptionInput,
++  GrantTemporaryExemptionInput,
+   CreateNegotiatedAgreementInput,
+   ModifyContractualTermsInput,
+   RegisterCommercialBenefitInput,
++  RevokePermanentExemptionInput,
++  RevokeTemporaryExemptionInput,
+   BillingSubscriptionTermResult,
+   BillingSubscriptionWithTerms,
+ } from "../types/billing-company-commercial";
+ 
+ export async function getCompanyCommercialContracts(
+   companyId: string,
+   at?: string,
+ ): Promise<CompanyCommercialContractView> {
+   const { data } = await apiClient.get<{ data: CompanyCommercialContractView }>(
+     `platform/billing/companies/${companyId}/contracts`,
+     { params: at ? { at } : undefined },
+   );
+   return data.data;
+ }
+ 
+ export async function listCompanyCommercialBenefits(
+   companyId: string,
+   at?: string,
+ ): Promise<CompanyCommercialBenefitsView> {
+   const { data } = await apiClient.get<{ data: CompanyCommercialBenefitsView }>(
+@@ -47,21 +57,115 @@ export async function modifyContractualTerms(
+   subscriptionId: string,
+   input: ModifyContractualTermsInput,
+ ): Promise<BillingSubscriptionTermResult> {
+   const { data } = await apiClient.post<{ data: BillingSubscriptionTermResult }>(
+     `platform/billing/companies/${companyId}/subscriptions/${subscriptionId}/contractual-terms`,
+     input,
+   );
+   return data.data;
+ }
+ 
+ export async function registerCommercialBenefit(
+   companyId: string,
+   subscriptionId: string,
+   input: RegisterCommercialBenefitInput,
+ ): Promise<BillingSubscriptionTermResult> {
+   const { data } = await apiClient.post<{ data: BillingSubscriptionTermResult }>(
+     `platform/billing/companies/${companyId}/subscriptions/${subscriptionId}/commercial-benefits`,
+     input,
+   );
+   return data.data;
++}
++
++export async function getCompanyCommercialPolicy(companyId: string): Promise<CompanyBillingPolicy> {
++  const { data } = await apiClient.get<{ data: CompanyBillingPolicy }>(
++    `platform/billing/companies/${companyId}/commercial-policy`,
++  );
++  return data.data;
++}
++
++export async function createCompanyCommercialOnboarding(
++  input: CommercialOnboardingInput,
++): Promise<CommercialOnboardingResult> {
++  const { data } = await apiClient.post<{ data: CommercialOnboardingResult }>(
++    "platform/billing/companies/commercial-onboarding",
++    input,
++  );
++  return data.data;
++}
++
++export async function extendCompanyTrial(
++  companyId: string,
++  input: ExtendTrialInput,
++): Promise<BillingSubscriptionTermResult> {
++  const { data } = await apiClient.post<{ data: BillingSubscriptionTermResult }>(
++    `platform/billing/companies/${companyId}/extend-trial`,
++    input,
++  );
++  return data.data;
++}
++
++export async function convertCompanyTrial(
++  companyId: string,
++  input: ConvertTrialInput,
++): Promise<CompanyBillingPolicy> {
++  const { data } = await apiClient.post<{ data: CompanyBillingPolicy }>(
++    `platform/billing/companies/${companyId}/convert-trial`,
++    input,
++  );
++  return data.data;
++}
++
++export async function grantPermanentExemption(
++  companyId: string,
++  input: GrantPermanentExemptionInput,
++): Promise<CompanyBillingPolicy> {
++  const { data } = await apiClient.post<{ data: CompanyBillingPolicy }>(
++    `platform/billing/companies/${companyId}/exemptions/permanent`,
++    input,
++  );
++  return data.data;
++}
++
++export async function grantTemporaryExemption(
++  companyId: string,
++  input: GrantTemporaryExemptionInput,
++): Promise<CompanyBillingPolicy> {
++  const { data } = await apiClient.post<{ data: CompanyBillingPolicy }>(
++    `platform/billing/companies/${companyId}/exemptions/temporary`,
++    input,
++  );
++  return data.data;
++}
++
++export async function extendTemporaryExemption(
++  companyId: string,
++  input: ExtendTemporaryExemptionInput,
++): Promise<CompanyBillingPolicy> {
++  const { data } = await apiClient.post<{ data: CompanyBillingPolicy }>(
++    `platform/billing/companies/${companyId}/exemptions/temporary/extend`,
++    input,
++  );
++  return data.data;
++}
++
++export async function revokeTemporaryExemption(
++  companyId: string,
++  input: RevokeTemporaryExemptionInput = {},
++): Promise<CompanyBillingPolicy> {
++  const { data } = await apiClient.post<{ data: CompanyBillingPolicy }>(
++    `platform/billing/companies/${companyId}/exemptions/temporary/revoke`,
++    input,
++  );
++  return data.data;
++}
++
++export async function revokePermanentExemption(
++  companyId: string,
++  input: RevokePermanentExemptionInput,
++): Promise<CompanyBillingPolicy> {
++  const { data } = await apiClient.post<{ data: CompanyBillingPolicy }>(
++    `platform/billing/companies/${companyId}/exemptions/permanent/revoke`,
++    input,
++  );
++  return data.data;
+ }
+\ No newline at end of file
+diff --git a/frontend/src/api/company-commercial-workspace.api.ts b/frontend/src/api/company-commercial-workspace.api.ts
+new file mode 100644
+index 000000000..faa04d9c9
+--- /dev/null
++++ b/frontend/src/api/company-commercial-workspace.api.ts
+@@ -0,0 +1,10 @@
++import { apiClient } from "./client";
++import type { CompanyCommercialWorkspace } from "../types/billing-company-commercial";
++
++/** Workspace comercial de la empresa activa (endpoint en despliegue progresivo). */
++export async function getCompanyCommercialWorkspace(companyId: string): Promise<CompanyCommercialWorkspace> {
++  const { data } = await apiClient.get<{ data: CompanyCommercialWorkspace }>(
++    `companies/${companyId}/commercial-workspace`,
++  );
++  return data.data;
++}
+\ No newline at end of file
+diff --git a/frontend/src/api/public-trial-registration.api.ts b/frontend/src/api/public-trial-registration.api.ts
+new file mode 100644
+index 000000000..a36fddc11
+--- /dev/null
++++ b/frontend/src/api/public-trial-registration.api.ts
+@@ -0,0 +1,61 @@
++import { apiClient } from "./client";
++import type {
++  PublicTrialRegistrationOffer,
++  PublicTrialRegistrationStatus,
++  PublicTrialRegistrationSubmitResult,
++  PublicTrialRegistrationVerifyResult,
++} from "../types/public-trial-registration";
++
++export async function getPublicTrialRegistrationStatus(): Promise<PublicTrialRegistrationStatus> {
++  const { data } = await apiClient.get<{ data: PublicTrialRegistrationStatus }>(
++    "public/commercial/trial-registration",
++  );
++  return data.data;
++}
++
++export async function getPublicTrialRegistrationOffer(): Promise<PublicTrialRegistrationOffer> {
++  const { data } = await apiClient.get<{ data: PublicTrialRegistrationOffer }>(
++    "public/commercial/trial-registration/offer",
++  );
++  return data.data;
++}
++
++export type SubmitPublicTrialRegistrationInput = {
++  registrationRequestKey: string;
++  company: { name: string; defaultTimezone: string; taxId: string };
++  owner: { name: string; email: string };
++  companyWebsite?: string;
++};
++
++export async function submitPublicTrialRegistration(
++  input: SubmitPublicTrialRegistrationInput,
++): Promise<PublicTrialRegistrationSubmitResult> {
++  const { data } = await apiClient.post<{ data: PublicTrialRegistrationSubmitResult }>(
++    "public/commercial/trial-registration-requests",
++    { ...input, companyWebsite: input.companyWebsite ?? "" },
++  );
++  return data.data;
++}
++
++export async function verifyPublicTrialRegistration(input: {
++  verificationToken: string;
++  registrationRequestId?: string;
++  owner: { password: string; passwordConfirmation: string };
++}): Promise<PublicTrialRegistrationVerifyResult> {
++  const { data } = await apiClient.post<{ data: PublicTrialRegistrationVerifyResult }>(
++    "public/commercial/trial-registration-requests/verify",
++    input,
++  );
++  return data.data;
++}
++
++export async function resendPublicTrialVerification(input: {
++  email: string;
++  registrationRequestId?: string;
++}): Promise<{ message: string }> {
++  const { data } = await apiClient.post<{ data: { message: string } }>(
++    "public/commercial/trial-registration-requests/resend-verification",
++    input,
++  );
++  return data.data;
++}
+\ No newline at end of file
+diff --git a/frontend/src/components/commercial/CommercialTrialBanner.test.tsx b/frontend/src/components/commercial/CommercialTrialBanner.test.tsx
+new file mode 100644
+index 000000000..6084d4ab1
+--- /dev/null
++++ b/frontend/src/components/commercial/CommercialTrialBanner.test.tsx
+@@ -0,0 +1,69 @@
++import { setupDomEnvironment } from "../../test/setup-dom";
++
++setupDomEnvironment();
++
++import assert from "node:assert/strict";
++import { cleanup } from "@testing-library/react";
++import { afterEach, before, describe, it } from "node:test";
++import React from "react";
++import { installLayoutPolyfills } from "../../test/layout-polyfills";
++import { CommercialTrialBanner } from "./CommercialTrialBanner";
++
++installLayoutPolyfills();
++
++let renderPage: typeof import("../../test/render-page").renderPage;
++
++before(async () => {
++  ({ renderPage } = await import("../../test/render-page"));
++});
++
++afterEach(() => {
++  cleanup();
++});
++
++describe("CommercialTrialBanner", () => {
++  it("muestra días restantes en prueba activa", () => {
++    const view = renderPage(
++      <CommercialTrialBanner
++        workspace={{
++          companyId: "c1",
++          billingPolicy: {
++            companyId: "c1",
++            isExempt: false,
++            exemptionReason: null,
++            requiresPayment: false,
++            enforceSeatLimit: true,
++            allowCommercialSuspension: false,
++            commercialModality: "TRIAL",
++            trialEndsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
++          },
++          trialDaysRemaining: 3,
++          seatMax: 10,
++          seatsUsed: 2,
++        }}
++        policy={null}
++      />,
++    );
++    assert.ok(view.getByTestId("commercial-trial-banner"));
++    assert.match(view.getByText(/Quedan 3 días/).textContent ?? "", /3/);
++  });
++
++  it("muestra aviso de solo lectura al vencer", () => {
++    const view = renderPage(
++      <CommercialTrialBanner
++        workspace={null}
++        policy={{
++          companyId: "c1",
++          isExempt: false,
++          exemptionReason: null,
++          requiresPayment: true,
++          enforceSeatLimit: true,
++          allowCommercialSuspension: true,
++          commercialModality: "TRIAL_EXPIRED_READ_ONLY",
++          operationalRestriction: "TRIAL_EXPIRED_READ_ONLY",
++        }}
++      />,
++    );
++    assert.ok(view.getByText(/solo lectura/i));
++  });
++});
+\ No newline at end of file
+diff --git a/frontend/src/components/commercial/CommercialTrialBanner.tsx b/frontend/src/components/commercial/CommercialTrialBanner.tsx
+new file mode 100644
+index 000000000..93ab068a6
+--- /dev/null
++++ b/frontend/src/components/commercial/CommercialTrialBanner.tsx
+@@ -0,0 +1,75 @@
++import { Alert, Anchor, Group, Text } from "@mantine/core";
++import { Link } from "react-router";
++import type { CompanyBillingPolicy } from "../../types/billing-company-commercial";
++import type { CompanyCommercialWorkspace } from "../../types/billing-company-commercial";
++
++type CommercialTrialBannerProps = {
++  workspace: CompanyCommercialWorkspace | null;
++  policy: CompanyBillingPolicy | null | undefined;
++};
++
++function resolveDaysRemaining(workspace: CompanyCommercialWorkspace | null, policy: CompanyBillingPolicy | null | undefined): number | null {
++  if (workspace?.trialDaysRemaining != null) {
++    return workspace.trialDaysRemaining;
++  }
++  const endsAt = workspace?.trialEndsAt ?? policy?.trialEndsAt;
++  if (!endsAt) return null;
++  const ms = new Date(endsAt).getTime() - Date.now();
++  if (Number.isNaN(ms)) return null;
++  return Math.max(0, Math.ceil(ms / (24 * 60 * 60 * 1000)));
++}
++
++export function CommercialTrialBanner({ workspace, policy }: CommercialTrialBannerProps) {
++  const modality = workspace?.billingPolicy.commercialModality ?? policy?.commercialModality;
++  if (modality !== "TRIAL" && modality !== "TRIAL_EXPIRED_READ_ONLY") {
++    return null;
++  }
++
++  const daysLeft = resolveDaysRemaining(workspace, policy);
++  const seatMax = workspace?.seatMax;
++  const seatsUsed = workspace?.seatsUsed;
++  const locationLimit = workspace?.locationLimit;
++  const locationsUsed = workspace?.locationsUsed;
++  const contactHref = workspace?.contactHref ?? "/settings/company";
++
++  if (modality === "TRIAL_EXPIRED_READ_ONLY") {
++    return (
++      <Alert color="red" title="Prueba gratuita finalizada" data-testid="commercial-trial-banner">
++        <Text size="sm">
++          Tu período de prueba terminó. La operación está en modo solo lectura hasta contratar un plan.
++        </Text>
++        <Anchor component={Link} to={contactHref} ml="xs" size="sm">
++          Contactar para contratar
++        </Anchor>
++      </Alert>
++    );
++  }
++
++  return (
++    <Alert color="blue" title="Prueba gratuita activa" data-testid="commercial-trial-banner">
++      <Group gap="md" wrap="wrap">
++        <Text size="sm">
++          {daysLeft != null ? `Quedan ${daysLeft} día${daysLeft === 1 ? "" : "s"} de prueba.` : "Prueba gratuita en curso."}
++        </Text>
++        {policy?.trialEndsAt ? (
++          <Text size="sm" c="dimmed">
++            Vence {new Date(policy.trialEndsAt).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" })}
++          </Text>
++        ) : null}
++        {seatMax != null ? (
++          <Text size="sm" c="dimmed">
++            Usuarios: {seatsUsed ?? 0}/{seatMax}
++          </Text>
++        ) : null}
++        {locationLimit != null ? (
++          <Text size="sm" c="dimmed">
++            Ubicaciones: {locationsUsed ?? 0}/{locationLimit}
++          </Text>
++        ) : null}
++        <Anchor component={Link} to={contactHref} size="sm">
++          Contratar plan
++        </Anchor>
++      </Group>
++    </Alert>
++  );
++}
+\ No newline at end of file
+diff --git a/frontend/src/components/commercial/CommercialTrialOnboardingPanel.tsx b/frontend/src/components/commercial/CommercialTrialOnboardingPanel.tsx
+new file mode 100644
+index 000000000..cb1da9eb8
+--- /dev/null
++++ b/frontend/src/components/commercial/CommercialTrialOnboardingPanel.tsx
+@@ -0,0 +1,20 @@
++import { Alert, Button, Group, Text } from "@mantine/core";
++import { Link } from "react-router";
++
++export function CommercialTrialOnboardingPanel() {
++  return (
++    <Alert color="teal" title="Empezá a configurar tu prueba" data-testid="trial-onboarding-panel">
++      <Text size="sm" mb="sm">
++        Cargá tus primeros empleados y servicios para probar la operación.
++      </Text>
++      <Group>
++        <Button component={Link} to="/employees" variant="light" size="xs">
++          Empleados
++        </Button>
++        <Button component={Link} to="/services" variant="light" size="xs">
++          Servicios
++        </Button>
++      </Group>
++    </Alert>
++  );
++}
+\ No newline at end of file
+diff --git a/frontend/src/design-system/layout/AppLayout.tsx b/frontend/src/design-system/layout/AppLayout.tsx
+index 81e2f260d..62a469cde 100644
+--- a/frontend/src/design-system/layout/AppLayout.tsx
++++ b/frontend/src/design-system/layout/AppLayout.tsx
+@@ -1,36 +1,45 @@
+-import { AppShell } from "@mantine/core";
++import { AppShell, Stack } from "@mantine/core";
+ import { useDisclosure } from "@mantine/hooks";
+ import type { PropsWithChildren } from "react";
++import { CommercialTrialBanner } from "../../components/commercial/CommercialTrialBanner";
++import { useCompanyCommercialWorkspace } from "../../hooks/useCompanyCommercialWorkspace";
+ import { AppSidebar } from "./AppSidebar";
+ import { AppTopbar } from "./AppTopbar";
+ 
+ const NAVBAR_WIDTH = 260;
+ /** Altura extra para el lockup de marca en la barra superior. */
+ const HEADER_HEIGHT = 68;
+ const NAVBAR_BREAKPOINT = "md";
+ 
+ export function AppLayout({ children }: PropsWithChildren) {
+   const [mobileOpened, { toggle, close }] = useDisclosure();
++  const workspaceQuery = useCompanyCommercialWorkspace();
++  const policy = workspaceQuery.data?.billingPolicy;
+ 
+   return (
+     <AppShell
+       header={{ height: HEADER_HEIGHT }}
+       navbar={{
+         width: NAVBAR_WIDTH,
+         breakpoint: NAVBAR_BREAKPOINT,
+         collapsed: { mobile: !mobileOpened },
+       }}
+       padding="md"
+     >
+       <AppShell.Header>
+         <AppTopbar mobileOpened={mobileOpened} onToggleMobile={toggle} />
+       </AppShell.Header>
+ 
+       <AppShell.Navbar p={0} withBorder={false}>
+         <AppSidebar onNavigate={close} />
+       </AppShell.Navbar>
+ 
+-      <AppShell.Main>{children}</AppShell.Main>
++      <AppShell.Main>
++        <Stack gap="md">
++          <CommercialTrialBanner workspace={workspaceQuery.data ?? null} policy={policy} />
++          {children}
++        </Stack>
++      </AppShell.Main>
+     </AppShell>
+   );
+ }
+diff --git a/frontend/src/hooks/useBillingCompanyCommercial.ts b/frontend/src/hooks/useBillingCompanyCommercial.ts
+index 754186e50..b28621d43 100644
+--- a/frontend/src/hooks/useBillingCompanyCommercial.ts
++++ b/frontend/src/hooks/useBillingCompanyCommercial.ts
+@@ -1,64 +1,94 @@
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import {
++  convertCompanyTrial,
++  createCompanyCommercialOnboarding,
+   createNegotiatedAgreement,
++  extendCompanyTrial,
++  extendTemporaryExemption,
+   getCompanyCommercialContracts,
++  getCompanyCommercialPolicy,
++  grantPermanentExemption,
++  grantTemporaryExemption,
+   listCompanyCommercialBenefits,
+   modifyContractualTerms,
+   registerCommercialBenefit,
++  revokePermanentExemption,
++  revokeTemporaryExemption,
+ } from "../api/billing-company-commercial.api";
+ import type {
++  CommercialOnboardingInput,
++  ConvertTrialInput,
+   CreateNegotiatedAgreementInput,
++  ExtendTemporaryExemptionInput,
++  ExtendTrialInput,
++  GrantPermanentExemptionInput,
++  GrantTemporaryExemptionInput,
+   ModifyContractualTermsInput,
+   RegisterCommercialBenefitInput,
++  RevokePermanentExemptionInput,
++  RevokeTemporaryExemptionInput,
+ } from "../types/billing-company-commercial";
+ import { useAuth } from "./useAuth";
+ 
+ const contractsKey = (companyId: string | null) => ["platform-billing-company-contracts", companyId] as const;
+ const benefitsKey = (companyId: string | null) => ["platform-billing-company-benefits", companyId] as const;
++const policyKey = (companyId: string | null) => ["platform-billing-company-policy", companyId] as const;
+ 
+ export function useCompanyCommercialContracts(companyId: string | null, enabled = true) {
+   const { user, isLoading: authLoading } = useAuth();
+   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
+ 
+   return useQuery({
+     queryKey: contractsKey(companyId),
+     queryFn: () => getCompanyCommercialContracts(companyId!),
+     enabled: enabled && Boolean(companyId) && !authLoading && isPlatformAdmin,
+   });
+ }
+ 
+ export function useCompanyCommercialBenefits(companyId: string | null, enabled = true) {
+   const { user, isLoading: authLoading } = useAuth();
+   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
+ 
+   return useQuery({
+     queryKey: benefitsKey(companyId),
+     queryFn: () => listCompanyCommercialBenefits(companyId!),
+     enabled: enabled && Boolean(companyId) && !authLoading && isPlatformAdmin,
+   });
+ }
+ 
++export function useCompanyCommercialPolicy(companyId: string | null, enabled = true) {
++  const { user, isLoading: authLoading } = useAuth();
++  const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
++
++  return useQuery({
++    queryKey: policyKey(companyId),
++    queryFn: () => getCompanyCommercialPolicy(companyId!),
++    enabled: enabled && Boolean(companyId) && !authLoading && isPlatformAdmin,
++  });
++}
++
+ function useInvalidateCompanyCommercial(queryClient: ReturnType<typeof useQueryClient>) {
+   return async (companyId: string) => {
+     await queryClient.invalidateQueries({ queryKey: contractsKey(companyId) });
+     await queryClient.invalidateQueries({ queryKey: benefitsKey(companyId) });
++    await queryClient.invalidateQueries({ queryKey: policyKey(companyId) });
+   };
+ }
+ 
+ export function useCreateNegotiatedAgreement() {
+   const queryClient = useQueryClient();
+   const invalidate = useInvalidateCompanyCommercial(queryClient);
+   return useMutation({
+     mutationFn: ({ companyId, input }: { companyId: string; input: CreateNegotiatedAgreementInput }) =>
+       createNegotiatedAgreement(companyId, input),
+     onSuccess: async (_data, variables) => {
+       await invalidate(variables.companyId);
+     },
+   });
+ }
+ 
+ export function useModifyContractualTerms() {
+   const queryClient = useQueryClient();
+   const invalidate = useInvalidateCompanyCommercial(queryClient);
+   return useMutation({
+     mutationFn: ({
+@@ -76,21 +106,116 @@ export function useModifyContractualTerms() {
+   });
+ }
+ 
+ export function useRegisterCommercialBenefit() {
+   const queryClient = useQueryClient();
+   const invalidate = useInvalidateCompanyCommercial(queryClient);
+   return useMutation({
+     mutationFn: ({
+       companyId,
+       subscriptionId,
+       input,
+     }: {
+       companyId: string;
+       subscriptionId: string;
+       input: RegisterCommercialBenefitInput;
+     }) => registerCommercialBenefit(companyId, subscriptionId, input),
+     onSuccess: async (_data, variables) => {
+       await invalidate(variables.companyId);
+     },
+   });
++}
++
++export function useCreateCompanyCommercialOnboarding() {
++  const queryClient = useQueryClient();
++  return useMutation({
++    mutationFn: (input: CommercialOnboardingInput) => createCompanyCommercialOnboarding(input),
++    onSuccess: async (data) => {
++      await queryClient.invalidateQueries({ queryKey: policyKey(data.company.id) });
++      await queryClient.invalidateQueries({ queryKey: contractsKey(data.company.id) });
++    },
++  });
++}
++
++export function useExtendCompanyTrial() {
++  const queryClient = useQueryClient();
++  const invalidate = useInvalidateCompanyCommercial(queryClient);
++  return useMutation({
++    mutationFn: ({ companyId, input }: { companyId: string; input: ExtendTrialInput }) =>
++      extendCompanyTrial(companyId, input),
++    onSuccess: async (_data, variables) => {
++      await invalidate(variables.companyId);
++    },
++  });
++}
++
++export function useConvertCompanyTrial() {
++  const queryClient = useQueryClient();
++  const invalidate = useInvalidateCompanyCommercial(queryClient);
++  return useMutation({
++    mutationFn: ({ companyId, input }: { companyId: string; input: ConvertTrialInput }) =>
++      convertCompanyTrial(companyId, input),
++    onSuccess: async (_data, variables) => {
++      await invalidate(variables.companyId);
++    },
++  });
++}
++
++export function useGrantPermanentExemption() {
++  const queryClient = useQueryClient();
++  const invalidate = useInvalidateCompanyCommercial(queryClient);
++  return useMutation({
++    mutationFn: ({ companyId, input }: { companyId: string; input: GrantPermanentExemptionInput }) =>
++      grantPermanentExemption(companyId, input),
++    onSuccess: async (_data, variables) => {
++      await invalidate(variables.companyId);
++    },
++  });
++}
++
++export function useGrantTemporaryExemption() {
++  const queryClient = useQueryClient();
++  const invalidate = useInvalidateCompanyCommercial(queryClient);
++  return useMutation({
++    mutationFn: ({ companyId, input }: { companyId: string; input: GrantTemporaryExemptionInput }) =>
++      grantTemporaryExemption(companyId, input),
++    onSuccess: async (_data, variables) => {
++      await invalidate(variables.companyId);
++    },
++  });
++}
++
++export function useExtendTemporaryExemption() {
++  const queryClient = useQueryClient();
++  const invalidate = useInvalidateCompanyCommercial(queryClient);
++  return useMutation({
++    mutationFn: ({ companyId, input }: { companyId: string; input: ExtendTemporaryExemptionInput }) =>
++      extendTemporaryExemption(companyId, input),
++    onSuccess: async (_data, variables) => {
++      await invalidate(variables.companyId);
++    },
++  });
++}
++
++export function useRevokeTemporaryExemption() {
++  const queryClient = useQueryClient();
++  const invalidate = useInvalidateCompanyCommercial(queryClient);
++  return useMutation({
++    mutationFn: ({ companyId, input }: { companyId: string; input?: RevokeTemporaryExemptionInput }) =>
++      revokeTemporaryExemption(companyId, input),
++    onSuccess: async (_data, variables) => {
++      await invalidate(variables.companyId);
++    },
++  });
++}
++
++export function useRevokePermanentExemption() {
++  const queryClient = useQueryClient();
++  const invalidate = useInvalidateCompanyCommercial(queryClient);
++  return useMutation({
++    mutationFn: ({ companyId, input }: { companyId: string; input: RevokePermanentExemptionInput }) =>
++      revokePermanentExemption(companyId, input),
++    onSuccess: async (_data, variables) => {
++      await invalidate(variables.companyId);
++    },
++  });
+ }
+\ No newline at end of file
+diff --git a/frontend/src/hooks/useCompanyCommercialWorkspace.ts b/frontend/src/hooks/useCompanyCommercialWorkspace.ts
+new file mode 100644
+index 000000000..969cc3c9e
+--- /dev/null
++++ b/frontend/src/hooks/useCompanyCommercialWorkspace.ts
+@@ -0,0 +1,26 @@
++import { useQuery } from "@tanstack/react-query";
++import { getCompanyCommercialWorkspace } from "../api/company-commercial-workspace.api";
++import { useAuth } from "./useAuth";
++import { useCompany } from "./useCompany";
++
++const workspaceKey = (companyId: string | null) => ["company-commercial-workspace", companyId] as const;
++
++export function useCompanyCommercialWorkspace() {
++  const { isLoading: authLoading } = useAuth();
++  const { activeCompany, isReady } = useCompany();
++  const companyId = activeCompany?.companyId ?? null;
++
++  return useQuery({
++    queryKey: workspaceKey(companyId),
++    queryFn: () => getCompanyCommercialWorkspace(companyId!),
++    enabled: Boolean(companyId) && isReady && !authLoading,
++    retry: (failureCount, error) => {
++      const status = (error as { response?: { status?: number } })?.response?.status;
++      if (status === 404 || status === 501) {
++        return false;
++      }
++      return failureCount < 1;
++    },
++    staleTime: 60_000,
++  });
++}
+\ No newline at end of file
+diff --git a/frontend/src/pages/HomePage.tsx b/frontend/src/pages/HomePage.tsx
+index 1d193269e..5fc071605 100644
+--- a/frontend/src/pages/HomePage.tsx
++++ b/frontend/src/pages/HomePage.tsx
+@@ -1,38 +1,40 @@
+ import { Anchor, Box, Button, Grid, Group, Stack, Text } from "@mantine/core";
+ import type { KeyboardEvent, ReactNode } from "react";
+ import { Link, useNavigate } from "react-router";
+ import { EntityLink } from "../components/entity-link";
+ import {
+   EmptyState,
+   ErrorState,
+   LoadingState,
+   PageHeader,
+   SectionCard,
+   StatusBadge,
+ } from "../design-system";
+ import { terminology } from "../domain/terminology";
+ import type { OperationWithService } from "../types/operation";
+ import { formatDateTime } from "../utils/dates";
+ import { getApiErrorMessage } from "../utils/errors";
+ import { operationStatusLabels } from "../utils/labels";
+ import { buildOperationDetailHref } from "../utils/statistics-deep-links";
++import { CommercialTrialOnboardingPanel } from "../components/commercial/CommercialTrialOnboardingPanel";
++import { useCompanyCommercialWorkspace } from "../hooks/useCompanyCommercialWorkspace";
+ import { HomeAttentionPanel } from "./home/HomeAttentionPanel";
+ import { buildHomeAttentionSummary } from "./home/home-dashboard-attention-presentation";
+ import { HomeDashboardKpiCards } from "./home/HomeDashboardKpiCards";
+ import { HomeOperationalHealth } from "./home/HomeOperationalHealth";
+ import { useHomeDashboard } from "./home/useHomeDashboard";
+ import classes from "./home/home-page.module.css";
+ 
+ const HOME_COL_MAIN = { base: 12, lg: 7 } as const;
+ const HOME_COL_SIDE = { base: 12, lg: 5 } as const;
+ 
+ function DashboardTile({ children }: { children: ReactNode }) {
+   return (
+     <Box
+       h="100%"
+       style={{
+         display: "flex",
+         flexDirection: "column",
+         minHeight: 0,
+         flex: 1,
+       }}
+@@ -124,49 +126,53 @@ function TodayOperationRow({
+             tone="info"
+             variant="light"
+           />
+         </Group>
+       </Group>
+     </Box>
+   );
+ }
+ 
+ function attentionPanelDescription(
+   panelState: ReturnType<typeof useHomeDashboard>["attentionPanelState"],
+ ): string | undefined {
+   if (panelState.status === "ready" || panelState.status === "partial") {
+     return buildHomeAttentionSummary(panelState.model);
+   }
+   return undefined;
+ }
+ 
+ export function HomePage() {
+   const dashboard = useHomeDashboard();
++  const workspaceQuery = useCompanyCommercialWorkspace();
++  const trialActive = workspaceQuery.data?.billingPolicy.commercialModality === "TRIAL";
+   const attentionDescription = attentionPanelDescription(dashboard.attentionPanelState);
+ 
+   return (
+     <>
+       <PageHeader
+         title="Inicio"
+         description={`${dashboard.todayLabel} · Planificá · Detectá · Resolvé`}
+       />
+ 
++      {trialActive ? <CommercialTrialOnboardingPanel /> : null}
++
+       {!dashboard.showOperationalContent ? (
+         <SectionCard title="Estado de la operación" description="Resumen del entorno de la plataforma.">
+           <Text size="sm" c="dimmed">
+             Seleccioná una empresa y revisá los módulos habilitados para ver información operativa
+             en el panel.
+           </Text>
+         </SectionCard>
+       ) : (
+         <Stack gap="md">
+           {dashboard.canAccessReports ? (
+             <Grid gap="md" align="stretch">
+               <Grid.Col span={HOME_COL_MAIN} style={homeGridColStyle}>
+                 <DashboardTile>
+                   <SectionCard
+                     fillHeight
+                     title="Situaciones que requieren atención"
+                     description={attentionDescription}
+                     action={
+                       <Button
+                         component={Link}
+diff --git a/frontend/src/pages/platform/CommercialOnboardingDialog.tsx b/frontend/src/pages/platform/CommercialOnboardingDialog.tsx
+new file mode 100644
+index 000000000..513e99549
+--- /dev/null
++++ b/frontend/src/pages/platform/CommercialOnboardingDialog.tsx
+@@ -0,0 +1,253 @@
++import { Alert, Button, Group, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
++import { useEffect, useMemo, useState } from "react";
++import { DEFAULT_COMPANY_OPERATIONAL_DEFAULTS } from "../../constants/company-operational-defaults";
++import { DEFAULT_OPERATION_TIMEZONE, getOperationTimezoneOptions } from "../../constants/operation-timezones";
++import { FormGrid, ResponsiveModal } from "../../design-system";
++import { useCommercialCatalog } from "../../hooks/useBillingCommercialCatalog";
++import type { CommercialOnboardingInput, CommercialOnboardingModality } from "../../types/billing-company-commercial";
++import type { CreatePlatformCompanyInput } from "../../types/platform-company";
++import { toCompanySettingsFormValues, toCompanySettingsUpdateInput } from "../../utils/company-settings-validation";
++import { datetimeLocalToIso } from "../../utils/dates";
++import { planOptions } from "./billing/company-commercial-modality-dialog-helpers";
++import { formatOnboardingModality } from "./billing/company-commercial-modality-labels";
++import { createModalityAdminRequestKey } from "./billing/CompanyCommercialModalityDialogs";
++import { COMMERCIAL_ONBOARDING_MODALITIES } from "../../types/billing-company-commercial";
++import {
++  isCreateCompanyValidationValid,
++  validateCreatePlatformCompanyForm,
++  type CreatePlatformCompanyFormState,
++} from "./create-platform-company-form";
++
++const DEFAULT_SETTINGS = toCompanySettingsFormValues(DEFAULT_COMPANY_OPERATIONAL_DEFAULTS);
++
++const MODALITY_OPTIONS = COMMERCIAL_ONBOARDING_MODALITIES.map((value) => ({
++  value,
++  label: formatOnboardingModality(value),
++}));
++
++interface CommercialOnboardingDialogProps {
++  open: boolean;
++  loading?: boolean;
++  errorMessage?: string | null;
++  onClose: () => void;
++  onSubmit: (input: CommercialOnboardingInput) => void | Promise<void>;
++}
++
++function buildCompanyInput(state: CreatePlatformCompanyFormState): CreatePlatformCompanyInput {
++  return {
++    name: state.name.trim(),
++    defaultTimezone: state.settings.operationTimezone || DEFAULT_OPERATION_TIMEZONE,
++    settings: toCompanySettingsUpdateInput(state.settings),
++    modules: state.modules,
++    owner: {
++      name: state.ownerName.trim(),
++      email: state.ownerEmail.trim(),
++    },
++  };
++}
++
++export function CommercialOnboardingDialog({
++  open,
++  loading = false,
++  errorMessage,
++  onClose,
++  onSubmit,
++}: CommercialOnboardingDialogProps) {
++  const catalogQuery = useCommercialCatalog(undefined, true);
++  const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
++
++  const [modality, setModality] = useState<CommercialOnboardingModality>("TRIAL");
++  const [name, setName] = useState("");
++  const [ownerName, setOwnerName] = useState("");
++  const [ownerEmail, setOwnerEmail] = useState("");
++  const [timezone, setTimezone] = useState(DEFAULT_OPERATION_TIMEZONE);
++  const [trialEndsAtLocal, setTrialEndsAtLocal] = useState("");
++  const [billingPlanId, setBillingPlanId] = useState("");
++  const [agreedAmount, setAgreedAmount] = useState("");
++  const [currency, setCurrency] = useState("ARS");
++  const [exemptionReason, setExemptionReason] = useState("");
++  const [exemptionExpiresLocal, setExemptionExpiresLocal] = useState("");
++  const [permanentReason, setPermanentReason] = useState("");
++  const [formError, setFormError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (open) {
++      setModality("TRIAL");
++      setName("");
++      setOwnerName("");
++      setOwnerEmail("");
++      setTimezone(DEFAULT_OPERATION_TIMEZONE);
++      setTrialEndsAtLocal("");
++      setBillingPlanId("");
++      setAgreedAmount("");
++      setCurrency("ARS");
++      setExemptionReason("");
++      setExemptionExpiresLocal("");
++      setPermanentReason("");
++      setFormError(null);
++    }
++  }, [open]);
++
++  const needsSubscription = modality === "STANDARD" || modality === "CUSTOM";
++
++  const handleSubmit = () => {
++    const state: CreatePlatformCompanyFormState = {
++      name,
++      settings: { ...DEFAULT_SETTINGS, operationTimezone: timezone },
++      modules: ["attendance", "operations", "absences", "payroll_receipts", "reports", "bot_simulator"],
++      ownerName,
++      ownerEmail,
++    };
++    const validation = validateCreatePlatformCompanyForm(state);
++    if (!isCreateCompanyValidationValid(validation)) {
++      setFormError("Revisá los datos de la empresa y del owner.");
++      return;
++    }
++    const input: CommercialOnboardingInput = {
++      company: buildCompanyInput(state),
++      modality,
++      adminRequestKey: createModalityAdminRequestKey(),
++    };
++    if (modality === "TRIAL" && trialEndsAtLocal.trim()) {
++      input.trialEndsAt = datetimeLocalToIso(trialEndsAtLocal);
++    }
++    if (needsSubscription) {
++      if (!billingPlanId || !agreedAmount.trim()) {
++        setFormError("Completá plan e importe para la suscripción.");
++        return;
++      }
++      input.subscription = {
++        billingPlanId,
++        agreedAmount: agreedAmount.trim(),
++        currency: currency.trim() || "ARS",
++        billingPeriod: "MONTHLY",
++        seatMin: 1,
++      };
++    }
++    if (modality === "EXEMPTION_TEMP") {
++      if (!exemptionReason.trim() || !exemptionExpiresLocal.trim()) {
++        setFormError("Completá motivo y vencimiento de la exención temporal.");
++        return;
++      }
++      input.temporaryExemption = {
++        exemptionReason: exemptionReason.trim(),
++        expiresAt: datetimeLocalToIso(exemptionExpiresLocal),
++      };
++    }
++    if (modality === "EXEMPTION_PERM") {
++      input.permanentExemptionReason = permanentReason.trim() || "Exención comercial permanente.";
++    }
++    setFormError(null);
++    void onSubmit(input);
++  };
++
++  return (
++    <ResponsiveModal
++      opened={open}
++      onClose={loading ? () => undefined : onClose}
++      title="Alta comercial de empresa"
++      size="lg"
++      footer={
++        <Group justify="flex-end">
++          <Button variant="default" onClick={onClose} disabled={loading}>
++            Cancelar
++          </Button>
++          <Button onClick={handleSubmit} loading={loading}>
++            Crear empresa
++          </Button>
++        </Group>
++      }
++    >
++      <Stack gap="md">
++        <Text size="sm" c="dimmed">
++          Creá la empresa con la modalidad comercial inicial (prueba, suscripción o exención).
++        </Text>
++        {errorMessage ? <Alert color="red">{errorMessage}</Alert> : null}
++        {formError ? <Alert color="red">{formError}</Alert> : null}
++        <FormGrid>
++          <Select
++            label="Modalidad comercial"
++            data={MODALITY_OPTIONS}
++            value={modality}
++            onChange={(value) => setModality((value as CommercialOnboardingModality) ?? "TRIAL")}
++          />
++          <TextInput label="Nombre de la empresa" value={name} onChange={(e) => setName(e.currentTarget.value)} required />
++          <Select
++            label="Zona horaria"
++            data={getOperationTimezoneOptions()}
++            value={timezone}
++            onChange={(value) => setTimezone(value ?? DEFAULT_OPERATION_TIMEZONE)}
++            searchable
++          />
++          <TextInput
++            label="Nombre del owner"
++            value={ownerName}
++            onChange={(e) => setOwnerName(e.currentTarget.value)}
++            required
++          />
++          <TextInput
++            label="Email del owner"
++            type="email"
++            value={ownerEmail}
++            onChange={(e) => setOwnerEmail(e.currentTarget.value)}
++            required
++          />
++          {modality === "TRIAL" ? (
++            <TextInput
++              label="Fin de prueba (opcional)"
++              type="datetime-local"
++              value={trialEndsAtLocal}
++              onChange={(e) => setTrialEndsAtLocal(e.currentTarget.value)}
++              description="Vacío = duración por defecto del sistema."
++            />
++          ) : null}
++          {needsSubscription ? (
++            <>
++              <Select
++                label="Plan"
++                data={planOptions(catalog)}
++                value={billingPlanId || null}
++                onChange={(value) => setBillingPlanId(value ?? "")}
++                searchable
++                required
++              />
++              <TextInput
++                label="Importe acordado"
++                value={agreedAmount}
++                onChange={(e) => setAgreedAmount(e.currentTarget.value)}
++                required
++              />
++              <TextInput label="Moneda" value={currency} onChange={(e) => setCurrency(e.currentTarget.value)} required />
++            </>
++          ) : null}
++          {modality === "EXEMPTION_TEMP" ? (
++            <>
++              <Textarea
++                label="Motivo de exención"
++                value={exemptionReason}
++                onChange={(e) => setExemptionReason(e.currentTarget.value)}
++                minRows={2}
++                required
++              />
++              <TextInput
++                label="Vence"
++                type="datetime-local"
++                value={exemptionExpiresLocal}
++                onChange={(e) => setExemptionExpiresLocal(e.currentTarget.value)}
++                required
++              />
++            </>
++          ) : null}
++          {modality === "EXEMPTION_PERM" ? (
++            <Textarea
++              label="Motivo (opcional)"
++              value={permanentReason}
++              onChange={(e) => setPermanentReason(e.currentTarget.value)}
++              minRows={2}
++            />
++          ) : null}
++        </FormGrid>
++      </Stack>
++    </ResponsiveModal>
++  );
++}
+\ No newline at end of file
+diff --git a/frontend/src/pages/platform/PlatformCompaniesPage.tsx b/frontend/src/pages/platform/PlatformCompaniesPage.tsx
+index 425a61c25..ac6d1389c 100644
+--- a/frontend/src/pages/platform/PlatformCompaniesPage.tsx
++++ b/frontend/src/pages/platform/PlatformCompaniesPage.tsx
+@@ -3,40 +3,43 @@ import { notifications } from "@mantine/notifications";
+ import { useCallback, useMemo, useState } from "react";
+ import {
+   DataTable,
+   EntityIdentity,
+   ErrorState,
+   LoadingState,
+   PageHeader,
+   SectionCard,
+   StatusBadge,
+   type DataTableColumn,
+   type DataTableMobileCardConfig,
+ } from "../../design-system";
+ import { useAuth } from "../../hooks/useAuth";
+ import { useCompany } from "../../hooks/useCompany";
+ import {
+   useCreatePlatformCompany,
+   useDeactivatePlatformCompany,
+   usePlatformCompanies,
+   useReactivatePlatformCompany,
+ } from "../../hooks/usePlatformCompanies";
++import { useCreateCompanyCommercialOnboarding } from "../../hooks/useBillingCompanyCommercial";
++import type { CommercialOnboardingInput } from "../../types/billing-company-commercial";
++import { CommercialOnboardingDialog } from "./CommercialOnboardingDialog";
+ import type { CreatePlatformCompanyInput, PlatformCompany } from "../../types/platform-company";
+ import { getApiErrorMessage } from "../../utils/errors";
+ import { CreatePlatformCompanyDialog } from "./CreatePlatformCompanyDialog";
+ import { DeactivatePlatformCompanyDialog } from "./DeactivatePlatformCompanyDialog";
+ 
+ const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = {
+   ACTIVE: "success",
+   PENDING_DELETION: "warning",
+   DELETION_FAILED: "danger",
+   DELETING: "danger",
+   INACTIVE: "neutral",
+   SUSPENDED: "warning",
+ };
+ 
+ const STATUS_LABEL: Record<string, string> = {
+   ACTIVE: "Activa",
+   INACTIVE: "Inactiva",
+   SUSPENDED: "Suspendida",
+   PENDING_DELETION: "Pendiente de eliminación",
+   DELETING: "Eliminando",
+@@ -50,49 +53,67 @@ function formatDate(value: string | null | undefined): string {
+   if (Number.isNaN(date.getTime())) return "—";
+   return date.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+ }
+ 
+ function daysRemaining(scheduledDeletionAt: string | null | undefined): string {
+   if (!scheduledDeletionAt) return "—";
+   const scheduled = new Date(scheduledDeletionAt).getTime();
+   if (Number.isNaN(scheduled)) return "—";
+   const days = Math.max(0, Math.ceil((scheduled - Date.now()) / (24 * 60 * 60 * 1000)));
+   return `${days} día${days === 1 ? "" : "s"}`;
+ }
+ 
+ const DEFAULT_GRACE_DAYS = 30;
+ 
+ export function PlatformCompaniesPage() {
+   const { user } = useAuth();
+   const { refreshCompanies } = useCompany();
+   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
+   const companiesQuery = usePlatformCompanies(isPlatformAdmin);
+   const createMutation = useCreatePlatformCompany();
++  const commercialOnboardingMutation = useCreateCompanyCommercialOnboarding();
+   const deactivateMutation = useDeactivatePlatformCompany();
+   const reactivateMutation = useReactivatePlatformCompany();
+ 
+   const [createOpen, setCreateOpen] = useState(false);
++  const [commercialOpen, setCommercialOpen] = useState(false);
+   const [createError, setCreateError] = useState<string | null>(null);
++  const [commercialError, setCommercialError] = useState<string | null>(null);
+   const [deactivateTarget, setDeactivateTarget] = useState<PlatformCompany | null>(null);
+   const [deactivateError, setDeactivateError] = useState<string | null>(null);
+   const [actionError, setActionError] = useState<string | null>(null);
+ 
++  const handleCommercialCreate = async (input: CommercialOnboardingInput) => {
++    setCommercialError(null);
++    try {
++      const result = await commercialOnboardingMutation.mutateAsync(input);
++      setCommercialOpen(false);
++      await refreshCompanies();
++      notifications.show({
++        color: "green",
++        message: `Empresa ${result.company.name} creada con modalidad ${input.modality}.`,
++      });
++    } catch (error) {
++      setCommercialError(getApiErrorMessage(error));
++    }
++  };
++
+   const handleCreate = async (input: CreatePlatformCompanyInput) => {
+     setCreateError(null);
+     try {
+       const result = await createMutation.mutateAsync(input);
+       setCreateOpen(false);
+       await refreshCompanies();
+       notifications.show({
+         color: "green",
+         message:
+           result.data.message ||
+           "Empresa creada. Se envió una invitación al dueño por correo.",
+       });
+     } catch (error) {
+       setCreateError(getApiErrorMessage(error));
+     }
+   };
+ 
+   const handleDeactivate = async (reason: string) => {
+     if (!deactivateTarget) return;
+     setDeactivateError(null);
+@@ -279,79 +300,98 @@ export function PlatformCompaniesPage() {
+           getValue: (row) => row.defaultTimezone,
+           visibility: "always",
+         },
+       ],
+     }),
+     [],
+   );
+ 
+   if (!isPlatformAdmin) {
+     return (
+       <ErrorState message="Solo un superadministrador de plataforma puede gestionar empresas." />
+     );
+   }
+ 
+   return (
+     <>
+       <PageHeader
+         title="Empresas de plataforma"
+         description="Creá empresas, desactiválas con período de gracia y reactiválas antes de la eliminación."
+         action={
+-          <Button
+-            onClick={() => {
+-              setCreateError(null);
+-              setCreateOpen(true);
+-            }}
+-          >
+-            Crear empresa
+-          </Button>
++          <Group>
++            <Button
++              variant="default"
++              onClick={() => {
++                setCommercialError(null);
++                setCommercialOpen(true);
++              }}
++            >
++              Alta comercial
++            </Button>
++            <Button
++              onClick={() => {
++                setCreateError(null);
++                setCreateOpen(true);
++              }}
++            >
++              Crear empresa
++            </Button>
++          </Group>
+         }
+       />
+ 
+       {actionError ? (
+         <Alert color="red" mb="md" onClose={() => setActionError(null)} withCloseButton>
+           {actionError}
+         </Alert>
+       ) : null}
+ 
+       {companiesQuery.isPending ? <LoadingState /> : null}
+ 
+       {!companiesQuery.isPending ? (
+         <SectionCard
+           title="Empresas registradas"
+           description="Administración de tenants de la plataforma. No afecta la operación diaria de cada empresa."
+         >
+         <DataTable
+           rows={companiesQuery.data ?? []}
+           columns={columns}
+           getRowKey={(row) => row.id}
+           error={companiesQuery.isError ? getApiErrorMessage(companiesQuery.error) : undefined}
+           emptyTitle="No hay empresas"
+           emptyDescription="Creá la primera empresa de la plataforma."
+           aria-label="Empresas de plataforma"
+           mobileView="cards"
+           mobileCard={mobileCard}
+         />
+         </SectionCard>
+       ) : null}
+ 
+       <CreatePlatformCompanyDialog
+         open={createOpen}
+         loading={createMutation.isPending}
+         errorMessage={createError}
+         onClose={() => setCreateOpen(false)}
+         onSubmit={handleCreate}
+       />
+ 
++      <CommercialOnboardingDialog
++        open={commercialOpen}
++        loading={commercialOnboardingMutation.isPending}
++        errorMessage={commercialError}
++        onClose={() => setCommercialOpen(false)}
++        onSubmit={handleCommercialCreate}
++      />
++
+       <DeactivatePlatformCompanyDialog
+         key={deactivateTarget?.id ?? "deactivate-company"}
+         open={Boolean(deactivateTarget)}
+         company={deactivateTarget}
+         gracePeriodDays={DEFAULT_GRACE_DAYS}
+         loading={deactivateMutation.isPending}
+         errorMessage={deactivateError}
+         onClose={() => setDeactivateTarget(null)}
+         onConfirm={handleDeactivate}
+       />
+     </>
+   );
+ }
+diff --git a/frontend/src/pages/platform/billing/CompanyCommercialModalityDialogs.tsx b/frontend/src/pages/platform/billing/CompanyCommercialModalityDialogs.tsx
+new file mode 100644
+index 000000000..a65acd223
+--- /dev/null
++++ b/frontend/src/pages/platform/billing/CompanyCommercialModalityDialogs.tsx
+@@ -0,0 +1,544 @@
++/* eslint-disable react-hooks/set-state-in-effect -- Modal open sync resets form state. */
++import { Alert, Button, Group, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
++import { useEffect, useMemo, useState } from "react";
++import { FormGrid, ResponsiveModal } from "../../../design-system";
++import type { BillingPlanCatalogEntry } from "../../../types/billing-commercial-catalog";
++import {
++  CONVERT_TRIAL_TARGETS,
++  type ConvertTrialInput,
++  type ConvertTrialTarget,
++  type ExtendTrialInput,
++  type GrantPermanentExemptionInput,
++  type GrantTemporaryExemptionInput,
++  type RevokePermanentExemptionInput,
++} from "../../../types/billing-company-commercial";
++import {
++  CatalogMutationIntentLockedError,
++  createBillingAdminRequestKey,
++} from "../../../utils/billing-commercial-admin-request-key";
++import { datetimeLocalToIso } from "../../../utils/dates";
++import { formatLocalDateTimeZoneHint } from "./commercial-catalog-form";
++import { formatOnboardingModality } from "./company-commercial-modality-labels";
++import { planOptions } from "./company-commercial-modality-dialog-helpers";
++import type { CatalogMutationIntentHandle } from "./use-catalog-mutation-intent";
++
++type DialogProps = {
++  open: boolean;
++  loading?: boolean;
++  errorMessage?: string | null;
++  onClose: () => void;
++  companyId: string;
++};
++
++export function ExtendTrialDialog({
++  open,
++  loading,
++  errorMessage,
++  onClose,
++  companyId,
++  intent,
++  onSubmit,
++}: DialogProps & {
++  intent: CatalogMutationIntentHandle;
++  onSubmit: (input: ExtendTrialInput) => void | Promise<void>;
++}) {
++  const [trialEndsAtLocal, setTrialEndsAtLocal] = useState("");
++  const [fieldError, setFieldError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (open) {
++      setTrialEndsAtLocal("");
++      setFieldError(null);
++    }
++  }, [open]);
++
++  const submit = () => {
++    if (!trialEndsAtLocal.trim()) {
++      setFieldError("Indicá la nueva fecha de fin de la prueba.");
++      return;
++    }
++    let adminRequestKey: string;
++    try {
++      adminRequestKey = intent.beginIntent({
++        operation: "EXTEND_COMPANY_TRIAL",
++        resourceId: companyId,
++        payload: { newTrialEndsAt: datetimeLocalToIso(trialEndsAtLocal) },
++      });
++    } catch (error) {
++      if (error instanceof CatalogMutationIntentLockedError) {
++        setFieldError(error.message);
++        return;
++      }
++      throw error;
++    }
++    void onSubmit({
++      newTrialEndsAt: datetimeLocalToIso(trialEndsAtLocal),
++      adminRequestKey,
++    });
++  };
++
++  return (
++    <ResponsiveModal
++      opened={open}
++      onClose={loading ? () => undefined : onClose}
++      title="Extender prueba gratuita"
++      footer={
++        <Group justify="flex-end">
++          <Button variant="default" onClick={onClose} disabled={loading}>
++            Cancelar
++          </Button>
++          <Button onClick={submit} loading={loading}>
++            Extender prueba
++          </Button>
++        </Group>
++      }
++    >
++      <Stack gap="md">
++        <Text size="sm" c="dimmed">
++          Empresa {companyId}
++        </Text>
++        {errorMessage ? <Alert color="red">{errorMessage}</Alert> : null}
++        <TextInput
++          label="Nuevo fin de prueba"
++          type="datetime-local"
++          value={trialEndsAtLocal}
++          onChange={(event) => {
++            setTrialEndsAtLocal(event.currentTarget.value);
++            setFieldError(null);
++          }}
++          error={fieldError}
++          description={formatLocalDateTimeZoneHint(trialEndsAtLocal) ?? undefined}
++          required
++        />
++      </Stack>
++    </ResponsiveModal>
++  );
++}
++
++export function ConvertTrialDialog({
++  open,
++  loading,
++  errorMessage,
++  onClose,
++  companyId,
++  catalog,
++  intent,
++  onSubmit,
++}: DialogProps & {
++  catalog: BillingPlanCatalogEntry[];
++  intent: CatalogMutationIntentHandle;
++  onSubmit: (input: ConvertTrialInput) => void | Promise<void>;
++}) {
++  const [target, setTarget] = useState<ConvertTrialTarget>("STANDARD");
++  const [exemptionReason, setExemptionReason] = useState("");
++  const [expiresAtLocal, setExpiresAtLocal] = useState("");
++  const [permanentReason, setPermanentReason] = useState("");
++  const [billingPlanId, setBillingPlanId] = useState("");
++  const [agreedAmount, setAgreedAmount] = useState("");
++  const [currency, setCurrency] = useState("ARS");
++  const [formError, setFormError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (open) {
++      setTarget("STANDARD");
++      setExemptionReason("");
++      setExpiresAtLocal("");
++      setPermanentReason("");
++      setBillingPlanId("");
++      setAgreedAmount("");
++      setCurrency("ARS");
++      setFormError(null);
++    }
++  }, [open]);
++
++  const needsPaid = target === "STANDARD" || target === "CUSTOM";
++
++  const submit = () => {
++    const payload: ConvertTrialInput = { target };
++    if (target === "EXEMPTION_TEMP") {
++      if (!exemptionReason.trim() || !expiresAtLocal.trim()) {
++        setFormError("Completá motivo y vigencia de la exención temporal.");
++        return;
++      }
++      payload.temporaryExemption = {
++        exemptionReason: exemptionReason.trim(),
++        expiresAt: datetimeLocalToIso(expiresAtLocal),
++      };
++    }
++    if (target === "EXEMPTION_PERM") {
++      if (!permanentReason.trim()) {
++        setFormError("Indicá el motivo de la exención permanente.");
++        return;
++      }
++      payload.permanentExemptionReason = permanentReason.trim();
++    }
++    if (needsPaid) {
++      if (!billingPlanId || !agreedAmount.trim()) {
++        setFormError("Indicá plan e importe acordado.");
++        return;
++      }
++      payload.paidTerms = {
++        billingPlanId,
++        agreedAmount: agreedAmount.trim(),
++        currency: currency.trim() || "ARS",
++        billingPeriod: "MONTHLY",
++        seatMin: 1,
++      };
++    }
++    let adminRequestKey: string;
++    try {
++      adminRequestKey = intent.beginIntent({
++        operation: "CONVERT_COMPANY_TRIAL",
++        resourceId: companyId,
++        payload: { ...payload },
++      });
++    } catch (error) {
++      if (error instanceof CatalogMutationIntentLockedError) {
++        setFormError(error.message);
++        return;
++      }
++      throw error;
++    }
++    payload.adminRequestKey = adminRequestKey;
++    void onSubmit(payload);
++  };
++
++  const targetOptions = useMemo(
++    () =>
++      CONVERT_TRIAL_TARGETS.map((value) => ({
++        value,
++        label: formatOnboardingModality(value),
++      })),
++    [],
++  );
++
++  return (
++    <ResponsiveModal
++      opened={open}
++      onClose={loading ? () => undefined : onClose}
++      title="Convertir prueba"
++      footer={
++        <Group justify="flex-end">
++          <Button variant="default" onClick={onClose} disabled={loading}>
++            Cancelar
++          </Button>
++          <Button onClick={submit} loading={loading}>
++            Confirmar conversión
++          </Button>
++        </Group>
++      }
++    >
++      <Stack gap="md">
++        {errorMessage ? <Alert color="red">{errorMessage}</Alert> : null}
++        {formError ? <Alert color="red">{formError}</Alert> : null}
++        <Select
++          label="Destino"
++          data={targetOptions}
++          value={target}
++          onChange={(value) => setTarget((value as ConvertTrialTarget) ?? "STANDARD")}
++        />
++        {needsPaid ? (
++          <FormGrid>
++            <Select
++              label="Plan"
++              data={planOptions(catalog)}
++              value={billingPlanId || null}
++              onChange={(value) => setBillingPlanId(value ?? "")}
++              searchable
++              required
++            />
++            <TextInput
++              label="Importe acordado"
++              value={agreedAmount}
++              onChange={(event) => setAgreedAmount(event.currentTarget.value)}
++              required
++            />
++            <TextInput
++              label="Moneda"
++              value={currency}
++              onChange={(event) => setCurrency(event.currentTarget.value)}
++              required
++            />
++          </FormGrid>
++        ) : null}
++        {target === "EXEMPTION_TEMP" ? (
++          <FormGrid>
++            <Textarea
++              label="Motivo"
++              value={exemptionReason}
++              onChange={(event) => setExemptionReason(event.currentTarget.value)}
++              minRows={2}
++              required
++            />
++            <TextInput
++              label="Vence"
++              type="datetime-local"
++              value={expiresAtLocal}
++              onChange={(event) => setExpiresAtLocal(event.currentTarget.value)}
++              required
++            />
++          </FormGrid>
++        ) : null}
++        {target === "EXEMPTION_PERM" ? (
++          <Textarea
++            label="Motivo de exención permanente"
++            value={permanentReason}
++            onChange={(event) => setPermanentReason(event.currentTarget.value)}
++            minRows={2}
++            required
++          />
++        ) : null}
++      </Stack>
++    </ResponsiveModal>
++  );
++}
++
++export function GrantPermanentExemptionDialog({
++  open,
++  loading,
++  errorMessage,
++  onClose,
++  onSubmit,
++}: Omit<DialogProps, "companyId"> & {
++  onSubmit: (input: GrantPermanentExemptionInput) => void | Promise<void>;
++}) {
++  const [reason, setReason] = useState("");
++  const [fieldError, setFieldError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (open) {
++      setReason("");
++      setFieldError(null);
++    }
++  }, [open]);
++
++  return (
++    <ResponsiveModal
++      opened={open}
++      onClose={loading ? () => undefined : onClose}
++      title="Otorgar exención permanente"
++      footer={
++        <Group justify="flex-end">
++          <Button variant="default" onClick={onClose} disabled={loading}>
++            Cancelar
++          </Button>
++          <Button
++            loading={loading}
++            onClick={() => {
++              if (reason.trim().length < 3) {
++                setFieldError("El motivo debe tener al menos 3 caracteres.");
++                return;
++              }
++              void onSubmit({ exemptionReason: reason.trim() });
++            }}
++          >
++            Otorgar
++          </Button>
++        </Group>
++      }
++    >
++      <Stack gap="md">
++        {errorMessage ? <Alert color="red">{errorMessage}</Alert> : null}
++        <Textarea
++          label="Motivo"
++          value={reason}
++          onChange={(event) => {
++            setReason(event.currentTarget.value);
++            setFieldError(null);
++          }}
++          error={fieldError}
++          minRows={2}
++          required
++        />
++      </Stack>
++    </ResponsiveModal>
++  );
++}
++
++export function GrantTemporaryExemptionDialog({
++  open,
++  loading,
++  errorMessage,
++  onClose,
++  onSubmit,
++  title = "Otorgar exención temporal",
++}: Omit<DialogProps, "companyId"> & {
++  title?: string;
++  onSubmit: (input: GrantTemporaryExemptionInput) => void | Promise<void>;
++}) {
++  const [reason, setReason] = useState("");
++  const [expiresAtLocal, setExpiresAtLocal] = useState("");
++  const [formError, setFormError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (open) {
++      setReason("");
++      setExpiresAtLocal("");
++      setFormError(null);
++    }
++  }, [open]);
++
++  return (
++    <ResponsiveModal
++      opened={open}
++      onClose={loading ? () => undefined : onClose}
++      title={title}
++      footer={
++        <Group justify="flex-end">
++          <Button variant="default" onClick={onClose} disabled={loading}>
++            Cancelar
++          </Button>
++          <Button
++            loading={loading}
++            onClick={() => {
++              if (reason.trim().length < 3 || !expiresAtLocal.trim()) {
++                setFormError("Completá motivo y fecha de vencimiento.");
++                return;
++              }
++              void onSubmit({
++                exemptionReason: reason.trim(),
++                expiresAt: datetimeLocalToIso(expiresAtLocal),
++              });
++            }}
++          >
++            Confirmar
++          </Button>
++        </Group>
++      }
++    >
++      <Stack gap="md">
++        {errorMessage ? <Alert color="red">{errorMessage}</Alert> : null}
++        {formError ? <Alert color="red">{formError}</Alert> : null}
++        <Textarea
++          label="Motivo"
++          value={reason}
++          onChange={(event) => setReason(event.currentTarget.value)}
++          minRows={2}
++          required
++        />
++        <TextInput
++          label="Vence"
++          type="datetime-local"
++          value={expiresAtLocal}
++          onChange={(event) => setExpiresAtLocal(event.currentTarget.value)}
++          required
++        />
++      </Stack>
++    </ResponsiveModal>
++  );
++}
++
++export function RevokeTemporaryExemptionDialog({
++  open,
++  loading,
++  errorMessage,
++  onClose,
++  onConfirm,
++}: Omit<DialogProps, "companyId"> & { onConfirm: () => void | Promise<void> }) {
++  return (
++    <ResponsiveModal
++      opened={open}
++      onClose={loading ? () => undefined : onClose}
++      title="Revocar exención temporal"
++      footer={
++        <Group justify="flex-end">
++          <Button variant="default" onClick={onClose} disabled={loading}>
++            Cancelar
++          </Button>
++          <Button color="red" loading={loading} onClick={() => void onConfirm()}>
++            Revocar
++          </Button>
++        </Group>
++      }
++    >
++      <Stack gap="md">
++        {errorMessage ? <Alert color="red">{errorMessage}</Alert> : null}
++        <Text size="sm">
++          La empresa volverá a requerir condiciones comerciales vigentes. ¿Confirmás la revocación?
++        </Text>
++      </Stack>
++    </ResponsiveModal>
++  );
++}
++
++export function RevokePermanentExemptionDialog({
++  open,
++  loading,
++  errorMessage,
++  onClose,
++  companyId,
++  intent,
++  onSubmit,
++}: DialogProps & {
++  intent: CatalogMutationIntentHandle;
++  onSubmit: (input: RevokePermanentExemptionInput) => void | Promise<void>;
++}) {
++  const [reason, setReason] = useState("");
++  const [fieldError, setFieldError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (open) {
++      setReason("");
++      setFieldError(null);
++    }
++  }, [open]);
++
++  const submit = () => {
++    if (reason.trim().length < 3) {
++      setFieldError("Indicá el motivo de revocación.");
++      return;
++    }
++    let adminRequestKey: string;
++    try {
++      adminRequestKey = intent.beginIntent({
++        operation: "REVOKE_PERMANENT_EXEMPTION",
++        resourceId: companyId,
++        payload: { revocationReason: reason.trim() },
++      });
++    } catch (error) {
++      if (error instanceof CatalogMutationIntentLockedError) {
++        setFieldError(error.message);
++        return;
++      }
++      throw error;
++    }
++    void onSubmit({ revocationReason: reason.trim(), adminRequestKey });
++  };
++
++  return (
++    <ResponsiveModal
++      opened={open}
++      onClose={loading ? () => undefined : onClose}
++      title="Revocar exención permanente"
++      footer={
++        <Group justify="flex-end">
++          <Button variant="default" onClick={onClose} disabled={loading}>
++            Cancelar
++          </Button>
++          <Button color="red" onClick={submit} loading={loading}>
++            Revocar exención
++          </Button>
++        </Group>
++      }
++    >
++      <Stack gap="md">
++        {errorMessage ? <Alert color="red">{errorMessage}</Alert> : null}
++        <Textarea
++          label="Motivo de revocación"
++          value={reason}
++          onChange={(event) => {
++            setReason(event.currentTarget.value);
++            setFieldError(null);
++          }}
++          error={fieldError}
++          minRows={2}
++          required
++        />
++      </Stack>
++    </ResponsiveModal>
++  );
++}
++
++export function createModalityAdminRequestKey(): string {
++  return createBillingAdminRequestKey("commercial-modality");
++}
+\ No newline at end of file
+diff --git a/frontend/src/pages/platform/billing/CompanyCommercialPage.tsx b/frontend/src/pages/platform/billing/CompanyCommercialPage.tsx
+index f2e4ed4cf..56a5b1863 100644
+--- a/frontend/src/pages/platform/billing/CompanyCommercialPage.tsx
++++ b/frontend/src/pages/platform/billing/CompanyCommercialPage.tsx
+@@ -1,70 +1,90 @@
+ import { Alert, Button, Group, Stack, Tabs, Text } from "@mantine/core";
+ import { notifications } from "@mantine/notifications";
+ import { useCallback, useMemo, useState } from "react";
+ import { PlatformCompanyLookupAutocomplete } from "../../../components/lookups/PlatformCompanyLookupAutocomplete";
+ import {
+   DataTable,
+   ErrorState,
+   LoadingState,
+   PageHeader,
+   SectionCard,
+   StatusBadge,
+   type DataTableColumn,
+ } from "../../../design-system";
+ import {
+   useCompanyCommercialBenefits,
+   useCompanyCommercialContracts,
++  useCompanyCommercialPolicy,
++  useConvertCompanyTrial,
+   useCreateNegotiatedAgreement,
++  useExtendCompanyTrial,
++  useExtendTemporaryExemption,
++  useGrantPermanentExemption,
++  useGrantTemporaryExemption,
+   useModifyContractualTerms,
+   useRegisterCommercialBenefit,
++  useRevokePermanentExemption,
++  useRevokeTemporaryExemption,
+ } from "../../../hooks/useBillingCompanyCommercial";
+ import { useCommercialCatalog } from "../../../hooks/useBillingCommercialCatalog";
+ import { useAuth } from "../../../hooks/useAuth";
+ import type { BillingPlanCatalogEntry } from "../../../types/billing-commercial-catalog";
+ import type {
+   BillingSubscription,
+   BillingSubscriptionTerm,
+   CommercialBenefitView,
+ } from "../../../types/billing-company-commercial";
+ import { getApiErrorMessage } from "../../../utils/errors";
+ import {
+   formatBillingPeriod,
+   formatCatalogAmount,
+   formatPlanKind,
+   formatPriceKind,
+   formatSeatCapacity,
+ } from "./commercial-catalog-labels";
+ import {
+   COMPANY_COMMERCIAL_NOTICE,
+   benefitLifecycleTone,
+   formatBenefitKind,
+   formatBenefitLifecycle,
+   formatCommercialTermSummary,
+   formatSubscriptionStatus,
+   subscriptionStatusTone,
+ } from "./company-commercial-labels";
+ import {
+   CreateNegotiatedAgreementDialog,
+   ModifyContractualTermsDialog,
+   RegisterCommercialBenefitDialog,
+ } from "./CompanyCommercialDialogs";
++import {
++  ConvertTrialDialog,
++  ExtendTrialDialog,
++  GrantPermanentExemptionDialog,
++  GrantTemporaryExemptionDialog,
++  RevokePermanentExemptionDialog,
++  RevokeTemporaryExemptionDialog,
++} from "./CompanyCommercialModalityDialogs";
++import {
++  formatCommercialModality,
++  formatOperationalRestriction,
++} from "./company-commercial-modality-labels";
+ import { useCatalogMutationIntent } from "./use-catalog-mutation-intent";
+ import { runCatalogMutation } from "./catalog-mutation-run";
+ import {
+   companyCommercialResourceId,
+   describeCompanyCommercialBoundResource,
+   parseCompanyCommercialResourceId,
+   retryBoundCompanyCommercialMutation,
+ } from "./company-commercial-bound-mutation";
+ import {
+   companyCommercialUncertainBound,
+   resolveSubscriptionTerms,
+   resolveSubscriptionLabel,
+   shouldMountCompanyCommercialDialog,
+ } from "./company-commercial-dialog-scope";
+ 
+ function formatDateTime(value: string | null | undefined): string {
+   if (!value) return "—";
+   const date = new Date(value);
+   if (Number.isNaN(date.getTime())) return "—";
+   return date.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+@@ -77,57 +97,75 @@ function resolvePlanLabel(catalog: BillingPlanCatalogEntry[], planId: string | n
+ }
+ 
+ function resolveTierLabel(
+   catalog: BillingPlanCatalogEntry[],
+   planId: string | null | undefined,
+   tierId: string | null | undefined,
+ ): string {
+   if (!tierId) return "—";
+   const plan = catalog.find((entry) => entry.id === planId);
+   const tier = plan?.tiers.find((entry) => entry.id === tierId);
+   return tier ? `${tier.displayName} (${tier.tierCode})` : tierId;
+ }
+ 
+ export function CompanyCommercialPage() {
+   const { user } = useAuth();
+   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
+   const [companyId, setCompanyId] = useState<string | null>(null);
+ 
+   const catalogQuery = useCommercialCatalog(undefined, isPlatformAdmin);
+   const contractsQuery = useCompanyCommercialContracts(companyId, isPlatformAdmin);
++  const policyQuery = useCompanyCommercialPolicy(companyId, isPlatformAdmin);
+   const benefitsQuery = useCompanyCommercialBenefits(companyId, isPlatformAdmin);
+ 
+   const createAgreementMutation = useCreateNegotiatedAgreement();
+   const modifyTermsMutation = useModifyContractualTerms();
+   const registerBenefitMutation = useRegisterCommercialBenefit();
++  const extendTrialMutation = useExtendCompanyTrial();
++  const convertTrialMutation = useConvertCompanyTrial();
++  const grantPermanentMutation = useGrantPermanentExemption();
++  const grantTemporaryMutation = useGrantTemporaryExemption();
++  const extendTemporaryMutation = useExtendTemporaryExemption();
++  const revokeTemporaryMutation = useRevokeTemporaryExemption();
++  const revokePermanentMutation = useRevokePermanentExemption();
+   const mutationIntent = useCatalogMutationIntent();
+ 
+   const [createOpen, setCreateOpen] = useState(false);
+   const [reviseOpen, setReviseOpen] = useState(false);
+   const [benefitOpen, setBenefitOpen] = useState(false);
+   const [createError, setCreateError] = useState<string | null>(null);
+   const [reviseError, setReviseError] = useState<string | null>(null);
+   const [benefitError, setBenefitError] = useState<string | null>(null);
++  const [extendTrialOpen, setExtendTrialOpen] = useState(false);
++  const [convertTrialOpen, setConvertTrialOpen] = useState(false);
++  const [grantPermanentOpen, setGrantPermanentOpen] = useState(false);
++  const [grantTemporaryOpen, setGrantTemporaryOpen] = useState(false);
++  const [extendTemporaryOpen, setExtendTemporaryOpen] = useState(false);
++  const [revokeTemporaryOpen, setRevokeTemporaryOpen] = useState(false);
++  const [revokePermanentOpen, setRevokePermanentOpen] = useState(false);
++  const [modalityError, setModalityError] = useState<string | null>(null);
+ 
+   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
+   const contracts = contractsQuery.data;
++  const billingPolicy = policyQuery.data ?? contracts?.billingPolicy;
+   const benefits = benefitsQuery.data;
++  const commercialModality = billingPolicy?.commercialModality;
+ 
+   const clearCreateError = useCallback(() => setCreateError(null), []);
+   const clearReviseError = useCallback(() => setReviseError(null), []);
+   const clearBenefitError = useCallback(() => setBenefitError(null), []);
+ 
+   const companySelectionLocked = mutationIntent.isIntentLocked();
+   const uncertainBound = companyCommercialUncertainBound(companyId, mutationIntent);
+ 
+   const uncertainSubscriptionId = useMemo(() => {
+     if (!uncertainBound) {
+       return null;
+     }
+     if (
+       uncertainBound.operation === "MODIFY_CONTRACTUAL_TERMS" ||
+       uncertainBound.operation === "REGISTER_COMMERCIAL_BENEFIT"
+     ) {
+       return parseCompanyCommercialResourceId(uncertainBound.resourceId).subscriptionId;
+     }
+     return null;
+   }, [uncertainBound]);
+@@ -396,42 +434,92 @@ export function CompanyCommercialPage() {
+                 : undefined
+             }
+             required
+           />
+           {!companyId ? (
+             <Text c="dimmed" size="sm">
+               Escribí el nombre de una empresa para consultar su información comercial.
+             </Text>
+           ) : null}
+         </Stack>
+       </SectionCard>
+ 
+       {companyId && loading ? <LoadingState message="Cargando información comercial..." /> : null}
+ 
+       {companyId && contractsQuery.isError ? (
+         <ErrorState title="Error al cargar contratos" message={getApiErrorMessage(contractsQuery.error)} />
+       ) : null}
+ 
+       {companyId && contracts && !loading ? (
+         <Stack gap="lg">
+-          <SectionCard title="Política comercial">
++          <SectionCard
++            title="Política comercial"
++            action={
++              companyId ? (
++                <Group>
++                  {commercialModality === "TRIAL" ? (
++                    <>
++                      <Button variant="light" onClick={() => setExtendTrialOpen(true)}>
++                        Extender prueba
++                      </Button>
++                      <Button variant="default" onClick={() => setConvertTrialOpen(true)}>
++                        Convertir prueba
++                      </Button>
++                    </>
++                  ) : null}
++                  {!contracts.billingPolicy.isExempt ? (
++                    <>
++                      <Button variant="light" onClick={() => setGrantTemporaryOpen(true)}>
++                        Exención temporal
++                      </Button>
++                      <Button variant="default" onClick={() => setGrantPermanentOpen(true)}>
++                        Exención permanente
++                      </Button>
++                    </>
++                  ) : contracts.billingPolicy.isExempt ? (
++                    <Group>
++                      <Button variant="light" onClick={() => setExtendTemporaryOpen(true)}>
++                        Extender exención temporal
++                      </Button>
++                      <Button color="red" variant="light" onClick={() => setRevokeTemporaryOpen(true)}>
++                        Revocar exención temporal
++                      </Button>
++                      <Button color="red" onClick={() => setRevokePermanentOpen(true)}>
++                        Revocar exención permanente
++                      </Button>
++                    </Group>
++                  ) : null}
++                </Group>
++              ) : undefined
++            }
++          >
+             <Stack gap="xs">
++              <Text size="sm">Modalidad: {formatCommercialModality(commercialModality)}</Text>
++              <Text size="sm">
++                Restricción operativa: {formatOperationalRestriction(billingPolicy?.operationalRestriction)}
++              </Text>
++              {billingPolicy?.trialStartedAt ? (
++                <Text size="sm">Prueba desde: {formatDateTime(billingPolicy.trialStartedAt)}</Text>
++              ) : null}
++              {billingPolicy?.trialEndsAt ? (
++                <Text size="sm">Prueba hasta: {formatDateTime(billingPolicy.trialEndsAt)}</Text>
++              ) : null}
+               <Text size="sm">
+                 Exenta: {contracts.billingPolicy.isExempt ? "Sí" : "No"}
+                 {contracts.billingPolicy.exemptionReason ? ` — ${contracts.billingPolicy.exemptionReason}` : ""}
+               </Text>
+               <Text size="sm">Plan personalizado: {contracts.isCustomPlan ? "Sí" : "No"}</Text>
+             </Stack>
+           </SectionCard>
+ 
+           <SectionCard
+             title="Suscripción vigente"
+             action={
+               <Group>
+                 <Button variant="default" onClick={() => setCreateOpen(true)}>
+                   Nuevo acuerdo
+                 </Button>
+                 <Button onClick={() => setReviseOpen(true)} disabled={!contracts.currentSubscription || !contracts.currentTerms}>
+                   Revisar condiciones
+                 </Button>
+                 <Button variant="light" onClick={() => setBenefitOpen(true)} disabled={!contracts.currentSubscription}>
+                   Registrar beneficio
+@@ -659,23 +747,145 @@ export function CompanyCommercialPage() {
+             }
+             setBenefitOpen(false);
+             notifications.show({ color: "green", title: "Beneficio registrado", message: "Se registró el beneficio comercial." });
+           }}
+           onRetryBound={(bound) =>
+             void retryCommercialBound(
+               bound,
+               setBenefitError,
+               () => {
+                 setBenefitOpen(false);
+                 notifications.show({ color: "green", title: "Beneficio registrado", message: "Se registró el beneficio comercial." });
+               },
+               {
+                 operation: "REGISTER_COMMERCIAL_BENEFIT",
+                 resourceId: bound.resourceId,
+               },
+             )
+           }
+         />
+       ) : null}
++
++      {companyId ? (
++        <>
++          <ExtendTrialDialog
++            open={extendTrialOpen}
++            loading={extendTrialMutation.isPending}
++            errorMessage={modalityError}
++            onClose={() => setExtendTrialOpen(false)}
++            companyId={companyId}
++            intent={mutationIntent}
++            onSubmit={async (input) => {
++              const result = await runCatalogMutation(mutationIntent, setModalityError, () =>
++                extendTrialMutation.mutateAsync({ companyId, input }),
++              );
++              if (result.ok) {
++                setExtendTrialOpen(false);
++                notifications.show({ color: "green", title: "Prueba extendida", message: "Se actualizó el fin de la prueba." });
++              }
++            }}
++          />
++          <ConvertTrialDialog
++            open={convertTrialOpen}
++            loading={convertTrialMutation.isPending}
++            errorMessage={modalityError}
++            onClose={() => setConvertTrialOpen(false)}
++            companyId={companyId}
++            catalog={catalog}
++            intent={mutationIntent}
++            onSubmit={async (input) => {
++              const result = await runCatalogMutation(mutationIntent, setModalityError, () =>
++                convertTrialMutation.mutateAsync({ companyId, input }),
++              );
++              if (result.ok) {
++                setConvertTrialOpen(false);
++                notifications.show({ color: "green", title: "Conversión aplicada", message: "Se convirtió la modalidad comercial." });
++              }
++            }}
++          />
++          <GrantPermanentExemptionDialog
++            open={grantPermanentOpen}
++            loading={grantPermanentMutation.isPending}
++            errorMessage={modalityError}
++            onClose={() => setGrantPermanentOpen(false)}
++            onSubmit={async (input) => {
++              setModalityError(null);
++              try {
++                await grantPermanentMutation.mutateAsync({ companyId, input });
++                setGrantPermanentOpen(false);
++                notifications.show({ color: "green", message: "Exención permanente otorgada." });
++              } catch (error) {
++                setModalityError(getApiErrorMessage(error));
++              }
++            }}
++          />
++          <GrantTemporaryExemptionDialog
++            open={grantTemporaryOpen}
++            loading={grantTemporaryMutation.isPending}
++            errorMessage={modalityError}
++            onClose={() => setGrantTemporaryOpen(false)}
++            onSubmit={async (input) => {
++              setModalityError(null);
++              try {
++                await grantTemporaryMutation.mutateAsync({ companyId, input });
++                setGrantTemporaryOpen(false);
++                notifications.show({ color: "green", message: "Exención temporal otorgada." });
++              } catch (error) {
++                setModalityError(getApiErrorMessage(error));
++              }
++            }}
++          />
++          <GrantTemporaryExemptionDialog
++            open={extendTemporaryOpen}
++            title="Extender exención temporal"
++            loading={extendTemporaryMutation.isPending}
++            errorMessage={modalityError}
++            onClose={() => setExtendTemporaryOpen(false)}
++            onSubmit={async (input) => {
++              setModalityError(null);
++              try {
++                await extendTemporaryMutation.mutateAsync({ companyId, input });
++                setExtendTemporaryOpen(false);
++                notifications.show({ color: "green", message: "Exención temporal extendida." });
++              } catch (error) {
++                setModalityError(getApiErrorMessage(error));
++              }
++            }}
++          />
++          <RevokeTemporaryExemptionDialog
++            open={revokeTemporaryOpen}
++            loading={revokeTemporaryMutation.isPending}
++            errorMessage={modalityError}
++            onClose={() => setRevokeTemporaryOpen(false)}
++            onConfirm={async () => {
++              setModalityError(null);
++              try {
++                await revokeTemporaryMutation.mutateAsync({ companyId });
++                setRevokeTemporaryOpen(false);
++                notifications.show({ color: "yellow", message: "Exención temporal revocada." });
++              } catch (error) {
++                setModalityError(getApiErrorMessage(error));
++              }
++            }}
++          />
++          <RevokePermanentExemptionDialog
++            open={revokePermanentOpen}
++            loading={revokePermanentMutation.isPending}
++            errorMessage={modalityError}
++            onClose={() => setRevokePermanentOpen(false)}
++            companyId={companyId}
++            intent={mutationIntent}
++            onSubmit={async (input) => {
++              const result = await runCatalogMutation(mutationIntent, setModalityError, () =>
++                revokePermanentMutation.mutateAsync({ companyId, input }),
++              );
++              if (result.ok) {
++                setRevokePermanentOpen(false);
++                notifications.show({ color: "yellow", message: "Exención permanente revocada." });
++              }
++            }}
++          />
++        </>
++      ) : null}
+     </Stack>
+   );
+ }
+\ No newline at end of file
+diff --git a/frontend/src/pages/platform/billing/company-commercial-modality-dialog-helpers.ts b/frontend/src/pages/platform/billing/company-commercial-modality-dialog-helpers.ts
+new file mode 100644
+index 000000000..1485eb2ed
+--- /dev/null
++++ b/frontend/src/pages/platform/billing/company-commercial-modality-dialog-helpers.ts
+@@ -0,0 +1,11 @@
++import type { BillingPlanCatalogEntry } from "../../../types/billing-commercial-catalog";
++import { formatPlanKind } from "./commercial-catalog-labels";
++
++export function planOptions(catalog: BillingPlanCatalogEntry[]) {
++  return catalog
++    .filter((plan) => plan.isActive)
++    .map((plan) => ({
++      value: plan.id,
++      label: `${plan.displayName} (${formatPlanKind(plan.planKind)})`,
++    }));
++}
+\ No newline at end of file
+diff --git a/frontend/src/pages/platform/billing/company-commercial-modality-labels.test.ts b/frontend/src/pages/platform/billing/company-commercial-modality-labels.test.ts
+new file mode 100644
+index 000000000..00190da69
+--- /dev/null
++++ b/frontend/src/pages/platform/billing/company-commercial-modality-labels.test.ts
+@@ -0,0 +1,10 @@
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++import { formatCommercialModality, formatOperationalRestriction } from "./company-commercial-modality-labels";
++
++describe("company-commercial-modality-labels", () => {
++  it("traduce modalidades comerciales", () => {
++    assert.equal(formatCommercialModality("TRIAL"), "Prueba gratuita");
++    assert.equal(formatOperationalRestriction("TRIAL_LIMITS"), "Límites de prueba");
++  });
++});
+\ No newline at end of file
+diff --git a/frontend/src/pages/platform/billing/company-commercial-modality-labels.ts b/frontend/src/pages/platform/billing/company-commercial-modality-labels.ts
+new file mode 100644
+index 000000000..52f2cc87e
+--- /dev/null
++++ b/frontend/src/pages/platform/billing/company-commercial-modality-labels.ts
+@@ -0,0 +1,44 @@
++import type { CommercialModality, CommercialOnboardingModality } from "../../../types/billing-company-commercial";
++
++const MODALITY_LABEL: Record<CommercialModality, string> = {
++  TRIAL: "Prueba gratuita",
++  STANDARD: "Estándar",
++  CUSTOM: "Personalizado",
++  EXEMPTION_TEMP: "Exención temporal",
++  EXEMPTION_PERM: "Exención permanente",
++  TRIAL_EXPIRED_READ_ONLY: "Prueba vencida (solo lectura)",
++  LEGACY_UNMARKED: "Sin marcar",
++};
++
++const ONBOARDING_MODALITY_LABEL: Record<CommercialOnboardingModality, string> = {
++  TRIAL: "Prueba gratuita",
++  STANDARD: "Estándar (con suscripción)",
++  CUSTOM: "Personalizado (con suscripción)",
++  EXEMPTION_TEMP: "Exención temporal",
++  EXEMPTION_PERM: "Exención permanente",
++};
++
++const OPERATIONAL_RESTRICTION_LABEL: Record<
++  NonNullable<import("../../../types/billing-company-commercial").CompanyBillingPolicy["operationalRestriction"]>,
++  string
++> = {
++  NONE: "Sin restricción",
++  TRIAL_LIMITS: "Límites de prueba",
++  TRIAL_EXPIRED_READ_ONLY: "Solo lectura (prueba vencida)",
++};
++
++export function formatCommercialModality(modality: CommercialModality | undefined): string {
++  if (!modality) return "—";
++  return MODALITY_LABEL[modality] ?? modality;
++}
++
++export function formatOnboardingModality(modality: CommercialOnboardingModality): string {
++  return ONBOARDING_MODALITY_LABEL[modality] ?? modality;
++}
++
++export function formatOperationalRestriction(
++  restriction: import("../../../types/billing-company-commercial").CompanyBillingPolicy["operationalRestriction"],
++): string {
++  if (!restriction) return "—";
++  return OPERATIONAL_RESTRICTION_LABEL[restriction] ?? restriction;
++}
+\ No newline at end of file
+diff --git a/frontend/src/pages/registration/TrialCompanyRegistrationPage.test.tsx b/frontend/src/pages/registration/TrialCompanyRegistrationPage.test.tsx
+new file mode 100644
+index 000000000..e1a128768
+--- /dev/null
++++ b/frontend/src/pages/registration/TrialCompanyRegistrationPage.test.tsx
+@@ -0,0 +1,29 @@
++import { setupDomEnvironment } from "../../test/setup-dom";
++
++setupDomEnvironment();
++
++import assert from "node:assert/strict";
++import { cleanup } from "@testing-library/react";
++import { afterEach, before, describe, it } from "node:test";
++import React from "react";
++import { installLayoutPolyfills } from "../../test/layout-polyfills";
++
++installLayoutPolyfills();
++
++let renderPage: typeof import("../../test/render-page").renderPage;
++
++before(async () => {
++  ({ renderPage } = await import("../../test/render-page"));
++});
++
++afterEach(() => {
++  cleanup();
++});
++
++describe("TrialCompanyRegistrationPage", () => {
++  it("muestra título de prueba gratuita", async () => {
++    const { TrialCompanyRegistrationPage } = await import("./TrialCompanyRegistrationPage");
++    const view = renderPage(<TrialCompanyRegistrationPage />);
++    assert.ok(view.getByRole("heading", { name: /Prueba gratuita/i }));
++  });
++});
+\ No newline at end of file
+diff --git a/frontend/src/pages/registration/TrialCompanyRegistrationPage.tsx b/frontend/src/pages/registration/TrialCompanyRegistrationPage.tsx
+new file mode 100644
+index 000000000..705786af1
+--- /dev/null
++++ b/frontend/src/pages/registration/TrialCompanyRegistrationPage.tsx
+@@ -0,0 +1,284 @@
++import {
++  Alert,
++  Anchor,
++  Button,
++  Group,
++  Loader,
++  PasswordInput,
++  Stack,
++  Text,
++  TextInput,
++  Title,
++} from "@mantine/core";
++import { useCallback, useEffect, useRef, useState } from "react";
++import { Link, useSearchParams } from "react-router";
++import {
++  getPublicTrialRegistrationOffer,
++  getPublicTrialRegistrationStatus,
++  resendPublicTrialVerification,
++  submitPublicTrialRegistration,
++  verifyPublicTrialRegistration,
++} from "../../api/public-trial-registration.api";
++import { AuthPageLogo } from "../../components/brand/AuthPageLogo";
++import { FormErrorAlert } from "../../design-system";
++import type { PublicTrialRegistrationOffer } from "../../types/public-trial-registration";
++import { getApiErrorMessage } from "../../utils/errors";
++import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../utils/password-policy";
++import classes from "../login-page.module.css";
++
++type TrialStep = "intro" | "company" | "owner" | "pending" | "verify" | "done" | "unavailable";
++
++const TIMEZONE_OPTIONS = [{ value: "America/Argentina/Buenos_Aires", label: "Argentina (Buenos Aires)" }];
++
++export function TrialCompanyRegistrationPage() {
++  const [searchParams] = useSearchParams();
++  const verifyToken = searchParams.get("token") ?? "";
++  const requestId = searchParams.get("requestId") ?? "";
++
++  const [step, setStep] = useState<TrialStep>("intro");
++  const [offer, setOffer] = useState<PublicTrialRegistrationOffer | null>(null);
++  const [companyName, setCompanyName] = useState("");
++  const [taxId, setTaxId] = useState("");
++  const [defaultTimezone] = useState(TIMEZONE_OPTIONS[0].value);
++  const [ownerName, setOwnerName] = useState("");
++  const [ownerEmail, setOwnerEmail] = useState("");
++  const [ownerEmailMasked, setOwnerEmailMasked] = useState("");
++  const [pendingRequestId, setPendingRequestId] = useState("");
++  const [password, setPassword] = useState("");
++  const [passwordConfirmation, setPasswordConfirmation] = useState("");
++  const [honeypot, setHoneypot] = useState("");
++  const [errorMessage, setErrorMessage] = useState<string | null>(null);
++  const [successMessage, setSuccessMessage] = useState<string | null>(null);
++  const [isBusy, setIsBusy] = useState(false);
++  const [isResending, setIsResending] = useState(false);
++  const registrationRequestKeyRef = useRef(crypto.randomUUID());
++
++  const bootstrap = useCallback(async () => {
++    setIsBusy(true);
++    setErrorMessage(null);
++    try {
++      const status = await getPublicTrialRegistrationStatus();
++      if (!status.enabled || !status.available) {
++        setStep("unavailable");
++        return;
++      }
++      if (verifyToken) {
++        setStep("verify");
++        return;
++      }
++      const loadedOffer = await getPublicTrialRegistrationOffer();
++      setOffer(loadedOffer);
++      setStep("company");
++    } catch (error) {
++      setStep("unavailable");
++      setErrorMessage(getApiErrorMessage(error, "El registro de prueba no está disponible."));
++    } finally {
++      setIsBusy(false);
++    }
++  }, [verifyToken]);
++
++  useEffect(() => {
++    void bootstrap();
++  }, [bootstrap]);
++
++  const onSubmitCompanyOwner = async () => {
++    const name = companyName.trim();
++    const cuit = taxId.trim();
++    const owner = ownerName.trim();
++    const email = ownerEmail.trim();
++    if (!name) {
++      setErrorMessage("Ingresá el nombre de la empresa.");
++      return;
++    }
++    if (cuit.length < 8) {
++      setErrorMessage("Ingresá un CUIT válido.");
++      return;
++    }
++    if (!owner) {
++      setErrorMessage("Ingresá el nombre del administrador.");
++      return;
++    }
++    if (!email) {
++      setErrorMessage("Ingresá un email válido.");
++      return;
++    }
++    setIsBusy(true);
++    setErrorMessage(null);
++    try {
++      const result = await submitPublicTrialRegistration({
++        registrationRequestKey: registrationRequestKeyRef.current,
++        company: { name, defaultTimezone, taxId: cuit },
++        owner: { name: owner, email },
++        companyWebsite: honeypot,
++      });
++      if (result.status === "ACTIVATED") {
++        setStep("done");
++        setSuccessMessage("Tu cuenta ya está activa.");
++        return;
++      }
++      setPendingRequestId(result.requestId);
++      setOwnerEmailMasked(result.ownerEmailMasked ?? "");
++      setStep("pending");
++    } catch (error) {
++      setErrorMessage(getApiErrorMessage(error, "No pudimos registrar la solicitud."));
++    } finally {
++      setIsBusy(false);
++    }
++  };
++
++  const onResend = async () => {
++    setIsResending(true);
++    setErrorMessage(null);
++    try {
++      await resendPublicTrialVerification({
++        email: ownerEmail.trim(),
++        registrationRequestId: pendingRequestId || requestId || undefined,
++      });
++      setSuccessMessage("Si el correo es válido, reenviamos las instrucciones.");
++    } catch (error) {
++      setErrorMessage(getApiErrorMessage(error));
++    } finally {
++      setIsResending(false);
++    }
++  };
++
++  const onVerify = async () => {
++    if (!verifyToken) {
++      setErrorMessage("Falta el token de verificación.");
++      return;
++    }
++    if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
++      setErrorMessage(`La contraseña debe tener entre ${PASSWORD_MIN_LENGTH} y ${PASSWORD_MAX_LENGTH} caracteres.`);
++      return;
++    }
++    if (password !== passwordConfirmation) {
++      setErrorMessage("La confirmación de contraseña no coincide.");
++      return;
++    }
++    setIsBusy(true);
++    setErrorMessage(null);
++    try {
++      const result = await verifyPublicTrialRegistration({
++        verificationToken: verifyToken,
++        registrationRequestId: requestId || pendingRequestId || undefined,
++        owner: { password, passwordConfirmation },
++      });
++      setSuccessMessage(result.message);
++      setStep("done");
++    } catch (error) {
++      setErrorMessage(getApiErrorMessage(error, "No pudimos activar la prueba."));
++    } finally {
++      setIsBusy(false);
++    }
++  };
++
++  return (
++    <div className={classes.page}>
++      <Stack className={classes.panel} gap="lg" maw={520} w="100%">
++        <AuthPageLogo />
++        <Title order={2}>Prueba gratuita</Title>
++        {offer ? (
++          <Text size="sm" c="dimmed">
++            {offer.planDisplayName} · {offer.durationDays} días · hasta {offer.seatMax ?? "∞"} usuarios
++          </Text>
++        ) : null}
++
++        {isBusy && step === "intro" ? <Loader /> : null}
++
++        {step === "unavailable" ? (
++          <Alert color="yellow" title="Registro no disponible">
++            {errorMessage ?? "El registro de prueba gratuita no está habilitado en este momento."}
++          </Alert>
++        ) : null}
++
++        {errorMessage ? <FormErrorAlert message={errorMessage} /> : null}
++        {successMessage ? (
++          <Alert color="green" title="Listo">
++            {successMessage}
++          </Alert>
++        ) : null}
++
++        {step === "company" || step === "owner" ? (
++          <Stack gap="md">
++            <TextInput
++              label="Nombre de la empresa"
++              value={companyName}
++              onChange={(event) => setCompanyName(event.currentTarget.value)}
++              disabled={step !== "company" && step !== "owner"}
++            />
++            <TextInput
++              label="CUIT"
++              value={taxId}
++              onChange={(event) => setTaxId(event.currentTarget.value)}
++              disabled={step !== "company" && step !== "owner"}
++            />
++            <TextInput
++              label="Nombre del administrador"
++              value={ownerName}
++              onChange={(event) => setOwnerName(event.currentTarget.value)}
++            />
++            <TextInput
++              label="Email del administrador"
++              type="email"
++              value={ownerEmail}
++              onChange={(event) => setOwnerEmail(event.currentTarget.value)}
++            />
++            <TextInput
++              label="Sitio web"
++              value={honeypot}
++              onChange={(event) => setHoneypot(event.currentTarget.value)}
++              style={{ display: "none" }}
++              tabIndex={-1}
++              autoComplete="off"
++              aria-hidden
++            />
++            <Group justify="flex-end">
++              <Button loading={isBusy} onClick={() => void onSubmitCompanyOwner()}>
++                Solicitar prueba
++              </Button>
++            </Group>
++          </Stack>
++        ) : null}
++
++        {step === "pending" ? (
++          <Stack gap="md">
++            <Alert color="blue" title="Verificá tu correo">
++              Enviamos un enlace a {ownerEmailMasked || "tu correo"}. Abrilo para definir tu contraseña y activar la prueba.
++            </Alert>
++            <Button variant="light" loading={isResending} onClick={() => void onResend()}>
++              Reenviar correo
++            </Button>
++          </Stack>
++        ) : null}
++
++        {step === "verify" ? (
++          <Stack gap="md">
++            <Text size="sm">Definí la contraseña de tu usuario administrador para activar la prueba.</Text>
++            <PasswordInput label="Contraseña" value={password} onChange={(event) => setPassword(event.currentTarget.value)} />
++            <PasswordInput
++              label="Confirmar contraseña"
++              value={passwordConfirmation}
++              onChange={(event) => setPasswordConfirmation(event.currentTarget.value)}
++            />
++            <Button loading={isBusy} onClick={() => void onVerify()}>
++              Activar prueba
++            </Button>
++          </Stack>
++        ) : null}
++
++        {step === "done" ? (
++          <Stack gap="sm">
++            <Text>Ya podés ingresar a Dinamic Operations con tu correo y contraseña.</Text>
++            <Anchor component={Link} to="/login">
++              Ir al login
++            </Anchor>
++          </Stack>
++        ) : null}
++
++        <Anchor component={Link} to="/login" size="sm" c="dimmed">
++          ¿Ya tenés cuenta? Ingresá
++        </Anchor>
++      </Stack>
++    </div>
++  );
++}
+\ No newline at end of file
+diff --git a/frontend/src/routes/AppRoutes.tsx b/frontend/src/routes/AppRoutes.tsx
+index 9e3a2ed54..49bbab319 100644
+--- a/frontend/src/routes/AppRoutes.tsx
++++ b/frontend/src/routes/AppRoutes.tsx
+@@ -1,33 +1,34 @@
+ import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
+ import { Navigate, Outlet, Route, Routes } from "react-router";
+ import { ProtectedRoute } from "../components/auth/ProtectedRoute";
+ import { CompanyGate } from "../components/company/CompanyGate";
+ import { FeatureRouteGuard } from "../components/company/FeatureRouteGuard";
+ import { EntityLinkAccessProvider } from "../components/entity-link/EntityLinkAccessProvider";
+ import { AppLayout } from "../design-system";
+ import { LoadingState } from "../design-system";
+ import { LoginPage } from "../pages/LoginPage";
+ import { LoginTwoFactorPage } from "../pages/LoginTwoFactorPage";
+ import { TwoFactorRecoveryCodesPage } from "../pages/TwoFactorRecoveryCodesPage";
+ import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
+ import { CompanyRegistrationPage } from "../pages/registration/CompanyRegistrationPage";
++import { TrialCompanyRegistrationPage } from "../pages/registration/TrialCompanyRegistrationPage";
+ import { ResetPasswordPage } from "../pages/ResetPasswordPage";
+ import { AcceptInvitationPage } from "../pages/invitations/AcceptInvitationPage";
+ import { PlatformCompaniesPage } from "../pages/platform/PlatformCompaniesPage";
+ import { CommercialCatalogPage } from "../pages/platform/billing/CommercialCatalogPage";
+ import { CompanyCommercialPage } from "../pages/platform/billing/CompanyCommercialPage";
+ import { ServerStatusPage } from "../pages/platform/ServerStatusPage";
+ import { CompanyUsersPage } from "../pages/settings/CompanyUsersPage";
+ import { CompanySettingsPage } from "../pages/settings/CompanySettingsPage";
+ import { SecuritySettingsPage } from "../pages/settings/SecuritySettingsPage";
+ import { NotFoundPage } from "../pages/NotFoundPage";
+ import { EmployeesListPage } from "../pages/employees/EmployeesListPage";
+ import { WorkTeamsListPage } from "../pages/work-teams/WorkTeamsListPage";
+ import { WorkTeamCreatePage } from "../pages/work-teams/WorkTeamCreatePage";
+ import { WorkTeamEditPage } from "../pages/work-teams/WorkTeamEditPage";
+ import { WorkTeamDetailPage } from "../pages/work-teams/WorkTeamDetailPage";
+ import { EmployeeCreatePage } from "../pages/employees/EmployeeCreatePage";
+ import { EmployeeEditPage } from "../pages/employees/EmployeeEditPage";
+ import { EmployeeDetailPage } from "../pages/employees/EmployeeDetailPage";
+ import { ServicesListPage } from "../pages/services/ServicesListPage";
+ import { ClientsListPage } from "../pages/clients/ClientsListPage";
+@@ -138,40 +139,42 @@ function ProtectedLayout() {
+             <Outlet />
+           </AppLayout>
+         </EntityLinkAccessProvider>
+       </CompanyGate>
+     </ProtectedRoute>
+   );
+ }
+ 
+ const attendanceAccess = MODULE_ROUTE_ACCESS.attendance;
+ 
+ const attendanceReview = {
+   ...attendanceAccess,
+   requiredAnyPermission: ["attendance:review"] as const,
+ };
+ 
+ export function AppRoutes() {
+   return (
+     <Routes>
+       <Route path="/login" element={<LoginPage />} />
+       <Route path="/registro" element={<CompanyRegistrationPage />} />
++      <Route path="/registro/prueba-gratis" element={<TrialCompanyRegistrationPage />} />
++      <Route path="/registro/verificar-prueba" element={<TrialCompanyRegistrationPage />} />
+       <Route path="/login/2fa" element={<LoginTwoFactorPage />} />
+       <Route path="/login/2fa-recovery" element={<TwoFactorRecoveryCodesPage />} />
+       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+       <Route path="/reset-password" element={<ResetPasswordPage />} />
+       <Route path="/invitations/accept" element={<AcceptInvitationPage />} />
+       <Route element={<ProtectedLayout />}>
+         <Route path="/" element={<HomePage />} />
+         <Route path="/inventories" element={<Navigate to="/operations" replace />} />
+         <Route path="/inventories/new" element={<Navigate to="/operations/new" replace />} />
+         <Route path="/inventories/import" element={<Navigate to="/imports?entity=operations" replace />} />
+         <Route path="/operations/import" element={<Navigate to="/imports?entity=operations" replace />} />
+         <Route path="/inventories/:id" element={<LegacyOperationRedirect />} />
+         <Route path="/stores" element={<Navigate to="/services" replace />} />
+         <Route path="/stores/new" element={<Navigate to="/services/new" replace />} />
+         <Route path="/stores/:id" element={<LegacyServiceRedirect />} />
+         <Route
+           path="/employees"
+           element={
+             <FeatureRouteGuard {...employeeAccess}>
+               <EmployeesListPage />
+diff --git a/frontend/src/test/mock-api-module.ts b/frontend/src/test/mock-api-module.ts
+index a330206ae..75525779e 100644
+--- a/frontend/src/test/mock-api-module.ts
++++ b/frontend/src/test/mock-api-module.ts
+@@ -98,40 +98,49 @@ export const ATTENDANCE_API_EXPORTS = [
+   "createManualAttendance",
+   "editManualAttendance",
+   "getAttendanceAuditLogs",
+ ] as const;
+ 
+ export const PLATFORM_COMPANIES_API_EXPORTS = [
+   "getPlatformCompanies",
+   "getPlatformCompanyLookups",
+   "createPlatformCompany",
+   "deactivatePlatformCompany",
+   "reactivatePlatformCompany",
+   "getPlatformCompanyDeletionStatus",
+ ] as const;
+ 
+ export const BILLING_COMPANY_COMMERCIAL_API_EXPORTS = [
+   "getCompanyCommercialContracts",
+   "listCompanyCommercialBenefits",
+   "createNegotiatedAgreement",
+   "modifyContractualTerms",
+   "registerCommercialBenefit",
++  "getCompanyCommercialPolicy",
++  "createCompanyCommercialOnboarding",
++  "extendCompanyTrial",
++  "convertCompanyTrial",
++  "grantPermanentExemption",
++  "grantTemporaryExemption",
++  "extendTemporaryExemption",
++  "revokeTemporaryExemption",
++  "revokePermanentExemption",
+ ] as const;
+ 
+ export const BILLING_COMMERCIAL_CATALOG_API_EXPORTS = [
+   "getCommercialCatalog",
+   "createBillingPlan",
+   "updateBillingPlan",
+   "createBillingPlanTier",
+   "updateBillingPlanTier",
+   "listBillingTierPriceHistory",
+   "publishBillingCatalogPrice",
+ ] as const;
+ 
+ export const EMPLOYEES_API_EXPORTS = [
+   "getEmployees",
+   "getEmployeeById",
+   "getEmployeeClients",
+   "replaceEmployeeClients",
+   "getEmployeeDeactivationImpact",
+   "getEmployeeOperationalAvailability",
+   "getEmployeeOperations",
+diff --git a/frontend/src/types/billing-company-commercial.ts b/frontend/src/types/billing-company-commercial.ts
+index 3dd851f0a..a32c12248 100644
+--- a/frontend/src/types/billing-company-commercial.ts
++++ b/frontend/src/types/billing-company-commercial.ts
+@@ -168,21 +168,123 @@ export interface RegisterCommercialBenefitInput {
+   discountPercent?: string | null;
+   discountAmount?: string | null;
+   finalAgreedAmount: string;
+   currency: string;
+   billingPeriod: BillingPeriod;
+   seatMin: number;
+   seatMax?: number | null;
+   effectiveFrom: string;
+   effectiveTo?: string | null;
+   reason: string;
+   adminRequestKey?: string | null;
+ }
+ 
+ export type BillingSubscriptionWithTerms = BillingSubscription & {
+   terms: BillingSubscriptionTerm[];
+   idempotentReplay?: boolean;
+ };
+ 
+ export type BillingSubscriptionTermResult = BillingSubscriptionTerm & {
+   idempotentReplay?: boolean;
+-};
+\ No newline at end of file
++};
++
++export const COMMERCIAL_ONBOARDING_MODALITIES = [
++  "TRIAL",
++  "STANDARD",
++  "CUSTOM",
++  "EXEMPTION_TEMP",
++  "EXEMPTION_PERM",
++] as const;
++export type CommercialOnboardingModality = (typeof COMMERCIAL_ONBOARDING_MODALITIES)[number];
++
++export const CONVERT_TRIAL_TARGETS = ["STANDARD", "CUSTOM", "EXEMPTION_TEMP", "EXEMPTION_PERM"] as const;
++export type ConvertTrialTarget = (typeof CONVERT_TRIAL_TARGETS)[number];
++
++export interface CommercialOnboardingSubscriptionTerms {
++  billingPlanId: string;
++  billingPlanTierId?: string | null;
++  agreedAmount: string;
++  currency: string;
++  billingPeriod: BillingPeriod;
++  priceKind?: BillingPriceKind;
++  seatMin: number;
++  seatMax?: number | null;
++  billingPlanPriceId?: string | null;
++  effectiveFrom?: string;
++  effectiveTo?: string | null;
++}
++
++export interface CommercialTemporaryExemptionInput {
++  exemptionReason: string;
++  expiresAt: string;
++}
++
++export interface CommercialOnboardingInput {
++  company: import("./platform-company").CreatePlatformCompanyInput;
++  modality: CommercialOnboardingModality;
++  adminRequestKey?: string | null;
++  trialEndsAt?: string | null;
++  subscription?: CommercialOnboardingSubscriptionTerms;
++  temporaryExemption?: CommercialTemporaryExemptionInput;
++  permanentExemptionReason?: string | null;
++}
++
++export interface ExtendTrialInput {
++  newTrialEndsAt: string;
++  adminRequestKey?: string | null;
++}
++
++export interface ConvertTrialInput {
++  target: ConvertTrialTarget;
++  adminRequestKey?: string | null;
++  paidTerms?: CommercialOnboardingSubscriptionTerms;
++  temporaryExemption?: CommercialTemporaryExemptionInput;
++  permanentExemptionReason?: string | null;
++}
++
++export interface GrantPermanentExemptionInput {
++  exemptionReason: string;
++}
++
++export interface GrantTemporaryExemptionInput {
++  exemptionReason: string;
++  expiresAt: string;
++}
++
++export interface ExtendTemporaryExemptionInput {
++  exemptionReason: string;
++  expiresAt: string;
++}
++
++export interface RevokeTemporaryExemptionInput {
++  at?: string;
++}
++
++export interface RevokePermanentExemptionInput {
++  revocationReason: string;
++  adminRequestKey?: string | null;
++}
++
++export interface CommercialOnboardingResult {
++  company: {
++    id: string;
++    name: string;
++    status: string;
++    defaultTimezone: string;
++  };
++  invitationId: string;
++  subscription: BillingSubscription | null;
++  billingPolicy: CompanyBillingPolicy;
++}
++
++export interface CompanyCommercialWorkspace {
++  companyId: string;
++  billingPolicy: CompanyBillingPolicy;
++  trialDaysRemaining?: number | null;
++  trialEndsAt?: string | null;
++  trialStartedAt?: string | null;
++  seatMax?: number | null;
++  seatsUsed?: number | null;
++  locationLimit?: number | null;
++  locationsUsed?: number | null;
++  contactHref?: string | null;
++}
+\ No newline at end of file
+diff --git a/frontend/src/types/public-trial-registration.ts b/frontend/src/types/public-trial-registration.ts
+new file mode 100644
+index 000000000..21bac796e
+--- /dev/null
++++ b/frontend/src/types/public-trial-registration.ts
+@@ -0,0 +1,33 @@
++export type PublicTrialRegistrationStatus = {
++  enabled: boolean;
++  available: boolean;
++};
++
++export type PublicTrialRegistrationOffer = {
++  planDisplayName: string;
++  tierDisplayName: string;
++  amount: string;
++  currency: string;
++  billingPeriod: string;
++  priceKind: string;
++  seatMin: number;
++  seatMax: number | null;
++  durationDays: number;
++  validatedAt: string;
++};
++
++export type PublicTrialRegistrationSubmitResult = {
++  requestId: string;
++  status: "PENDING_EMAIL_VERIFICATION" | "ACTIVATED";
++  message: string;
++  ownerEmailMasked?: string;
++  companyId?: string;
++  trialEndsAt?: string;
++};
++
++export type PublicTrialRegistrationVerifyResult = {
++  status: "ACTIVATED";
++  companyId?: string;
++  message: string;
++  trialEndsAt?: string;
++};
+\ No newline at end of file
+diff --git a/frontend/src/utils/billing-commercial-admin-request-key.ts b/frontend/src/utils/billing-commercial-admin-request-key.ts
+index f61f11afe..c618bef01 100644
+--- a/frontend/src/utils/billing-commercial-admin-request-key.ts
++++ b/frontend/src/utils/billing-commercial-admin-request-key.ts
+@@ -1,38 +1,42 @@
+ /** Idempotency key for a single catalog admin mutation intent (stable across retries). */
+ export function createBillingAdminRequestKey(scope = "catalog"): string {
+   const suffix =
+     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+       ? crypto.randomUUID()
+       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+   return `${scope}-${suffix}`.slice(0, 128);
+ }
+ 
+ export type BillingCatalogAdminOperation =
+   | "CREATE_PLAN"
+   | "UPDATE_PLAN"
+   | "CREATE_TIER"
+   | "UPDATE_TIER"
+   | "PUBLISH_PRICE"
+   | "CREATE_NEGOTIATED_AGREEMENT"
+   | "MODIFY_CONTRACTUAL_TERMS"
+-  | "REGISTER_COMMERCIAL_BENEFIT";
++  | "REGISTER_COMMERCIAL_BENEFIT"
++  | "CREATE_COMMERCIAL_ONBOARDING"
++  | "EXTEND_COMPANY_TRIAL"
++  | "CONVERT_COMPANY_TRIAL"
++  | "REVOKE_PERMANENT_EXEMPTION";
+ 
+ export type CatalogMutationIntentScope = {
+   operation: BillingCatalogAdminOperation;
+   resourceId: string;
+   /** Mutation body without adminRequestKey — must match API payload shape. */
+   payload: Record<string, unknown>;
+ };
+ 
+ export type CatalogMutationOutcome = "idle" | "in_flight" | "uncertain" | "settled";
+ 
+ export class CatalogMutationIntentLockedError extends Error {
+   constructor() {
+     super("La solicitud anterior aún no tiene resultado confirmado.");
+     this.name = "CatalogMutationIntentLockedError";
+   }
+ }
+ 
+ /** Stable digest for binding adminRequestKey to a normalized mutation payload. */
+ export function stableCatalogPayloadDigest(payload: Record<string, unknown>): string {
+   const keys = Object.keys(payload).sort();
+diff --git a/website/src/analytics/marketing-events.ts b/website/src/analytics/marketing-events.ts
+index 275d512ab..9982517ca 100644
+--- a/website/src/analytics/marketing-events.ts
++++ b/website/src/analytics/marketing-events.ts
+@@ -1,16 +1,17 @@
+ export type MarketingEventName =
+   | "landing_view"
+   | "cta_demo_click"
+   | "cta_how_it_works_click"
+   | "cta_register_plan_click"
++  | "cta_trial_click"
+   | "demo_form_start"
+   | "demo_form_submitted";
+ 
+ export type MarketingEventPayload = Record<string, string | number | boolean | undefined>;
+ 
+ /** Adaptador desacoplado; conectar proveedor de analytics en una iteración posterior. */
+ export function trackMarketingEvent(name: MarketingEventName, payload?: MarketingEventPayload): void {
+   if (import.meta.env?.DEV) {
+     console.debug("[marketing]", name, payload ?? {});
+   }
+ }
+diff --git a/website/src/api/public-trial-registration.api.ts b/website/src/api/public-trial-registration.api.ts
+new file mode 100644
+index 000000000..a1fc67c15
+--- /dev/null
++++ b/website/src/api/public-trial-registration.api.ts
+@@ -0,0 +1,45 @@
++export type PublicTrialRegistrationStatus = {
++  enabled: boolean;
++  available: boolean;
++};
++
++function resolveApiBaseUrl(): string | null {
++  const viteEnv = (import.meta as { env?: { VITE_API_URL?: string } }).env;
++  const fromMeta = viteEnv?.VITE_API_URL?.trim();
++  const fromGlobal = (globalThis as { __VITE_API_URL__?: string }).__VITE_API_URL__?.trim();
++  return fromMeta || fromGlobal || null;
++}
++
++function joinApiUrl(path: string): string {
++  const base = resolveApiBaseUrl();
++  if (!base) {
++    throw new Error("VITE_API_URL no está configurada");
++  }
++  const normalized = base.replace(/\/+$/, "");
++  const suffix = path.startsWith("/") ? path : `/${path}`;
++  return `${normalized}${suffix}`;
++}
++
++export function isPublicTrialRegistrationEnabled(): boolean {
++  return Boolean(resolveApiBaseUrl());
++}
++
++export async function fetchPublicTrialRegistrationStatus(
++  signal?: AbortSignal,
++): Promise<PublicTrialRegistrationStatus> {
++  const response = await fetch(joinApiUrl("/public/commercial/trial-registration"), {
++    method: "GET",
++    headers: { Accept: "application/json" },
++    signal,
++  });
++  const payload = (await response.json().catch(() => null)) as
++    | { data?: PublicTrialRegistrationStatus }
++    | null;
++  if (!response.ok) {
++    throw new Error("No pudimos confirmar el registro de prueba.");
++  }
++  if (!payload?.data) {
++    throw new Error("No pudimos confirmar el registro de prueba.");
++  }
++  return payload.data;
++}
+\ No newline at end of file
+diff --git a/website/src/config/operations-app-url.ts b/website/src/config/operations-app-url.ts
+index 468037e57..1b3af0bff 100644
+--- a/website/src/config/operations-app-url.ts
++++ b/website/src/config/operations-app-url.ts
+@@ -1,20 +1,22 @@
++/// <reference types="vite/client" />
++
+ /** URL base de la app operativa (sin barra final). Vacío = mismo origen (producción unificada). */
+ export function getOperationsAppUrl(): string {
+   const fromEnv = import.meta.env?.VITE_OPERATIONS_APP_URL?.trim();
+   if (fromEnv) {
+     return fromEnv.replace(/\/$/, "");
+   }
+   const fromTest = (globalThis as { __VITE_OPERATIONS_APP_URL__?: string }).__VITE_OPERATIONS_APP_URL__;
+   if (fromTest?.trim()) {
+     return fromTest.trim().replace(/\/$/, "");
+   }
+   return "";
+ }
+ 
+ /** Enlace a login: relativo `/login` en mismo dominio; absoluto solo si VITE_OPERATIONS_APP_URL está definida (dev). */
+ export function getOperationsLoginUrl(): string {
+   const base = getOperationsAppUrl();
+   if (!base) {
+     return "/login";
+   }
+   return `${base}/login`;
+@@ -26,20 +28,29 @@ export function buildOperationsRegistrationUrl(query?: {
+   priceId?: string;
+ }): string {
+   const base = getOperationsAppUrl();
+   const path = "/registro";
+   const params = new URLSearchParams();
+   if (query?.planId) {
+     params.set("planId", query.planId);
+   }
+   if (query?.tierId) {
+     params.set("tierId", query.tierId);
+   }
+   if (query?.priceId) {
+     params.set("priceId", query.priceId);
+   }
+   const suffix = params.toString() ? `${path}?${params.toString()}` : path;
+   if (!base) {
+     return suffix;
+   }
+   return `${base}${suffix}`;
+ }
++
++export function buildOperationsTrialRegistrationUrl(): string {
++  const base = getOperationsAppUrl();
++  const path = "/registro/prueba-gratis";
++  if (!base) {
++    return path;
++  }
++  return `${base}${path}`;
++}
+diff --git a/website/src/content/landing-content.ts b/website/src/content/landing-content.ts
+index f22479211..c7e219999 100644
+--- a/website/src/content/landing-content.ts
++++ b/website/src/content/landing-content.ts
+@@ -3,40 +3,41 @@ export const PRODUCT_VIDEO = {
+   src: "/video/dinamic-operations-60s-horizontal.mp4",
+   title: "Dinamic Operations — demostración de 60 segundos",
+   width: 1920,
+   height: 1080,
+ } as const;
+ 
+ export const LANDING_SEO = {
+   title: "Software de gestión operativa y asistencia por WhatsApp | Dinamic Operations",
+   description:
+     "Planificá servicios y equipos en cada ubicación. Registro de llegada por WhatsApp con ubicación y tablero para detectar ausencias y decidir cobertura.",
+   canonicalUrl: "https://dinamicoperations.com/",
+ } as const;
+ 
+ export const HERO_CONTENT = {
+   eyebrow: "Gestión operativa para empresas de servicios",
+   title: "Planificá, supervisá y mantené cubiertos tus servicios",
+   lead:
+     "Dinamic Operations es una plataforma de gestión operativa para empresas que coordinan personal y servicios en múltiples ubicaciones. Centralizá la planificación, el registro de asistencia por WhatsApp y el seguimiento de incidencias desde un mismo sistema.",
+   ctaPrimary: { label: "Pedí una demo", href: "#solicitar-demo" as const },
+   ctaSecondary: { label: "Ver cómo funciona", href: "#como-funciona" as const },
++  ctaTrial: { label: "Probá gratis 15 días", note: "Sin tarjeta de crédito" },
+ } as const;
+ 
+ export const EMPLOYEE_COUNT_RANGES = [
+   { value: "1-25", label: "1 – 25" },
+   { value: "26-100", label: "26 – 100" },
+   { value: "101-500", label: "101 – 500" },
+   { value: "501+", label: "Más de 500" },
+ ] as const;
+ 
+ export const SITUATIONS = [
+   {
+     id: "missing-person",
+     title: "Faltó una persona",
+     line: "Detectás el hueco y ves alternativas sin rearmar todo en un chat.",
+   },
+   {
+     id: "tomorrow-team",
+     title: "Armá el equipo de mañana",
+     line: "Planificás servicios, personas y horarios en un solo lugar.",
+   },
+diff --git a/website/src/hooks/usePublicTrialRegistration.ts b/website/src/hooks/usePublicTrialRegistration.ts
+new file mode 100644
+index 000000000..def265066
+--- /dev/null
++++ b/website/src/hooks/usePublicTrialRegistration.ts
+@@ -0,0 +1,36 @@
++import { useEffect, useState } from "react";
++import {
++  fetchPublicTrialRegistrationStatus,
++  isPublicTrialRegistrationEnabled,
++} from "../api/public-trial-registration.api";
++import type { PublicTrialRegistrationStatus } from "../api/public-trial-registration.api";
++
++export function usePublicTrialRegistration() {
++  const enabled = isPublicTrialRegistrationEnabled();
++  const [data, setData] = useState<PublicTrialRegistrationStatus | null>(null);
++  const [isLoading, setIsLoading] = useState(enabled);
++  const [isError, setIsError] = useState(!enabled);
++
++  useEffect(() => {
++    if (!enabled) {
++      return;
++    }
++    const controller = new AbortController();
++    fetchPublicTrialRegistrationStatus(controller.signal)
++      .then((status) => {
++        setData(status);
++        setIsLoading(false);
++      })
++      .catch(() => {
++        if (!controller.signal.aborted) {
++          setIsError(true);
++          setIsLoading(false);
++        }
++      });
++    return () => controller.abort();
++  }, [enabled]);
++
++  const ready = enabled && !isLoading && !isError && Boolean(data?.enabled && data?.available);
++
++  return { data, isLoading, isError, enabled, ready };
++}
+\ No newline at end of file
+diff --git a/website/src/sections/CommercialSection.tsx b/website/src/sections/CommercialSection.tsx
+index c719516d0..3f76be0bc 100644
+--- a/website/src/sections/CommercialSection.tsx
++++ b/website/src/sections/CommercialSection.tsx
+@@ -1,25 +1,27 @@
+ import { useState } from "react";
+ import { trackMarketingEvent } from "../analytics/marketing-events";
+ import { COMMERCIAL_SECTION } from "../content/landing-content";
+-import { buildOperationsRegistrationUrl } from "../config/operations-app-url";
++import { buildOperationsRegistrationUrl, buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
+ import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
++import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
++import { HERO_CONTENT } from "../content/landing-content";
+ import { useInView } from "../hooks/useInView";
+ import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
+ import type { PublicCommercialPlanOffering } from "../types/public-commercial-catalog";
+ import shared from "../styles/landing-shared.module.css";
+ import {
+   formatPublicAmount,
+   formatPublicBillingPeriod,
+   formatPublicPlanKindBadge,
+   formatPublicPriceKind,
+   formatSeatCapacity,
+ } from "../utils/public-commercial-labels";
+ import classes from "./sections.module.css";
+ 
+ function CommercialStepIcon({ kind }: { kind: "platform" | "guide" | "launch" }) {
+   return (
+     <span className={classes.commercialStepIcon} aria-hidden="true">
+       {kind === "platform" ? (
+         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75">
+           <rect x="3" y="4" width="18" height="14" rx="2" />
+           <path d="M8 20h8" strokeLinecap="round" />
+@@ -28,75 +30,97 @@ function CommercialStepIcon({ kind }: { kind: "platform" | "guide" | "launch" })
+       {kind === "guide" ? (
+         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75">
+           <path d="M4 6h16M4 12h10M4 18h14" strokeLinecap="round" />
+         </svg>
+       ) : null}
+       {kind === "launch" ? (
+         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75">
+           <path d="M5 17l7-7 7 7" strokeLinecap="round" strokeLinejoin="round" />
+           <path d="M12 10V4" strokeLinecap="round" />
+         </svg>
+       ) : null}
+     </span>
+   );
+ }
+ 
+ export function CommercialSection() {
+   const { eyebrow, title, lead, steps } = COMMERCIAL_SECTION;
+   const reducedMotion = usePrefersReducedMotion();
+   const { ref, inView } = useInView<HTMLElement>({ threshold: 0.18, once: true });
+   const catalogQuery = usePublicCommercialCatalog();
++  const trialRegistration = usePublicTrialRegistration();
++  const trialHref = trialRegistration.ready ? buildOperationsTrialRegistrationUrl() : null;
+ 
+   return (
+     <section
+       ref={ref}
+       id="comercial"
+       className={`${shared.section} ${classes.commercialSection}`}
+       aria-labelledby="commercial-title"
+       data-testid="commercial-section"
+       data-in-view={inView ? "true" : "false"}
+       data-reduced={reducedMotion ? "true" : "false"}
+     >
+       <div className={shared.sectionInner}>
+         <header className={classes.commercialIntro}>
+           <p className={shared.eyebrow}>{eyebrow}</p>
+           <h2 id="commercial-title" className={shared.title}>
+             {title}
+           </h2>
+           <p className={`${shared.lead} ${classes.commercialLead}`}>{lead}</p>
+         </header>
+ 
+         <ol className={classes.commercialSteps} aria-label="Proceso de incorporación">
+           {steps.map((step, index) => (
+             <li key={step.id} className={classes.commercialStep}>
+               <CommercialStepIcon kind={step.icon} />
+               <div className={classes.commercialStepBody}>
+                 <h3 className={classes.commercialStepTitle}>{step.title}</h3>
+                 <p className={classes.commercialStepDescription}>{step.description}</p>
+               </div>
+               {index < steps.length - 1 ? (
+                 <span className={classes.commercialStepDivider} aria-hidden="true" />
+               ) : null}
+             </li>
+           ))}
+         </ol>
+ 
++        {trialHref ? (
++          <article className={classes.commercialPlanCard} data-testid="trial-registration-cta-card">
++            <header className={classes.commercialPlanCardHeader}>
++              <h3 className={classes.commercialPlanName}>Prueba gratuita</h3>
++              <p className={classes.commercialBillingNote}>
++                {HERO_CONTENT.ctaTrial.label} — {HERO_CONTENT.ctaTrial.note}
++              </p>
++            </header>
++            <footer className={classes.commercialPlanCardFooter}>
++              <a
++                className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
++                href={trialHref}
++                onClick={() => trackMarketingEvent("cta_trial_click", { location: "commercial" })}
++              >
++                Empezar prueba
++              </a>
++            </footer>
++          </article>
++        ) : null}
++
+         <div className={classes.commercialPlansGrid}>
+           {catalogQuery.isLoading ? (
+             <article className={classes.commercialPlanCard} data-testid="public-plans-loading">
+               <TextFallback message="Cargando planes disponibles…" />
+             </article>
+           ) : null}
+ 
+           {!catalogQuery.isLoading && (catalogQuery.isError || !catalogQuery.enabled) ? (
+             <article className={classes.commercialPlanCard} data-testid="public-plans-unavailable">
+               <TextFallback message="Los planes no están disponibles en este momento. Podés solicitar una propuesta comercial." />
+             </article>
+           ) : null}
+ 
+           {!catalogQuery.isLoading && !catalogQuery.isError && catalogQuery.data?.plans.length === 0 ? (
+             <article className={classes.commercialPlanCard} data-testid="public-plans-empty">
+               <TextFallback message="Por el momento no hay ofertas públicas. Contactanos para una propuesta." />
+             </article>
+           ) : null}
+ 
+           {catalogQuery.data?.plans.map((offering, index) => (
+diff --git a/website/src/sections/HeroSection.tsx b/website/src/sections/HeroSection.tsx
+index 1f043b7bf..92de61ff5 100644
+--- a/website/src/sections/HeroSection.tsx
++++ b/website/src/sections/HeroSection.tsx
+@@ -1,58 +1,78 @@
+ import { useEffect } from "react";
+ import { trackMarketingEvent } from "../analytics/marketing-events";
+ import { SectionGuideCurve } from "../components/SectionGuideCurve";
++import { buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
+ import { HERO_CONTENT } from "../content/landing-content";
++import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
+ import shared from "../styles/landing-shared.module.css";
+ import { ProblemChaosRoadmap } from "./problem/ProblemChaosRoadmap";
+ import classes from "./sections.module.css";
+ 
+ export function HeroSection() {
++  const trialRegistration = usePublicTrialRegistration();
++  const trialHref = trialRegistration.ready ? buildOperationsTrialRegistrationUrl() : null;
++
+   useEffect(() => {
+     trackMarketingEvent("landing_view");
+   }, []);
+ 
+   return (
+     <>
+       <section
+         className={`${shared.section} ${classes.hero} ${classes.heroScene}`}
+         aria-labelledby="hero-title"
+       >
+         <div className={shared.sectionInner}>
+           <div className={classes.heroSplit}>
+             <div className={classes.heroCopy}>
+               <p className={shared.eyebrow}>{HERO_CONTENT.eyebrow}</p>
+               <h1 id="hero-title" className={shared.title}>
+                 {HERO_CONTENT.title}
+               </h1>
+               <p className={`${shared.lead} ${classes.heroLeadShort} ${classes.heroLeadAlign}`}>
+                 {HERO_CONTENT.lead}
+               </p>
+               <div className={classes.heroActions}>
+                 <a
+                   className={shared.btnPrimary}
+                   href={HERO_CONTENT.ctaPrimary.href}
+                   onClick={() => trackMarketingEvent("cta_demo_click", { location: "hero" })}
+                 >
+                   {HERO_CONTENT.ctaPrimary.label}
+                 </a>
+                 <a
+                   className={shared.btnGhost}
+                   href={HERO_CONTENT.ctaSecondary.href}
+                   onClick={() =>
+                     trackMarketingEvent("cta_how_it_works_click", { location: "hero" })
+                   }
+                 >
+                   {HERO_CONTENT.ctaSecondary.label}
+                 </a>
++                {trialHref ? (
++                  <a
++                    className={shared.btnGhost}
++                    href={trialHref}
++                    data-testid="hero-trial-cta"
++                    onClick={() => trackMarketingEvent("cta_trial_click", { location: "hero" })}
++                  >
++                    {HERO_CONTENT.ctaTrial.label}
++                  </a>
++                ) : null}
+               </div>
++              {trialHref ? (
++                <p className={classes.heroTrialNote} data-testid="hero-trial-note">
++                  {HERO_CONTENT.ctaTrial.note}
++                </p>
++              ) : null}
+             </div>
+             <div className={classes.heroChaos}>
+               <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />
+             </div>
+           </div>
+         </div>
+       </section>
+       <SectionGuideCurve variant="hero" />
+     </>
+   );
+ }
+diff --git a/website/src/sections/sections.module.css b/website/src/sections/sections.module.css
+index 7cd8392e7..7dfac3618 100644
+--- a/website/src/sections/sections.module.css
++++ b/website/src/sections/sections.module.css
+@@ -1,33 +1,39 @@
+ .hero {
+   padding-top: clamp(2rem, 6vw, 4rem);
+   padding-bottom: clamp(2.5rem, 7vw, 5rem);
+ }
+ 
+ .heroActions {
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: center;
+   gap: 0.75rem;
+   margin-top: 1.75rem;
+ }
+ 
++.heroTrialNote {
++  margin: 0.5rem 0 0;
++  font-size: 0.875rem;
++  color: var(--landing-muted, #5c6670);
++}
++
+ .heroSplit {
+   display: flex;
+   flex-direction: column;
+   gap: clamp(2rem, 5vw, 3rem);
+ }
+ 
+ @media (min-width: 1024px) {
+   .heroSplit {
+     display: grid;
+     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+     align-items: center;
+     gap: clamp(1.25rem, 3vw, 2.5rem);
+   }
+ }
+ 
+ .heroCopy {
+   text-align: left;
+ }
+ 
+ .heroCopy .heroActions {
+diff --git a/website/vite-plugins/home-prerender-html.ts b/website/vite-plugins/home-prerender-html.ts
+index c9bc31fb5..c57c1f814 100644
+--- a/website/vite-plugins/home-prerender-html.ts
++++ b/website/vite-plugins/home-prerender-html.ts
+@@ -1,57 +1,61 @@
+ import { EDITORIAL_INDEX_PATH } from "../src/content/editorial/index-path";
+ import {
+   buildHomeJsonLd,
+   LANDING_FAQ,
+   LANDING_INTERNAL_LINKS,
+   LANDING_PDR_FRAMEWORK,
+   LANDING_PRERENDER_ANCHORS,
+   LANDING_PRERENDER_FALLBACK,
+   LANDING_PUBLIC_CONTACT_EMAIL,
+ } from "../src/content/landing-editorial";
++import { buildOperationsTrialRegistrationUrl } from "../src/config/operations-app-url";
+ import { COMMERCIAL_SECTION, HERO_CONTENT, SITUATIONS_SUPPORTING_TEXT } from "../src/content/landing-content";
+ import {
+   renderLandingCommercialFeaturesHtml,
+   renderLandingFaqHtml,
+   renderLandingPdrHtml,
+ } from "../src/content/landing-prerender-blocks";
+ 
+ function escapeHtml(value: string): string {
+   return value
+     .replaceAll("&", "&amp;")
+     .replaceAll("<", "&lt;")
+     .replaceAll(">", "&gt;")
+     .replaceAll('"', "&quot;");
+ }
+ 
+ /** HTML semántico inicial para crawlers y fallback sin JS (fuente única: landing-content + landing-editorial). */
+ export function buildHomePrerenderHtml(): string {
+   return `<article id="home-seo-prerender" data-home-seo-prerender class="home-seo-prerender">
+   <header>
+     <p>${escapeHtml(HERO_CONTENT.eyebrow)}</p>
+     <h1>${escapeHtml(HERO_CONTENT.title)}</h1>
+     <p>${escapeHtml(HERO_CONTENT.lead)}</p>
+     <p>
+       <a href="${escapeHtml(HERO_CONTENT.ctaPrimary.href)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
+       ·
+       <a href="${escapeHtml(HERO_CONTENT.ctaSecondary.href)}">${escapeHtml(HERO_CONTENT.ctaSecondary.label)}</a>
++      ·
++      <a href="${escapeHtml(buildOperationsTrialRegistrationUrl())}">${escapeHtml(HERO_CONTENT.ctaTrial.label)}</a>
+     </p>
++    <p>${escapeHtml(HERO_CONTENT.ctaTrial.note)}</p>
+   </header>
+   <section aria-labelledby="home-prerender-pdr">
+     <h2 id="home-prerender-pdr">${escapeHtml(LANDING_PDR_FRAMEWORK.sectionTitle)}</h2>
+     <p>${escapeHtml(LANDING_PDR_FRAMEWORK.intro)}</p>
+ ${renderLandingPdrHtml()}
+   </section>
+   <section aria-labelledby="home-prerender-audience">
+     <h2 id="home-prerender-audience">Para quién está pensado</h2>
+     <p>${escapeHtml(SITUATIONS_SUPPORTING_TEXT)}</p>
+     <p><a href="${escapeHtml(LANDING_INTERNAL_LINKS.limpieza)}">Software para empresas de limpieza</a></p>
+   </section>
+   <section aria-labelledby="home-prerender-commercial">
+     <h2 id="home-prerender-commercial">${escapeHtml(COMMERCIAL_SECTION.title)}</h2>
+     <p>${escapeHtml(COMMERCIAL_SECTION.lead)}</p>
+     <ul>
+ ${renderLandingCommercialFeaturesHtml()}
+     </ul>
+   </section>
+   <section id="${escapeHtml(LANDING_PRERENDER_ANCHORS.comoFunciona)}" aria-labelledby="home-prerender-como-funciona">
+     <h2 id="home-prerender-como-funciona">${escapeHtml(LANDING_PRERENDER_FALLBACK.comoFunciona.title)}</h2>

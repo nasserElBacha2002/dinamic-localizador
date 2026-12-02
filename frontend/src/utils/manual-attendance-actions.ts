@@ -25,6 +25,7 @@ export function resolveManualAttendanceActions(
   options: {
     permissions: readonly string[] | undefined;
     allowManualAttendanceCorrections: boolean;
+    expiredTrialReadOnly?: boolean;
   },
 ): ManualAttendanceAction[] {
   if (!options.allowManualAttendanceCorrections) {
@@ -81,7 +82,11 @@ export function resolveManualAttendanceActions(
     });
   }
 
-  return actions;
+  if (!options.expiredTrialReadOnly) {
+    return actions;
+  }
+
+  return actions.filter((action) => action.key === "register-check-out" && hasArrival);
 }
 
 export function registrationSourceLabel(

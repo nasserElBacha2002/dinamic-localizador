@@ -84,8 +84,10 @@ export function buildHomeHeadSnippets(): string {
 <script type="application/ld+json">${jsonLd}</script>`;
 }
 
-/** Sin ocultar el prerender por tener JS: solo estilos de fallback legible. */
-export const HOME_PRERENDER_STYLE_SNIPPET = `<style>
+/** Con JS: ocultar antes del primer paint; sin JS: fallback legible (mismo patrón que cleaning/privacidad). */
+export const HOME_PRERENDER_STYLE_SNIPPET = `<script>document.documentElement.classList.add("has-js");</script>
+<style>
+  html.has-js #home-seo-prerender { display: none !important; }
   .home-seo-prerender { font-family: Inter, system-ui, sans-serif; color: #082433; max-width: 42rem; margin: 2rem auto; padding: 0 1rem 2rem; line-height: 1.55; }
   .home-seo-prerender a { color: #ff5a00; }
   .home-seo-prerender h2 { font-size: 1.35rem; margin: 1.75rem 0 0.75rem; }

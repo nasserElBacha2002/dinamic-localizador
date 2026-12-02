@@ -85,10 +85,20 @@ export function assertHomeJsonLdInHtml(html: string): void {
   }
 }
 
-/** Prerender no debe ocultarse solo por clase has-js (requisito DIN-471). */
+/** Sin JS el bloque debe seguir visible: no ocultar en la regla base `.home-seo-prerender`. */
 export function assertHomePrerenderNotHiddenByDefaultCss(html: string): void {
-  if (/has-js\s*#home-seo-prerender\s*\{\s*display\s*:\s*none/i.test(html)) {
-    throw new Error("El prerender de home no debe ocultarse con html.has-js");
+  if (/\b\.home-seo-prerender\s*\{[^}]*display\s*:\s*none/i.test(html)) {
+    throw new Error("El prerender de home no debe ocultarse en la regla base .home-seo-prerender");
+  }
+}
+
+/** Evita flash del artículo estático al refrescar con JS habilitado. */
+export function assertHomePrerenderHiddenWhenJsEnabled(html: string): void {
+  if (!html.includes('document.documentElement.classList.add("has-js")')) {
+    throw new Error("Falta bootstrap has-js en el head del home");
+  }
+  if (!/html\.has-js\s*#home-seo-prerender\s*\{\s*display\s*:\s*none/i.test(html)) {
+    throw new Error("Falta ocultar #home-seo-prerender cuando html.has-js");
   }
 }
 

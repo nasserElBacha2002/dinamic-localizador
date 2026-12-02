@@ -1,3 +1,4 @@
+import { EDITORIAL_INDEX_PATH } from "../src/content/editorial/index-path";
 import {
   buildHomeJsonLd,
   LANDING_FAQ,
@@ -74,6 +75,8 @@ ${renderLandingFaqHtml()}
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.solicitarDemo)}">Solicitar demo</a>
     ·
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.privacidad)}">Privacidad</a>
+    ·
+    <a href="${EDITORIAL_INDEX_PATH}">Recursos</a>
   </nav>
 </article>`;
 }

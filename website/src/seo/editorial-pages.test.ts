@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { EDITORIAL_INDEX_PATH, editorialPages, editorialPath } from "../content/editorial";
 import { LANDING_INTERNAL_LINKS } from "../content/landing-editorial";
+import { GA4_MEASUREMENT_ID, GOOGLE_ADS_ID, GTAG_SCRIPT_SRC } from "../analytics/gtag-snippet";
 import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage } from "../../vite-plugins/editorial-html";
 import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 
@@ -50,7 +51,16 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       assert.equal(doc.querySelectorAll('link[rel="canonical"]').length, 1);
       assert.equal(doc.querySelector('link[rel="canonical"]')?.getAttribute("href"), `${origin}${path}`);
       assert.equal(doc.querySelector('meta[property="og:url"]')?.getAttribute("content"), `${origin}${path}`);
-      assert.equal(doc.querySelectorAll('script:not([type="application/ld+json"])').length, 0);
+      const scripts = [...doc.querySelectorAll('script:not([type="application/ld+json"])')];
+      assert.equal(scripts.length, 3, path);
+      assert.equal(scripts[0]?.hasAttribute("data-dop-gtag-loader"), true, path);
+      const boot = scripts[0]?.textContent ?? "";
+      assert.ok(boot.includes("consent','default'"), path);
+      assert.ok(boot.includes("ads_data_redaction"), path);
+      assert.ok(boot.indexOf("consent','update'") < boot.indexOf(`'config',${JSON.stringify(GA4_MEASUREMENT_ID)}`), path);
+      assert.ok(boot.includes(GOOGLE_ADS_ID), path);
+      assert.equal(scripts[1]?.getAttribute("src"), GTAG_SCRIPT_SRC, path);
+      assert.equal(scripts[2]?.getAttribute("src"), "/marketing/cookie-consent.js", path);
       assert.ok(!doc.querySelector("main [hidden], main [style], article [aria-hidden]"), path);
       assert.equal(doc.querySelectorAll('meta[name="robots"]').length, 0);
       const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent);

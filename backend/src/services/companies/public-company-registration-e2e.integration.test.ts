@@ -25,7 +25,12 @@ describeDatabaseIntegration("public company registration e2e (SQL)", () => {
   before(async () => {
     await setupDatabaseIntegration();
     await connectDatabase();
-    await seedBillingLaunchPlan();
+    const seeded = await seedBillingLaunchPlan();
+    const { billingPlanRepository } = await import("../../repositories/billing/billing-plan.repository");
+    await billingPlanRepository.updateMetadata(seeded.planId, {
+      isActive: true,
+      isPublicForNewSubscription: true,
+    });
     if (!publicCommercialCheckoutConfig.isSimulationEnabled()) {
       throw new Error("Public checkout simulation must be enabled for integration E2E");
     }

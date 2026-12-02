@@ -198,6 +198,7 @@ export const assertExistingSubscriptionCreateMatchesSnapshot = (
   terms: BillingSubscriptionTerm[],
   termAdminRequestKey: string,
   snapshot: AdminSubscriptionCreateSnapshot,
+  termContractKind?: import("../../constants/billing-contract-kind").BillingContractKind | null,
 ): BillingSubscriptionTerm | null => {
   const expectedSubscriptionDigest = computeAdminSubscriptionCreateDigest(snapshot);
   if (subscription.adminRequestIdempotencyDigest) {
@@ -251,6 +252,7 @@ export const assertExistingSubscriptionCreateMatchesSnapshot = (
     billingPlanPriceId: snapshot.billingPlanPriceId,
     commercialReference: null,
     commercialBenefit: null,
+    contractKind: termContractKind,
   });
 
   return term;

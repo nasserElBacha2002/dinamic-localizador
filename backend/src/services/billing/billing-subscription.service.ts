@@ -586,6 +586,7 @@ export const billingSubscriptionService = {
             terms,
             termAdminRequestKey ?? subscriptionAdminRequestKey,
             createSnapshot,
+            termContractKind,
           );
           if (matchedTerm) {
             if (ownsTransaction) {
@@ -753,6 +754,7 @@ export const billingSubscriptionService = {
               terms,
               termAdminRequestKey ?? subscriptionAdminRequestKey,
               createSnapshot,
+              termContractKind,
             );
             if (matchedTerm) {
               return { ...existing, terms: [matchedTerm], idempotentReplay: true };
@@ -902,21 +904,6 @@ export const billingSubscriptionService = {
         );
       }
 
-      if (termAdminRequestKey) {
-        const existingTerm = await billingSubscriptionTermRepository.findBySubscriptionAdminRequestKey(
-          input.subscriptionId,
-          termAdminRequestKey,
-          transaction,
-        );
-        if (existingTerm) {
-          assertExistingTermMatchesSnapshot(existingTerm, termSnapshot);
-          if (ownsTransaction) {
-            await transaction.commit();
-          }
-          return { ...existingTerm, idempotentReplay: true };
-        }
-      }
-
       const previousTerm =
         await billingSubscriptionTermRepository.findTermForCommercialTransitionInTransaction(
           transaction,
@@ -924,12 +911,6 @@ export const billingSubscriptionService = {
           input.effectiveFrom,
         );
       const previousKind = previousTerm?.contractKind ?? null;
-
-      await billingSubscriptionTermRepository.closeTermsBeforeEffectiveInTransaction(transaction, {
-        billingSubscriptionId: subscription.id,
-        effectiveTo: input.effectiveFrom,
-      });
-
       const nextKind = inferDefaultContractKindForNewTerm({
         explicitKind: input.contractKind,
         previousKind,
@@ -950,15 +931,33 @@ export const billingSubscriptionService = {
           ? new Date(subscription.effectiveTo)
           : null;
 
-      const subscriptionPeriodForValidation = {
-        effectiveFrom: subscription.effectiveFrom,
-        effectiveTo: projectedSubscriptionEnd,
-      };
-
       const effectiveTo = resolveTermEffectiveTo(
         { effectiveTo: projectedSubscriptionEnd },
         input.effectiveTo,
       );
+      termSnapshot.contractKind = resolvedContractKind;
+      termSnapshot.effectiveTo = effectiveTo;
+
+      if (termAdminRequestKey) {
+        const existingTerm = await billingSubscriptionTermRepository.findBySubscriptionAdminRequestKey(
+          input.subscriptionId,
+          termAdminRequestKey,
+          transaction,
+        );
+        if (existingTerm) {
+          assertExistingTermMatchesSnapshot(existingTerm, termSnapshot);
+          if (ownsTransaction) {
+            await transaction.commit();
+          }
+          return { ...existingTerm, idempotentReplay: true };
+        }
+      }
+
+      await billingSubscriptionTermRepository.closeTermsBeforeEffectiveInTransaction(transaction, {
+        billingSubscriptionId: subscription.id,
+        effectiveTo: input.effectiveFrom,
+      });
+
       validateEffectiveRange(input.effectiveFrom, effectiveTo);
 
       const overlapping = await billingSubscriptionTermRepository.findOverlappingInTransaction(

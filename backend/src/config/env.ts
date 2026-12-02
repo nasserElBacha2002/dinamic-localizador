@@ -36,6 +36,12 @@ reinstallEphemeralDbEnvFromTestCredentials();
 
 resolveGoogleApplicationCredentialsPath();
 
+/** Blank Compose defaults (`${VAR:-}`) stay unset instead of failing UUID validation. */
+export const publicRegistrationActorUserIdSchema = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().uuid().optional(),
+);
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -124,8 +130,11 @@ const envSchema = z
     MARKETING_DEMO_DEDUP_WINDOW_MINUTES: z.coerce.number().int().positive().default(30),
     /** Enables simulated checkout for public company registration (never active in production). */
     PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
-    /** Optional actor for public registration provisioning (otherwise first active platform admin). */
-    PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
+    /**
+     * Optional actor for public registration provisioning (otherwise first active platform admin).
+     * Blank compose defaults stay unset.
+     */
+    PUBLIC_REGISTRATION_ACTOR_USER_ID: publicRegistrationActorUserIdSchema,
     /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */
     PUBLIC_TRIAL_REGISTRATION_ENABLED: z.stringbool().default(false),
     PUBLIC_TRIAL_DURATION_DAYS: z.coerce.number().int().positive().max(90).default(15),

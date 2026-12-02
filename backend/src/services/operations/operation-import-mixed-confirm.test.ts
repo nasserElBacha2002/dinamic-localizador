@@ -14,8 +14,16 @@ import { operationShiftVersionRepository } from "../../repositories/operations/o
 import { serviceRepository } from "../../repositories/locations/service.repository";
 import { recurringWorkdayMaterializationService } from "../workdays/recurring-workday-materialization.service";
 import { recurringWorkdaySyncService } from "../workdays/recurring-workday-sync.service";
+import { OPERATION_IMPORT_FUTURE } from "../../test-helpers/operation-import-future-dates";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import { operationImportService } from "./operation-import.service";
+
+const FUTURE_ISO = OPERATION_IMPORT_FUTURE.iso;
+const FUTURE_ISO_PLUS_9 = OPERATION_IMPORT_FUTURE.isoPlus9Days;
+const FUTURE_ISO_PLUS_19 = OPERATION_IMPORT_FUTURE.isoPlus19Days;
+const FUTURE_START_UTC = OPERATION_IMPORT_FUTURE.scheduledStartUtc;
+const FUTURE_END_UTC = OPERATION_IMPORT_FUTURE.scheduledEndUtc;
+const multiShiftGroupKey = (serviceId: string) => `${serviceId}|${FUTURE_ISO}|MULTI_SHIFT`;
 
 const COMPANY_ID = "company-mixed-import";
 const SERVICE_ID = "service-213";
@@ -132,7 +140,7 @@ describe("operationImportService mixed canonical confirm", () => {
       operationId: "operation-recurring",
       scheduleSource: "COMPANY",
       timezone: DEFAULT_COMPANY_OPERATIONAL_SETTINGS.operationTimezone,
-      validFrom: "2026-12-01",
+      validFrom: FUTURE_ISO,
       validUntil: null,
       version: 1,
       days: customScheduleDays,
@@ -158,8 +166,8 @@ describe("operationImportService mixed canonical confirm", () => {
           id: "operation-one-time",
           serviceId: SERVICE_ID,
           operationKind: "ONE_TIME",
-          scheduledStart: "2026-12-01T23:30:00.000Z",
-          scheduledEnd: "2026-12-02T06:00:00.000Z",
+          scheduledStart: FUTURE_START_UTC,
+          scheduledEnd: FUTURE_END_UTC,
           earlyToleranceMinutes: 15,
           lateToleranceMinutes: 15,
           earlyToleranceSource: "COMPANY_DEFAULT",
@@ -212,7 +220,7 @@ describe("operationImportService mixed canonical confirm", () => {
       id: "shift-version-1",
       companyId: COMPANY_ID,
       operationShiftId: "shift-1",
-      effectiveFrom: "2026-12-01",
+      effectiveFrom: FUTURE_ISO,
       effectiveUntil: null,
       startTime: "06:00",
       endTime: "14:00",
@@ -226,8 +234,8 @@ describe("operationImportService mixed canonical confirm", () => {
         operationImportService.confirm(COMPANY_ID, [
           {
             serviceId: SERVICE_ID,
-            scheduledStart: "2026-12-01T23:30:00.000Z",
-            scheduledEnd: "2026-12-02T06:00:00.000Z",
+            scheduledStart: FUTURE_START_UTC,
+            scheduledEnd: FUTURE_END_UTC,
             earlyToleranceMinutes: 15,
             lateToleranceMinutes: 15,
             earlyToleranceSource: "COMPANY_DEFAULT",
@@ -236,9 +244,9 @@ describe("operationImportService mixed canonical confirm", () => {
           {
             operationKind: "RECURRING",
             scheduleMode: "MULTI_SHIFT",
-            multiShiftGroupKey: `${SERVICE_ID}|2026-12-01|MULTI_SHIFT`,
+            multiShiftGroupKey: multiShiftGroupKey(SERVICE_ID),
             serviceId: SERVICE_ID,
-            validFrom: "2026-12-01",
+            validFrom: FUTURE_ISO,
             validUntil: null,
             scheduleSource: "COMPANY",
             shift: {
@@ -256,9 +264,9 @@ describe("operationImportService mixed canonical confirm", () => {
           {
             operationKind: "RECURRING",
             scheduleMode: "MULTI_SHIFT",
-            multiShiftGroupKey: `${SERVICE_ID}|2026-12-01|MULTI_SHIFT`,
+            multiShiftGroupKey: multiShiftGroupKey(SERVICE_ID),
             serviceId: SERVICE_ID,
-            validFrom: "2026-12-01",
+            validFrom: FUTURE_ISO,
             validUntil: null,
             scheduleSource: "COMPANY",
             shift: {
@@ -309,8 +317,8 @@ describe("operationImportService mixed canonical confirm", () => {
           id: "operation-one-time",
           serviceId: SERVICE_ID,
           operationKind: "ONE_TIME",
-          scheduledStart: "2026-12-01T23:30:00.000Z",
-          scheduledEnd: "2026-12-02T06:00:00.000Z",
+          scheduledStart: FUTURE_START_UTC,
+          scheduledEnd: FUTURE_END_UTC,
           earlyToleranceMinutes: 15,
           lateToleranceMinutes: 15,
           earlyToleranceSource: "COMPANY_DEFAULT",
@@ -359,7 +367,7 @@ describe("operationImportService mixed canonical confirm", () => {
       id: "shift-version-1",
       companyId: COMPANY_ID,
       operationShiftId: "shift-1",
-      effectiveFrom: "2026-12-01",
+      effectiveFrom: FUTURE_ISO,
       effectiveUntil: null,
       startTime: "06:00",
       endTime: "14:00",
@@ -371,8 +379,8 @@ describe("operationImportService mixed canonical confirm", () => {
     const result = await operationImportService.confirm(COMPANY_ID, [
       {
         serviceId: SERVICE_ID,
-        scheduledStart: "2026-12-01T23:30:00.000Z",
-        scheduledEnd: "2026-12-02T06:00:00.000Z",
+        scheduledStart: FUTURE_START_UTC,
+        scheduledEnd: FUTURE_END_UTC,
         earlyToleranceMinutes: 15,
         lateToleranceMinutes: 15,
         earlyToleranceSource: "COMPANY_DEFAULT",
@@ -382,7 +390,7 @@ describe("operationImportService mixed canonical confirm", () => {
         operationKind: "RECURRING",
         scheduleMode: "SINGLE",
         serviceId: SERVICE_ID,
-        validFrom: "2026-12-10",
+        validFrom: FUTURE_ISO_PLUS_9,
         validUntil: null,
         scheduleSource: "COMPANY",
         earlyToleranceMinutes: 15,
@@ -393,9 +401,9 @@ describe("operationImportService mixed canonical confirm", () => {
       {
         operationKind: "RECURRING",
         scheduleMode: "MULTI_SHIFT",
-        multiShiftGroupKey: `${SERVICE_ID}|2026-12-20|MULTI_SHIFT`,
+        multiShiftGroupKey: `${SERVICE_ID}|${FUTURE_ISO_PLUS_19}|MULTI_SHIFT`,
         serviceId: SERVICE_ID,
-        validFrom: "2026-12-20",
+        validFrom: FUTURE_ISO_PLUS_19,
         validUntil: null,
         scheduleSource: "COMPANY",
         shift: {
@@ -413,9 +421,9 @@ describe("operationImportService mixed canonical confirm", () => {
       {
         operationKind: "RECURRING",
         scheduleMode: "MULTI_SHIFT",
-        multiShiftGroupKey: `${SERVICE_ID}|2026-12-20|MULTI_SHIFT`,
+        multiShiftGroupKey: `${SERVICE_ID}|${FUTURE_ISO_PLUS_19}|MULTI_SHIFT`,
         serviceId: SERVICE_ID,
-        validFrom: "2026-12-20",
+        validFrom: FUTURE_ISO_PLUS_19,
         validUntil: null,
         scheduleSource: "COMPANY",
         shift: {
@@ -449,8 +457,8 @@ describe("operationImportService mixed canonical confirm", () => {
         id: "operation-one-time",
         serviceId: SERVICE_ID,
         operationKind: "ONE_TIME",
-        scheduledStart: "2026-12-01T23:30:00.000Z",
-        scheduledEnd: "2026-12-02T06:00:00.000Z",
+        scheduledStart: FUTURE_START_UTC,
+        scheduledEnd: FUTURE_END_UTC,
         earlyToleranceMinutes: 15,
         lateToleranceMinutes: 15,
         earlyToleranceSource: "COMPANY_DEFAULT",
@@ -486,8 +494,8 @@ describe("operationImportService mixed canonical confirm", () => {
         operationImportService.confirm(COMPANY_ID, [
           {
             serviceId: SERVICE_ID,
-            scheduledStart: "2026-12-01T23:30:00.000Z",
-            scheduledEnd: "2026-12-02T06:00:00.000Z",
+            scheduledStart: FUTURE_START_UTC,
+            scheduledEnd: FUTURE_END_UTC,
             earlyToleranceMinutes: 15,
             lateToleranceMinutes: 15,
             earlyToleranceSource: "COMPANY_DEFAULT",
@@ -497,7 +505,7 @@ describe("operationImportService mixed canonical confirm", () => {
             operationKind: "RECURRING",
             scheduleMode: "SINGLE",
             serviceId: SERVICE_ID,
-            validFrom: "2026-12-10",
+            validFrom: FUTURE_ISO_PLUS_9,
             validUntil: null,
             scheduleSource: "COMPANY",
             earlyToleranceMinutes: 15,

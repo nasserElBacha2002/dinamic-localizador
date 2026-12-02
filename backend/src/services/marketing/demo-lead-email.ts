@@ -46,6 +46,7 @@ export function buildDemoLeadEmail(input: {
     ...(input.lead.serviceLocations
       ? [formatLine("Servicios / ubicaciones", input.lead.serviceLocations)]
       : []),
+    ...(input.lead.selectedPlanId ? [formatLine("Plan seleccionado", input.lead.selectedPlanId)] : []),
     "",
     formatLine("Recibida", submittedLabel),
   ];
@@ -60,6 +61,9 @@ export function buildDemoLeadEmail(input: {
     ...(input.lead.phone ? [["Teléfono / WhatsApp", input.lead.phone] as const] : []),
     ...(input.lead.serviceLocations
       ? [["Servicios / ubicaciones", input.lead.serviceLocations] as const]
+      : []),
+    ...(input.lead.selectedPlanId
+      ? [["Plan seleccionado", input.lead.selectedPlanId] as const]
       : []),
     ["Recibida", submittedLabel],
   ] as const;

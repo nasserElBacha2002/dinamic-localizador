@@ -10,6 +10,7 @@ import {
 } from "../../constants/attendance-notification";
 import { WHATSAPP_RESULT_CODES } from "../../constants/whatsapp-observability";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 
 type EnvConfig = typeof import("../../config/env").env;
 
@@ -81,6 +82,7 @@ const configureTwilioEnv = (env: EnvConfig): void => {
 describe("attendanceReminderService", () => {
   beforeEach(async () => {
     setupUnitTestEnv();
+    await mockCommercialOperationalAccessAllowAll();
     const { attendanceNotificationRepository } = await import(
       "../../repositories/admin-alerts/attendance-notification.repository"
     );

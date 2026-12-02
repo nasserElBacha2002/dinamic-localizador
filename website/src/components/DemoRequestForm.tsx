@@ -6,6 +6,7 @@ import { trackMarketingEvent } from "../analytics/marketing-events";
 import { isDemoSubmitEnabled, submitDemoRequest } from "../api/demo-request.api";
 import { EMPLOYEE_COUNT_RANGES } from "../content/landing-content";
 import { PRIVACY_POLICY_SEO } from "../content/privacy-policy-content";
+import { readSelectedCommercialPlan } from "../content/selected-commercial-plan";
 import { marketingDemoHoneypotValue } from "./demo-request-honeypot";
 import classes from "./demo-request-form.module.css";
 
@@ -72,6 +73,7 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
           ? values.serviceLocations.trim()
           : undefined,
         companyWebsite: marketingDemoHoneypotValue(values.leadHpToken, honeypotTouched),
+        selectedPlanId: readSelectedCommercialPlan(),
       });
       trackMarketingEvent("demo_form_submitted", { delivered: result.delivered });
       setSubmitState("success");

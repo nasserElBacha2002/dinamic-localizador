@@ -23,6 +23,7 @@ import {
   acquireTransactionAppLock,
   companyUserEmployeeLinkLockResource,
 } from "../../utils/sql-app-lock";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 import { commercialSeatQuotaService } from "../billing/commercial-seat-quota.service";
 import type { CommercialSeatAdmissionEvaluation } from "../../types/commercial-seat-quota";
 
@@ -90,6 +91,10 @@ export const employeeService = {
     let employee: Employee;
 
     try {
+      await commercialOperationalAccessService.assertCanMutateEmployeesInTransaction(
+        transaction,
+        companyId,
+      );
       admissionEvaluation = await commercialSeatQuotaService.evaluateActiveHeadcountAdmissionInTransaction({
         companyId,
         transaction,
@@ -168,6 +173,10 @@ export const employeeService = {
     let created!: Employee[];
 
     try {
+      await commercialOperationalAccessService.assertCanMutateEmployeesInTransaction(
+        transaction,
+        companyId,
+      );
       admissionEvaluation = await commercialSeatQuotaService.evaluateActiveHeadcountAdmissionInTransaction({
         companyId,
         transaction,
@@ -301,6 +310,10 @@ export const employeeService = {
       const reactivationDelta =
         intendsReactivation && !beforeUpdate.active ? 1 : 0;
       if (reactivationDelta > 0) {
+        await commercialOperationalAccessService.assertCanMutateEmployeesInTransaction(
+          transaction,
+          companyId,
+        );
         admissionEvaluation = await commercialSeatQuotaService.evaluateActiveHeadcountAdmissionInTransaction({
           companyId,
           transaction,

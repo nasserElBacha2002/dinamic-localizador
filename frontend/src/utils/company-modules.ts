@@ -239,6 +239,12 @@ export function getAdminNavItems({
 
   if (isPlatformAdmin) {
     items.push({ label: "Empresas de plataforma", path: "/platform/companies", section: "settings" });
+    items.push({ label: "Catálogo comercial", path: "/platform/billing/catalog", section: "settings" });
+    items.push({
+      label: "Suscripciones y contratos",
+      path: "/platform/billing/companies",
+      section: "settings",
+    });
     items.push({ label: "Estado de servidores", path: "/platform/servers", section: "settings" });
     if (isWhatsappObservabilityUiEnabled()) {
       items.push({

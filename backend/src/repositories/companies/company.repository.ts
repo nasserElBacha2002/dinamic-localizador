@@ -1,6 +1,7 @@
 import sql from "mssql";
 import { getPool } from "../../database/connection";
 import type { Company, CompanyStatus } from "../../types/company";
+import { buildSqlLikeContainsPattern } from "../../utils/sql-like-pattern";
 
 export type PlatformCompanyOwnerStatus = "ACTIVE" | "INVITED" | "NONE";
 
@@ -168,6 +169,50 @@ export const companyRepository = {
     `);
 
     return result.recordset.map((row) => mapListItem(row as Record<string, unknown>));
+  },
+
+  /** Platform admin autocomplete: search by name without loading the full tenant list. */
+  async listPlatformAdminLookups(query: {
+    search?: string;
+    limit?: number;
+    id?: string;
+  }): Promise<Array<{ id: string; name: string; status: CompanyStatus }>> {
+    const pool = getPool();
+    const request = pool.request().input("limit", sql.Int, query.limit ?? 10);
+    const filters = ["c.status <> 'DELETED'"];
+
+    if (query.id) {
+      request.input("id", sql.UniqueIdentifier, query.id);
+      filters.push("c.id = @id");
+    } else if (query.search) {
+      const pattern = buildSqlLikeContainsPattern(query.search, 200);
+      request.input("search", sql.NVarChar(202), pattern);
+      filters.push("c.name LIKE @search");
+    }
+
+    const result = await request.query(`
+      SELECT TOP (@limit)
+        c.id,
+        c.name,
+        c.status
+      FROM companies c
+      WHERE ${filters.join(" AND ")}
+      ORDER BY
+        CASE c.status
+          WHEN 'ACTIVE' THEN 0
+          WHEN 'PENDING_DELETION' THEN 1
+          WHEN 'DELETION_FAILED' THEN 2
+          WHEN 'DELETING' THEN 3
+          ELSE 4
+        END,
+        c.name ASC
+    `);
+
+    return result.recordset.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      status: String(row.status) as CompanyStatus,
+    }));
   },
 
   async create(

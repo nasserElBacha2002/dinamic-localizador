@@ -28,9 +28,12 @@ import {
   IMPORT_RECURRING_MULTI_SHIFT_MIXED_MODE_MESSAGE,
   IMPORT_RECURRING_MULTI_SHIFT_SHIFT_CODE_DUPLICATE_MESSAGE,
 } from "../../utils/operations/operation-import-multi-shift";
+import { OPERATION_IMPORT_FUTURE } from "../../test-helpers/operation-import-future-dates";
 
 const COMPANY_ID = "company-1";
-const FUTURE_DATE = "01/12/2026";
+const FUTURE_DATE = OPERATION_IMPORT_FUTURE.latin;
+const FUTURE_DATE_NEXT = OPERATION_IMPORT_FUTURE.latinNextDay;
+const FUTURE_DATE_ISO = OPERATION_IMPORT_FUTURE.iso;
 const CSV_FILE_NAME = "import.csv";
 const XLSX_FILE_NAME = "import.xlsx";
 
@@ -308,7 +311,7 @@ describe("operationImportService preview", () => {
     const legacyLocationHeader = "ti" + "enda";
     const result = await previewCsv(
       [legacyLocationHeader, "fecha_inicio", "fecha_fin"],
-      ["213", `${FUTURE_DATE} 20:30`, "02/12/2026 03:00"],
+      ["213", `${FUTURE_DATE} 20:30`, `${FUTURE_DATE_NEXT} 03:00`],
     );
 
     assert.equal(result.format, "legacy");
@@ -503,7 +506,7 @@ describe("operationImportService recurring preview", () => {
 
   const validRecurringRow = [
     "213",
-    "01/12/2026",
+    FUTURE_DATE,
     "",
     "20:30",
     "03:00",
@@ -530,7 +533,7 @@ describe("operationImportService recurring preview", () => {
     assert.equal(result.format, "recurring");
     assert.equal(row?.operationKind, "RECURRING");
     assert.equal(row?.status, "valid");
-    assert.equal(row?.validFrom, "2026-12-01");
+    assert.equal(row?.validFrom, FUTURE_DATE_ISO);
     assert.equal(row?.scheduleSource, "CUSTOM");
     assert.equal(row?.scheduleTimezone, defaultImportDefaults.operationTimezone);
     assert.equal(row?.earlyToleranceSource, "COMPANY_DEFAULT");
@@ -563,8 +566,8 @@ describe("operationImportService recurring preview", () => {
     mockServices();
     mockImportDefaults();
     const row = [...validRecurringRow];
-    row[1] = "10/12/2026";
-    row[2] = "01/12/2026";
+    row[1] = FUTURE_DATE;
+    row[2] = OPERATION_IMPORT_FUTURE.latinPreviousDay;
     const result = await operationImportService.previewFile(
       COMPANY_ID,
       buildCsvBuffer(recurringHeaders, row),
@@ -637,7 +640,7 @@ describe("operationImportService recurring preview", () => {
   it("rejects COMPANY when lunes is explicitly 0", async () => {
     mockServices();
     mockImportDefaults();
-    const row = ["213", "01/12/2026", "", "", "", "0", "", "", "", "", "", "", "COMPANY"];
+    const row = ["213", FUTURE_DATE, "", "", "", "0", "", "", "", "", "", "", "COMPANY"];
     const result = await operationImportService.previewFile(
       COMPANY_ID,
       buildCsvBuffer(recurringHeaders, row),
@@ -650,7 +653,7 @@ describe("operationImportService recurring preview", () => {
   it("rejects COMPANY when lunes is explicitly false", async () => {
     mockServices();
     mockImportDefaults();
-    const row = ["213", "01/12/2026", "", "", "", "false", "", "", "", "", "", "", "COMPANY"];
+    const row = ["213", FUTURE_DATE, "", "", "", "false", "", "", "", "", "", "", "COMPANY"];
     const result = await operationImportService.previewFile(
       COMPANY_ID,
       buildCsvBuffer(recurringHeaders, row),
@@ -663,7 +666,7 @@ describe("operationImportService recurring preview", () => {
   it("rejects COMPANY when lunes is explicitly enabled", async () => {
     mockServices();
     mockImportDefaults();
-    const row = ["213", "01/12/2026", "", "", "", "1", "", "", "", "", "", "", "COMPANY"];
+    const row = ["213", FUTURE_DATE, "", "", "", "1", "", "", "", "", "", "", "COMPANY"];
     const result = await operationImportService.previewFile(
       COMPANY_ID,
       buildCsvBuffer(recurringHeaders, row),
@@ -676,7 +679,7 @@ describe("operationImportService recurring preview", () => {
   it("accepts COMPANY when no custom schedule values are provided", async () => {
     mockServices(true);
     mockImportDefaults();
-    const row = ["213", "01/12/2026", "", "", "", "", "", "", "", "", "", "", "COMPANY"];
+    const row = ["213", FUTURE_DATE, "", "", "", "", "", "", "", "", "", "", "COMPANY"];
     const result = await operationImportService.previewFile(
       COMPANY_ID,
       buildCsvBuffer(recurringHeaders, row),
@@ -689,7 +692,7 @@ describe("operationImportService recurring preview", () => {
   it("keeps CUSTOM day flags for disabled weekdays", async () => {
     mockServices();
     mockImportDefaults();
-    const row = ["213", "01/12/2026", "", "09:00", "18:00", "0", "1", "0", "0", "0", "0", "0", "CUSTOM"];
+    const row = ["213", FUTURE_DATE, "", "09:00", "18:00", "0", "1", "0", "0", "0", "0", "0", "CUSTOM"];
     const result = await operationImportService.previewFile(
       COMPANY_ID,
       buildCsvBuffer(recurringHeaders, row),
@@ -705,7 +708,7 @@ describe("operationImportService recurring preview", () => {
     mockServices();
     mockImportDefaults();
     mock.method(operationRepository, "findExistingActiveRecurringKeys", async () =>
-      new Set([`${sampleService.id}|2026-12-01`]),
+      new Set([`${sampleService.id}|${FUTURE_DATE_ISO}`]),
     );
 
     const result = await operationImportService.previewFile(
@@ -769,7 +772,7 @@ describe("operationImportService recurring confirm", () => {
       {
         operationKind: "RECURRING",
         serviceId: sampleService.id,
-        validFrom: "2026-12-01",
+        validFrom: FUTURE_DATE_ISO,
         validUntil: null,
         scheduleSource: "CUSTOM",
         scheduleDays: WEEKDAYS.map((dayOfWeek, index) => ({
@@ -794,7 +797,7 @@ describe("operationImportService recurring confirm", () => {
     mock.method(serviceRepository, "listAllActive", async () => [sampleService]);
     mock.method(companyOperationalDefaultsResolver, "getImportDefaults", async () => defaultImportDefaults);
     mock.method(operationRepository, "findExistingActiveRecurringKeys", async () =>
-      new Set([`${sampleService.id}|2026-12-01`]),
+      new Set([`${sampleService.id}|${FUTURE_DATE_ISO}`]),
     );
 
     await assert.rejects(
@@ -803,7 +806,7 @@ describe("operationImportService recurring confirm", () => {
           {
             operationKind: "RECURRING",
             serviceId: sampleService.id,
-            validFrom: "2026-12-01",
+            validFrom: FUTURE_DATE_ISO,
             validUntil: null,
             scheduleSource: "CUSTOM",
             scheduleDays: WEEKDAYS.map((dayOfWeek, index) => ({
@@ -891,7 +894,7 @@ describe("operationImportService recurring MULTI_SHIFT preview", () => {
     weekdays?: string[];
   }): string[] => [
     "213",
-    input.validFrom ?? "01/12/2026",
+    input.validFrom ?? FUTURE_DATE,
     input.validUntil ?? "",
     input.start ?? "09:00",
     input.end ?? "18:00",
@@ -922,7 +925,10 @@ describe("operationImportService recurring MULTI_SHIFT preview", () => {
     assert.equal(result.summary.validRows, 2);
     assert.equal(result.summary.canConfirm, true);
     assert.equal(result.rows[0]?.scheduleMode, "MULTI_SHIFT");
-    assert.equal(result.rows[0]?.multiShiftGroupKey, `${sampleService.id}|2026-12-01|MULTI_SHIFT`);
+    assert.equal(
+      result.rows[0]?.multiShiftGroupKey,
+      `${sampleService.id}|${FUTURE_DATE_ISO}|MULTI_SHIFT`,
+    );
     assert.equal(result.rows[1]?.multiShiftGroupKey, result.rows[0]?.multiShiftGroupKey);
   });
 
@@ -960,8 +966,8 @@ describe("operationImportService recurring MULTI_SHIFT preview", () => {
     mockServices();
     mockImportDefaults();
     const result = await previewRows([
-      buildMultiShiftRow({ shiftCode: "MANANA", validFrom: "01/12/2026" }),
-      buildMultiShiftRow({ shiftCode: "TARDE", validFrom: "01/12/2026", start: "14:00", end: "22:00" }),
+      buildMultiShiftRow({ shiftCode: "MANANA", validFrom: FUTURE_DATE }),
+      buildMultiShiftRow({ shiftCode: "TARDE", validFrom: FUTURE_DATE, start: "14:00", end: "22:00" }),
       buildMultiShiftRow({ shiftCode: "MANANA", validFrom: "01/01/2027" }),
       buildMultiShiftRow({ shiftCode: "TARDE", validFrom: "01/01/2027", start: "14:00", end: "22:00" }),
     ]);
@@ -1025,7 +1031,7 @@ describe("operationImportService recurring MULTI_SHIFT preview", () => {
     mockImportDefaults();
     const singleRow = [
       "213",
-      "01/12/2026",
+      FUTURE_DATE,
       "",
       "20:30",
       "03:00",
@@ -1059,7 +1065,7 @@ describe("operationImportService recurring MULTI_SHIFT preview", () => {
         operationKind: "RECURRING",
         scheduleMode: "MULTI_SHIFT",
         serviceId: sampleService.id,
-        validFrom: "2026-12-01",
+        validFrom: FUTURE_DATE_ISO,
         validUntil: null,
         scheduleSource: "COMPANY",
         earlyToleranceMinutes: 15,
@@ -1077,7 +1083,7 @@ describe("operationImportService recurring MULTI_SHIFT preview", () => {
         operationKind: "RECURRING",
         scheduleMode: "MULTI_SHIFT",
         serviceId: sampleService.id,
-        validFrom: "2026-12-01",
+        validFrom: FUTURE_DATE_ISO,
         validUntil: null,
         scheduleSource: "COMPANY",
         earlyToleranceMinutes: 15,
@@ -1117,7 +1123,7 @@ describe("operationImportService recurring MULTI_SHIFT confirm", () => {
             operationKind: "RECURRING",
             scheduleMode: "MULTI_SHIFT",
             serviceId: sampleService.id,
-            validFrom: "2026-12-01",
+            validFrom: FUTURE_DATE_ISO,
             validUntil: null,
             scheduleSource: "COMPANY",
             earlyToleranceMinutes: 15,
@@ -1137,7 +1143,7 @@ describe("operationImportService recurring MULTI_SHIFT confirm", () => {
             operationKind: "RECURRING",
             scheduleMode: "MULTI_SHIFT",
             serviceId: sampleService.id,
-            validFrom: "2026-12-01",
+            validFrom: FUTURE_DATE_ISO,
             validUntil: "2026-12-31",
             scheduleSource: "COMPANY",
             earlyToleranceMinutes: 15,

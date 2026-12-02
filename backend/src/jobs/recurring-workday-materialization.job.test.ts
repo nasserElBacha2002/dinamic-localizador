@@ -88,11 +88,16 @@ describe("whatsapp quota policy load semantics (4B.2)", () => {
   it("configured settings → company policy", async () => {
     setupUnitTestEnv();
     const { companySettingsRepository } = await import("../repositories/companies/company-settings.repository");
+    const { billingPolicyService } = await import("../services/billing/billing-policy.service");
+    const { billingPolicyFixture } = await import("../test-helpers/billing-policy-fixture");
     mock.method(companySettingsRepository, "findByCompanyId", async () => ({
       operationTimezone: "America/Argentina/Buenos_Aires",
       whatsappQuotaMode: "ENFORCE",
       whatsappQuotaDailyTurns: 10,
     }));
+    mock.method(billingPolicyService, "getCompanyBillingPolicy", async () =>
+      billingPolicyFixture({ companyId: "company-1" }),
+    );
 
     const { whatsappUsageQuotaService } = await import("../services/whatsapp/whatsapp-usage-quota.service");
     const resolved = await whatsappUsageQuotaService.resolvePolicy("company-1");
@@ -107,7 +112,12 @@ describe("whatsapp quota policy load semantics (4B.2)", () => {
   it("missing settings row → documented default (not error)", async () => {
     setupUnitTestEnv();
     const { companySettingsRepository } = await import("../repositories/companies/company-settings.repository");
+    const { billingPolicyService } = await import("../services/billing/billing-policy.service");
+    const { billingPolicyFixture } = await import("../test-helpers/billing-policy-fixture");
     mock.method(companySettingsRepository, "findByCompanyId", async () => null);
+    mock.method(billingPolicyService, "getCompanyBillingPolicy", async () =>
+      billingPolicyFixture({ companyId: "company-1" }),
+    );
 
     const { whatsappUsageQuotaService } = await import("../services/whatsapp/whatsapp-usage-quota.service");
     const resolved = await whatsappUsageQuotaService.resolvePolicy("company-1");

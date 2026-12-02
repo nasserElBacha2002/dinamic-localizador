@@ -1,26 +1,18 @@
 import sql from "mssql";
-import { DEFAULT_COMPANY_MODULE_KEYS } from "../../constants/company-modules";
-import {
-  DEFAULT_COMPANY_OPERATIONAL_SETTINGS,
-  toCompanySettingsInput,
-} from "../../constants/company-settings";
 import { getPool } from "../../database/connection";
 import { AppError } from "../../errors/app-error";
-import { companyModuleRepository } from "../../repositories/companies/company-module.repository";
 import { companyRepository } from "../../repositories/companies/company.repository";
-import { companySettingsRepository } from "../../repositories/companies/company-settings.repository";
 import { userRepository } from "../../repositories/identity/user.repository";
 import type { CreatePlatformCompanyInput } from "../../schemas/platform-company.schema";
-import { companyAbsenceSettingsService } from "./company-absence-settings.service";
 import { companyLocationZoneDefaultsService } from "./company-location-zone-defaults.service";
-import { companyWorkScheduleService } from "./company-work-schedule.service";
-import {
-  invitationExpiresAt,
-  persistPendingInvitation,
-  userInvitationService,
-} from "../identity/user-invitation.service";
+import { userInvitationService } from "../identity/user-invitation.service";
 import { normalizeEmail } from "../../utils/password";
-import { generateInvitationToken, hashInvitationToken } from "../../utils/identity/invitation-token";
+import {
+  createCompanyWithinTransaction,
+  type CreatePlatformCompanyOptions,
+} from "./platform-company-create.core";
+
+export type { CreatePlatformCompanyOptions };
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
 
 function mapCompanyCreateDuplicateError(error: unknown): never {
@@ -58,7 +50,15 @@ export const platformCompanyService = {
     return companyRepository.listForPlatformAdmin();
   },
 
-  async createCompany(input: CreatePlatformCompanyInput, actorUserId: string) {
+  async listCompanyLookups(query: { search?: string; limit?: number; id?: string }) {
+    return companyRepository.listPlatformAdminLookups(query);
+  },
+
+  async createCompany(
+    input: CreatePlatformCompanyInput,
+    actorUserId: string,
+    options?: CreatePlatformCompanyOptions,
+  ) {
     const existingCompany = await companyRepository.findByName(input.name.trim());
     if (existingCompany) {
       throw new AppError(
@@ -70,83 +70,40 @@ export const platformCompanyService = {
 
     const email = normalizeEmail(input.owner.email);
     const existingOwner = await userRepository.findByEmail(email);
-    const rawToken = generateInvitationToken();
-    const tokenHash = hashInvitationToken(rawToken);
-    const expiresAt = invitationExpiresAt();
+    if (options?.provisionedOwner) {
+      if (existingOwner) {
+        throw new AppError(
+          409,
+          "PUBLIC_REGISTRATION_EMAIL_IN_USE",
+          "Ya existe una cuenta con este correo. Iniciá sesión o usá otro email.",
+        );
+      }
+    }
 
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
 
     let company: Awaited<ReturnType<typeof companyRepository.create>>;
-    let invitation: Awaited<ReturnType<typeof persistPendingInvitation>>;
+    let invitation: Awaited<ReturnType<typeof createCompanyWithinTransaction>>["invitation"];
+    let rawToken = "";
 
     try {
       await transaction.begin();
 
-      company = await companyRepository.create(
-        {
-          name: input.name.trim(),
-          defaultTimezone: input.defaultTimezone,
-          status: input.status,
-        },
-        transaction,
-      );
-
-      const defaultSettings = toCompanySettingsInput();
-      const settingsInput = {
-        ...defaultSettings,
-        ...input.settings,
-        operationTimezone:
-          input.settings?.operationTimezone ??
-          input.defaultTimezone ??
-          defaultSettings.operationTimezone,
+      const createOptions: CreatePlatformCompanyOptions = {
+        invitationOrigin: options?.invitationOrigin,
+        provisionedOwner: options?.provisionedOwner,
+        targetUserId: options?.provisionedOwner ? undefined : (existingOwner?.id ?? null),
       };
-
-      await companySettingsRepository.create(company.id, settingsInput, transaction);
-      await companyAbsenceSettingsService.ensureAbsenceCatalogForCompany(company.id, transaction);
-      await companyWorkScheduleService.ensureDefaultForCompany(
-        company.id,
-        settingsInput.operationTimezone,
+      const created = await createCompanyWithinTransaction(
         transaction,
-        {
-          startTime:
-            settingsInput.defaultOperationStartTime ??
-            DEFAULT_COMPANY_OPERATIONAL_SETTINGS.defaultOperationStartTime,
-          endTime:
-            settingsInput.defaultOperationEndTime ??
-            DEFAULT_COMPANY_OPERATIONAL_SETTINGS.defaultOperationEndTime,
-        },
+        input,
+        actorUserId,
+        createOptions,
       );
-      await companyLocationZoneDefaultsService.ensureDefaultGenericZonesForCompany(
-        company.id,
-        transaction,
-      );
-      const { absenceCalendarService } = await import("../absence/absence-calendar.service");
-      await absenceCalendarService.bootstrapDefaultCalendar(company.id, {
-        timezone: settingsInput.operationTimezone,
-        userId: actorUserId,
-        transaction,
-      });
-
-      const moduleKeys = [
-        ...new Set(input.modules?.length ? input.modules : DEFAULT_COMPANY_MODULE_KEYS),
-      ];
-      await companyModuleRepository.bulkEnable(company.id, moduleKeys, transaction);
-
-      invitation = await persistPendingInvitation(
-        {
-          companyId: company.id,
-          emailNormalized: email,
-          inviteeName: input.owner.name.trim(),
-          role: "OWNER",
-          invitedByUserId: actorUserId,
-          targetUserId: existingOwner?.id ?? null,
-          tokenHash,
-          origin: "COMPANY_CREATE",
-          expiresAt,
-        },
-        transaction,
-      );
+      company = created.company;
+      invitation = created.invitation;
+      rawToken = created.rawToken;
 
       await transaction.commit();
     } catch (error) {

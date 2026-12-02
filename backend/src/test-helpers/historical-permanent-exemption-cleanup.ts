@@ -116,6 +116,8 @@ export const removeEphemeralFixturePermanentExemptions = async (
         },
         deleteExemptions: async (id) => {
           await new sql.Request(transaction).input("companyId", sql.UniqueIdentifier, id).query(`
+            IF OBJECT_ID(N'dbo.billing_company_permanent_exemption_revocations', N'U') IS NOT NULL
+              DELETE FROM dbo.billing_company_permanent_exemption_revocations WHERE company_id = @companyId;
             DELETE FROM dbo.billing_company_exemptions WHERE company_id = @companyId;
           `);
         },

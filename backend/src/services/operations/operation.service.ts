@@ -49,6 +49,7 @@ import type { Operation, OperationDetail, OperationWithService } from "../../typ
 import { assertCompanyWorkScheduleExists } from "../../utils/operations/recurring-schedule-consistency";
 import { detectOneTimeScheduleAffectingChanges } from "../../utils/operations/one-time-schedule-change";
 import { oneTimeScheduleReconciliationCommand } from "./one-time-operation-schedule-reconciliation.service";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 
 const resolveCompanyOperationTimezone = async (companyId: string): Promise<string> => {
   const settings = await companySettingsRepository.findByCompanyId(companyId);
@@ -185,6 +186,7 @@ const enrichOperationDetail = async (
 
 export const operationService = {
   async create(companyId: string, input: CreateOperationInput) {
+    await commercialOperationalAccessService.assertCanCreateOperation(companyId);
     const service = await serviceRepository.findById(companyId, input.serviceId);
     if (!service) {
       throw new AppError(404, "SERVICE_NOT_FOUND", "Servicio no encontrado");

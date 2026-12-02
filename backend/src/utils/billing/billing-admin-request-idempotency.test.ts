@@ -5,6 +5,7 @@ import {
   assertExistingTermMatchesSnapshot,
   assertExistingSubscriptionCreateMatchesSnapshot,
   computeAdminContractualTermDigest,
+  computeAdminContractualTermDigestLegacyWithoutContractKind,
 } from "./billing-admin-request-idempotency";
 
 describe("billing admin request idempotency", () => {
@@ -179,6 +180,58 @@ describe("billing admin request idempotency", () => {
           adminRequestKey: "k1",
           adminRequestIdempotencyDigest: digest,
           createdAt: "2026-01-01T00:00:00.000Z",
+        },
+        snapshot,
+      ),
+    );
+  });
+
+  it("accepts legacy digest without contractKind", () => {
+    const snapshot = {
+      operation: "REGISTER_TERMS" as const,
+      subscriptionId: "sub-1",
+      agreedAmount: "0",
+      currency: "USD",
+      billingPeriod: "MONTHLY" as const,
+      priceKind: "PROMOTIONAL" as const,
+      seatMin: 1,
+      seatMax: 10,
+      effectiveFrom: new Date("2026-04-01T00:00:00.000Z"),
+      effectiveTo: new Date("2026-04-16T00:00:00.000Z"),
+      billingPlanPriceId: null,
+      commercialReference: null,
+      commercialBenefit: null,
+      contractKind: "STANDARD_TRIAL" as const,
+    };
+    const legacyDigest = computeAdminContractualTermDigestLegacyWithoutContractKind(snapshot);
+    assert.doesNotThrow(() =>
+      assertExistingTermMatchesSnapshot(
+        {
+          id: "term-trial",
+          billingSubscriptionId: "sub-1",
+          agreedAmount: "0",
+          currency: "USD",
+          billingPeriod: "MONTHLY",
+          priceKind: "PROMOTIONAL",
+          seatMin: 1,
+          seatMax: 10,
+          billingPlanId: null,
+          billingPlanTierId: null,
+          billingPlanPriceId: null,
+          effectiveFrom: "2026-04-01T00:00:00.000Z",
+          effectiveTo: "2026-04-16T00:00:00.000Z",
+          cancelledAt: null,
+          commercialReference: null,
+          commercialBenefitKind: null,
+          commercialBenefitBaseAmount: null,
+          commercialBenefitDiscountPercent: null,
+          commercialBenefitDiscountAmount: null,
+          commercialBenefitReason: null,
+          contractKind: "STANDARD_TRIAL",
+          createdByUserId: null,
+          adminRequestKey: "legacy",
+          adminRequestIdempotencyDigest: legacyDigest,
+          createdAt: "2026-04-01T00:00:00.000Z",
         },
         snapshot,
       ),

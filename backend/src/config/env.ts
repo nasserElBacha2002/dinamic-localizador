@@ -4,6 +4,7 @@ import { z } from "zod";
 import { parseCorsOrigins } from "./cors-origins";
 import { resolveGoogleApplicationCredentialsPath } from "./resolve-gcp-credentials";
 import { DEFAULT_SYSTEM_LOGS_INFO_EVENT_ALLOWLIST_CSV } from "../constants/system-logs";
+import { resolvePublicCommercialCheckoutSimulationEnabled } from "./resolve-public-commercial-checkout-simulation";
 
 config();
 
@@ -121,6 +122,38 @@ const envSchema = z
     MARKETING_DEMO_RATE_LIMIT_MAX_PER_EMAIL: z.coerce.number().int().positive().default(3),
     /** Window to reject duplicate lead fingerprints (same person/company payload). */
     MARKETING_DEMO_DEDUP_WINDOW_MINUTES: z.coerce.number().int().positive().default(30),
+    /** Enables simulated checkout for public company registration (never active in production). */
+    PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
+    /** Optional actor for public registration provisioning (otherwise first active platform admin). */
+    PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
+    /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */
+    PUBLIC_TRIAL_REGISTRATION_ENABLED: z.stringbool().default(false),
+    PUBLIC_TRIAL_DURATION_DAYS: z.coerce.number().int().positive().max(90).default(15),
+    PUBLIC_TRIAL_SEAT_MAX: z.coerce.number().int().positive().max(500).default(10),
+    PUBLIC_TRIAL_LOCATION_MAX: z.coerce.number().int().positive().max(100).default(3),
+    /** Base URL for email verification links (e.g. frontend origin). Blank compose defaults stay unset. */
+    PUBLIC_TRIAL_VERIFICATION_BASE_URL: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().url().optional(),
+    ),
+    PUBLIC_TRIAL_EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().max(168).default(48),
+    PUBLIC_TRIAL_CONSUMED_TOKEN_REPLAY_MINUTES: z.coerce.number().int().nonnegative().max(1440).default(15),
+    PUBLIC_TRIAL_WHATSAPP_DAILY_TURNS: z.coerce.number().int().positive().max(10_000).default(15),
+    PUBLIC_TRIAL_WHATSAPP_WEEKLY_TURNS: z.coerce.number().int().positive().max(50_000).default(45),
+    PUBLIC_TRIAL_WHATSAPP_DAILY_OUTBOUNDS: z.coerce.number().int().positive().max(20_000).default(25),
+    PUBLIC_TRIAL_WHATSAPP_WEEKLY_OUTBOUNDS: z.coerce.number().int().positive().max(100_000).default(75),
+    PUBLIC_TRIAL_WHATSAPP_COMPANY_DAILY_OUTBOUNDS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(500_000)
+      .default(120),
+    /** Scheduled email reminders before/on trial expiry (DIN-584). */
+    BILLING_TRIAL_REMINDER_WORKER_ENABLED: z.stringbool().default(false),
+    BILLING_TRIAL_REMINDER_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
+    BILLING_TRIAL_REMINDER_LEAD_DAYS: z.coerce.number().int().positive().max(14).default(3),
+    /** When true, records delivery ledger without SMTP (safe for tests). */
+    BILLING_TRIAL_REMINDER_DRY_RUN: z.stringbool().default(true),
     /** Google Cloud Storage — absence attachments (optional until feature enabled). */
     GCS_PROJECT_ID: z.string().min(1).optional(),
     GCS_BUCKET_NAME: z.string().min(1).optional(),
@@ -615,8 +648,16 @@ const resolvedEmailTransport =
       ? "smtp"
       : "console");
 
+const resolvedPublicCommercialCheckoutSimulationEnabled =
+  resolvePublicCommercialCheckoutSimulationEnabled({
+    nodeEnv: parsed.data.NODE_ENV,
+    parsedFlag: parsed.data.PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED,
+    rawEnvValue: process.env.PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED,
+  });
+
 export const env = {
   ...parsed.data,
+  PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: resolvedPublicCommercialCheckoutSimulationEnabled,
   EMAIL_TRANSPORT: resolvedEmailTransport as "smtp" | "console" | "disabled",
   TWO_FACTOR_ENCRYPTION_KEY: parseTwoFactorEncryptionKey(
     parsed.data.TWO_FACTOR_ENCRYPTION_KEY,

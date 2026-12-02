@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BILLING_PERIODS } from "../constants/billing-catalog";
 import { COMMERCIAL_BENEFIT_KINDS } from "../constants/billing-commercial-benefit";
+import { isCommercialBenefitPercentInRange } from "../utils/billing/commercial-benefit-decimal";
 
 const isoDateTime = z
   .string()
@@ -22,7 +23,10 @@ const percentSchema = z
   .trim()
   .min(1)
   .max(16)
-  .regex(/^\d+(\.\d{1,4})?$/, "Porcentaje inválido.");
+  .regex(/^\d+(\.\d{1,4})?$/, "Porcentaje inválido.")
+  .refine((value) => isCommercialBenefitPercentInRange(value), {
+    message: "El porcentaje no puede superar 100.",
+  });
 
 const adminRequestKeySchema = z.string().trim().min(1).max(128).optional().nullable();
 

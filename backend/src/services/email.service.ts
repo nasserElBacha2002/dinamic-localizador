@@ -52,7 +52,9 @@ function getSmtpTransporter(): Transporter {
 /**
  * Sends transactional email according to EMAIL_TRANSPORT.
  * Console logging is never reported as a successful delivery.
- * Never logs plaintext invitation tokens or SMTP credentials.
+ * Production console output redacts invitation tokens. Non-production console
+ * prints the plain-text body so a local inbox can open verification links.
+ * SMTP credentials are never logged.
  */
 export async function sendEmail(input: SendEmailInput): Promise<EmailSendResult> {
   const transport = env.EMAIL_TRANSPORT;
@@ -70,7 +72,7 @@ export async function sendEmail(input: SendEmailInput): Promise<EmailSendResult>
     console.info("[email:console]", {
       to: input.to,
       subject: input.subject,
-    text: redactInvitationSecrets(input.text),
+      text: env.NODE_ENV === "production" ? redactInvitationSecrets(input.text) : input.text,
       attachments: input.attachments?.map((attachment) => attachment.filename),
     });
     return {

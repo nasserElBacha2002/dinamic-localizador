@@ -2,6 +2,8 @@ export type MarketingEventName =
   | "landing_view"
   | "cta_demo_click"
   | "cta_how_it_works_click"
+  | "cta_register_plan_click"
+  | "cta_trial_click"
   | "demo_form_start"
   | "demo_form_submitted";
 

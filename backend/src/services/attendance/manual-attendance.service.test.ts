@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 
 setupUnitTestEnv();
@@ -91,6 +92,7 @@ describe("manualAttendanceService", () => {
     }));
     mock.method(userRepository, "findById", async () => ({ id: actorUserId, name: "Admin" }));
     mock.method(auditService, "log", async () => undefined);
+    await mockCommercialOperationalAccessAllowAll();
     const { setTestPool } = await import("../../database/connection");
     setTestPool({} as never);
 

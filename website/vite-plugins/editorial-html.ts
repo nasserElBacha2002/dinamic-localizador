@@ -1,0 +1,187 @@
+import { BRAND_FAVICON_SRC, BRAND_LOGO_HORIZONTAL_SRC, BRAND_PRODUCT_NAME } from "../src/brand/brand-assets";
+import { CLEANING_LANDING_SEO } from "../src/content/cleaning-landing-content";
+import { EDITORIAL_INDEX_PATH, editorialCategories, editorialPages, editorialPath } from "../src/content/editorial";
+import type { EditorialPage } from "../src/content/editorial/types";
+import { LANDING_INTERNAL_LINKS, LANDING_OG_IMAGE } from "../src/content/landing-editorial";
+
+export const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
+
+const origin = new URL(CLEANING_LANDING_SEO.canonicalUrl).origin;
+const demoLink = LANDING_INTERNAL_LINKS.solicitarDemo;
+const resourcesLabel = "Recursos";
+const schemaContext = "https://schema.org";
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+})[char]!);
+
+function link(href: string, text: string) {
+  return `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
+}
+
+function demoCta() {
+  return `<a class="cta" href="${escapeHtml(demoLink)}">Solicitar una demo</a>`;
+}
+
+function layout({
+  pathname,
+  title,
+  description,
+  body,
+  schema,
+}: {
+  pathname: string;
+  title: string;
+  description: string;
+  body: string;
+  schema: object;
+}) {
+  const canonical = `${origin}${pathname}`;
+  const socialTitle = `${title} | ${BRAND_PRODUCT_NAME}`;
+  const jsonLd = JSON.stringify(schema).replace(/</g, "\\u003c");
+  return `<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(socialTitle)}</title>
+  <meta name="description" content="${escapeHtml(description)}">
+  <link rel="canonical" href="${escapeHtml(canonical)}">
+  <link rel="icon" href="${BRAND_FAVICON_SRC}">
+  <link rel="stylesheet" href="${EDITORIAL_STYLES_PATH}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="${escapeHtml(socialTitle)}">
+  <meta property="og:description" content="${escapeHtml(description)}">
+  <meta property="og:url" content="${escapeHtml(canonical)}">
+  <meta property="og:image" content="${escapeHtml(LANDING_OG_IMAGE.url)}">
+  <meta property="og:image:alt" content="${escapeHtml(LANDING_OG_IMAGE.alt)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">${jsonLd}</script>
+</head>
+<body class="marketing-root editorial">
+  <header class="site-header">
+    <div class="frame header-inner">
+      <a href="/" aria-label="Inicio Dinamic Operations"><img src="${BRAND_LOGO_HORIZONTAL_SRC}" alt="Dinamic Operations" width="480" height="150"></a>
+      ${demoCta()}
+    </div>
+  </header>
+  <main class="frame">${body}</main>
+  <footer class="site-footer">
+    <nav class="frame footer-inner" aria-label="Enlaces del sitio">
+      ${link("/", "Inicio")}
+      ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}
+      ${link(LANDING_INTERNAL_LINKS.privacidad, "Política de privacidad")}
+    </nav>
+  </footer>
+</body>
+</html>
+`;
+}
+
+export function buildEditorialPage(page: EditorialPage) {
+  const pathname = editorialPath(page);
+  const related = page.related.map((slug) => {
+    const target = editorialPages.find((candidate) => candidate.slug === slug);
+    if (!target || target === page) throw new Error(`Enlace editorial inválido: ${page.slug} → ${slug}`);
+    return `<li>${link(editorialPath(target), target.title)}</li>`;
+  }).join("\n");
+  const paragraphs = (items: readonly string[]) => items.map((item) => `<li>${escapeHtml(item)}</li>`).join("\n");
+
+  return layout({
+    pathname,
+    title: page.title,
+    description: page.description,
+    body: `
+    <nav class="breadcrumbs" aria-label="Ruta de navegación">${link("/", "Inicio")} <span aria-hidden="true">/</span> ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}</nav>
+    <article>
+      <header class="hero">
+        <p class="category">${editorialCategories[page.category]}</p>
+        <h1>${escapeHtml(page.heading)}</h1>
+        <p class="lead">${escapeHtml(page.introduction)}</p>
+        ${demoCta()}
+      </header>
+      <section><h2>El problema operativo</h2><p>${escapeHtml(page.problem)}</p></section>
+      <section><h2>${page.category === "recursos" ? "Cómo aplicarlo" : "Cómo funciona"}</h2><ol>${paragraphs(page.workflow)}</ol></section>
+      <section><h2>Qué podés mejorar</h2><ul>${paragraphs(page.benefits)}</ul></section>
+      <section class="example"><h2>Ejemplo ilustrativo</h2><p>${escapeHtml(page.example)}</p></section>
+      <section class="faq">
+        <h2>Preguntas frecuentes</h2>
+        ${page.faq.map(([question, answer]) => `<div><h3>${escapeHtml(question)}</h3><p>${escapeHtml(answer)}</p></div>`).join("\n")}
+      </section>
+      <section><h2>También te puede interesar</h2><ul>${related}</ul></section>
+      <section class="demo"><h2>Probá este flujo con un servicio tuyo</h2>${demoCta()}</section>
+    </article>`,
+    schema: {
+      "@context": schemaContext,
+      "@graph": [
+        {
+          "@type": page.category === "recursos" ? "Article" : "WebPage",
+          "@id": `${origin}${pathname}`,
+          url: `${origin}${pathname}`,
+          name: page.title,
+          headline: page.heading,
+          description: page.description,
+          inLanguage: "es-AR",
+          publisher: { "@type": "Organization", name: BRAND_PRODUCT_NAME, url: `${origin}/` },
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { "@type": "ListItem", position: 1, name: "Inicio", item: `${origin}/` },
+            { "@type": "ListItem", position: 2, name: resourcesLabel, item: `${origin}${EDITORIAL_INDEX_PATH}` },
+            { "@type": "ListItem", position: 3, name: page.heading, item: `${origin}${pathname}` },
+          ],
+        },
+      ],
+    },
+  });
+}
+
+export function buildEditorialIndex() {
+  const description = "Explorá soluciones, casos de uso y guías sobre asistencia, planificación y coordinación de equipos de servicio con Dinamic Operations.";
+  return layout({
+    pathname: EDITORIAL_INDEX_PATH,
+    title: "Recursos de gestión operativa",
+    description,
+    body: `
+    <header class="hero index-hero">
+      <h1>Recursos para gestionar equipos y servicios</h1>
+      <p class="lead">Explorá soluciones de Dinamic Operations, casos de uso y guías para organizar turnos, controlar asistencias y coordinar equipos.</p>
+    </header>
+    ${Object.entries(editorialCategories).map(([category, title]) => `
+    <section class="index-group">
+      <h2>${title}</h2>
+      <ul class="cards">${editorialPages.filter((page) => page.category === category).map((page) => `
+        <li><h3>${link(editorialPath(page), page.title)}</h3><p>${escapeHtml(page.description)}</p></li>`).join("")}</ul>
+    </section>`).join("")}
+    <section class="index-industry"><h2>Software para empresas de limpieza</h2><p>${link(CLEANING_LANDING_SEO.pathname, "Ver la solución para servicios de limpieza")}</p></section>`,
+    schema: {
+      "@context": schemaContext,
+      "@type": "CollectionPage",
+      name: "Recursos para gestionar equipos y servicios",
+      description,
+      inLanguage: "es-AR",
+      url: `${origin}${EDITORIAL_INDEX_PATH}`,
+      mainEntity: {
+        "@type": "ItemList",
+        itemListElement: editorialPages.map((page, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: page.title,
+          url: `${origin}${editorialPath(page)}`,
+        })),
+      },
+    },
+  });
+}
+
+export function appendEditorialSitemap(sitemap: string) {
+  const paths = [EDITORIAL_INDEX_PATH, ...editorialPages.map(editorialPath)];
+  const entries = paths.map((pathname) => `  <url><loc>${origin}${pathname}</loc></url>`).join("\n");
+  if (!sitemap.includes("</urlset>")) throw new Error("Sitemap de marketing sin cierre urlset");
+  return sitemap.replace("</urlset>", `${entries}\n</urlset>`);
+}

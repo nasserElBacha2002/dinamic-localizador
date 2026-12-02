@@ -44,12 +44,18 @@ export function buildInvitationEmail(input: {
   const greetingName = input.inviteeName?.trim() || null;
 
   const isOwnerCreate = input.origin === "COMPANY_CREATE";
+  const isPublicCompanyRegistration = input.origin === "PUBLIC_COMPANY_REGISTRATION";
 
   let subject: string;
   let intro: string;
   let cta: string;
 
-  if (isOwnerCreate) {
+  if (isPublicCompanyRegistration) {
+    subject = `Confirmá tu correo para activar ${company}`;
+    intro = `Tu contratación de la empresa "${company}" en Dinamic Attendance fue aprobada.`;
+    cta =
+      "Confirmá tu correo con el enlace inferior para activar tu acceso. Después podrás iniciar sesión con la contraseña que elegiste al registrarte.";
+  } else if (isOwnerCreate) {
     subject = `Activá tu acceso como dueño de ${company}`;
     intro = `Fuiste designado como dueño de la empresa "${company}" en Dinamic Attendance.`;
     cta = input.userExists

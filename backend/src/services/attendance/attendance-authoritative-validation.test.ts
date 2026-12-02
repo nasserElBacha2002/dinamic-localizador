@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 
 setupUnitTestEnv();
 
@@ -24,6 +25,7 @@ describe("attendanceService.create authoritative validation", () => {
     expectedStart?: string;
     now?: Date;
   }) {
+    await mockCommercialOperationalAccessAllowAll();
     const { operationRepository } = await import("../../repositories/operations/operation.repository");
     const { employeeRepository } = await import("../../repositories/employees/employee.repository");
     const { serviceRepository } = await import("../../repositories/locations/service.repository");

@@ -23,6 +23,7 @@ import { isActiveAttendanceDuplicateKeyError } from "../../utils/attendance/atte
 import { assertOccurredAtCompatibleWithWorkday } from "../../utils/attendance/manual-attendance-temporal";
 import { rollbackTransactionSafely } from "../../utils/sql-transaction";
 import { auditService } from "../audit.service";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 import { botRuntimeSettingsService } from "../bot/bot-runtime-settings.service";
 
 export type ManualAttendanceUiStatus =
@@ -294,6 +295,7 @@ export const manualAttendanceService = {
     );
 
     if (input.kind === "CHECK_IN") {
+      await commercialOperationalAccessService.assertCanStartAttendance(companyId, occurredAt);
       if (existing?.receivedAt) {
         throw new AppError(
           409,
@@ -414,6 +416,8 @@ export const manualAttendanceService = {
         "Ya existe una salida. Usá la acción de editar salida.",
       );
     }
+
+    await commercialOperationalAccessService.assertCanCompleteAttendance(companyId, existing);
 
     const computed = await computeCheckOut(companyId, ctx.operationWorkday, occurredAt);
     const pool = getPool();

@@ -8,7 +8,7 @@ installLayoutPolyfills();
 
 import assert from "node:assert/strict";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { afterEach, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
 import { installMobileMatchMedia } from "../test/match-media-mobile";
 import { LANDING_FAQ } from "../content/landing-editorial";
@@ -344,50 +344,140 @@ describe("LandingPage", () => {
     );
   });
 
-  it("expone incorporación, Plan Lanzamiento y condiciones comerciales", () => {
-    const { getByRole, getByTestId, getByText } = renderPage(<LandingPage />);
-    const section = getByTestId("commercial-section");
-    assert.ok(getByRole("heading", { name: /Todo lo que necesitás para empezar/i }));
-    assert.ok(getByText(/Costo inicial de incorporación \+ abono recurrente/i));
-    assert.ok(getByText(/Etapa de lanzamiento/i));
-    assert.ok(getByRole("heading", { name: "Plan Lanzamiento", level: 3 }));
-    assert.ok(getByText("Precio a consultar"));
-    assert.ok(getByText(/Plataforma SaaS estándar/i));
-    assert.equal(/Hasta 100 colaboradores/i.test(section.textContent ?? ""), false);
-    assert.match(section.textContent ?? "", /Fichaje con ubicación desde WhatsApp/);
-  });
+  describe("catálogo comercial público", () => {
+    const previousFetch = globalThis.fetch;
+    const globalWithVite = globalThis as { __VITE_API_URL__?: string };
 
-  it("no expone importes de catálogo ni decoración de precio en la sección comercial", () => {
-    const { getByTestId, queryByTestId } = renderPage(<LandingPage />);
-    const section = getByTestId("commercial-section");
-    const text = section.textContent ?? "";
-    assert.equal(/\bUSD\b/i.test(text), false);
-    assert.equal(/\$\s*\d/.test(text), false);
-    assert.equal(/\b300\b/.test(text), false);
-    assert.equal(queryByTestId("commercial-price-decor"), null);
-  });
+    before(() => {
+      globalWithVite.__VITE_API_URL__ = "http://api.test.local/api";
+      globalThis.fetch = async (input) => {
+        const url = String(input);
+        if (url.includes("/public/commercial/catalog")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                asOf: "2026-06-01T00:00:00.000Z",
+                plans: [
+                  {
+                    planId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    planKind: "CUSTOM",
+                    sortOrder: 0,
+                    displayName: "Plan Personalizado",
+                    description: "Propuesta a medida",
+                    marketingBadge: "A medida",
+                    marketingDrive: "Diseñamos la solución con tu equipo",
+                    marketingDescription: "Para operaciones complejas",
+                    marketingFeatures: ["Consultoría comercial", "Implementación guiada"],
+                    tiers: [],
+                  },
+                  {
+                    planId: "11111111-1111-4111-8111-111111111111",
+                    planKind: "STANDARD",
+                    sortOrder: 10,
+                    displayName: "Plan Lanzamiento",
+                    description: "Incorporación guiada",
+                    marketingBadge: null,
+                    marketingDrive: "Empezá con soporte de incorporación",
+                    marketingDescription: null,
+                    marketingFeatures: ["Onboarding", "Soporte inicial"],
+                    tiers: [
+                      {
+                        tierId: "22222222-2222-4222-8222-222222222222",
+                        sortOrder: 0,
+                        displayName: "Incluye hasta 100",
+                        seatMin: 1,
+                        seatMax: 100,
+                        priceOptions: [
+                          {
+                            priceId: "33333333-3333-4333-8333-333333333333",
+                            amount: "300.000000",
+                            currency: "USD",
+                            billingPeriod: "MONTHLY",
+                            priceKind: "REGULAR",
+                            promotional: false,
+                            effectiveTo: null,
+                          },
+                        ],
+                      },
+                      {
+                        tierId: "44444444-4444-4444-8444-444444444444",
+                        sortOrder: 10,
+                        displayName: "Hasta 250",
+                        seatMin: 1,
+                        seatMax: 250,
+                        priceOptions: [
+                          {
+                            priceId: "55555555-5555-4555-8555-555555555555",
+                            amount: "450.000000",
+                            currency: "USD",
+                            billingPeriod: "MONTHLY",
+                            priceKind: "REGULAR",
+                            promotional: false,
+                            effectiveTo: null,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            }),
+          } as Response;
+        }
+        return previousFetch(input);
+      };
+    });
 
-  it("CTA comerciales apuntan a demo y video existentes", () => {
-    const { getByTestId } = renderPage(<LandingPage />);
-    const card = getByTestId("launch-plan-card");
-    const links = card.querySelectorAll("a");
-    assert.equal(links.length, 2);
-    assert.ok(
-      Array.from(links).some(
-        (link) =>
-          link.textContent === "Solicitar propuesta comercial" && link.getAttribute("href") === "#solicitar-demo",
-      ),
-    );
-    assert.ok(
-      Array.from(links).some(
-        (link) =>
-          link.textContent === "Conocé aún más" &&
-          link.getAttribute("href") ===
-            "https://drive.google.com/file/d/1b5oVGShKFr-CoK-hPKYzPJlfWhRg2fVv/view?usp=sharing" &&
-          link.getAttribute("target") === "_blank" &&
-          link.getAttribute("rel") === "noopener noreferrer",
-      ),
-    );
+    after(() => {
+      globalThis.fetch = previousFetch;
+      delete globalWithVite.__VITE_API_URL__;
+    });
+
+    it("expone incorporación, planes del catálogo y condiciones comerciales", async () => {
+      const { getByRole, getByTestId, findAllByTestId, findByRole } = renderPage(<LandingPage />);
+      const section = getByTestId("commercial-section");
+      assert.ok(getByRole("heading", { name: /Todo lo que necesitás para empezar/i }));
+      const cards = await findAllByTestId("public-plan-card");
+      assert.equal(cards.length, 2);
+      assert.equal(cards[0]?.getAttribute("data-plan-kind"), "CUSTOM");
+      assert.equal(cards[1]?.getAttribute("data-plan-kind"), "STANDARD");
+      assert.doesNotMatch(section.textContent ?? "", /Etapa de lanzamiento/i);
+      assert.match(section.textContent ?? "", /A medida/i);
+      assert.match(section.textContent ?? "", /Empezá con soporte de incorporación/i);
+      assert.match(section.textContent ?? "", /Diseñamos la solución con tu equipo/i);
+      assert.match(section.textContent ?? "", /Consultoría comercial/i);
+      assert.match(section.textContent ?? "", /Onboarding/i);
+      await findByRole("heading", { name: "Plan Personalizado", level: 3 });
+      await findByRole("heading", { name: "Plan Lanzamiento", level: 3 });
+      assert.match(section.textContent ?? "", /A medida/i);
+      assert.match(section.textContent ?? "", /US\$|USD/);
+      assert.match(section.textContent ?? "", /Hasta 100 colaboradores/);
+      assert.match(section.textContent ?? "", /Hasta 250 colaboradores/);
+    });
+
+    it("CTA comerciales apuntan a registro y contacto de ventas", async () => {
+      const { findAllByTestId } = renderPage(<LandingPage />);
+      const cards = await findAllByTestId("public-plan-card");
+      assert.equal(cards.length, 2);
+      const customCard = cards[0];
+      const standardCard = cards[1];
+      assert.ok(
+        Array.from(customCard.querySelectorAll("a")).some(
+          (link) =>
+            link.textContent === "Contactar ventas" && link.getAttribute("href") === "#solicitar-demo",
+        ),
+      );
+      assert.ok(
+        Array.from(standardCard.querySelectorAll("a")).some(
+          (link) =>
+            link.textContent === "Elegir este plan" &&
+            (link.getAttribute("href") ?? "").includes("/registro?") &&
+            (link.getAttribute("href") ?? "").includes("planId="),
+        ),
+      );
+    });
   });
 
   it("corrige el CTA post-video sin mensaje de personalización", () => {

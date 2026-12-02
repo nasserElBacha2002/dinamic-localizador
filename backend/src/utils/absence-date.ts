@@ -172,6 +172,14 @@ export const calculateTotalAbsenceDays = (input: {
   return Math.max(total, 0.5);
 };
 
+/**
+ * UTC bounds for an absence date range in the operational civil calendar.
+ *
+ * `utcOffsetHours` is the value from {@link getUtcOffsetHoursFromTimezone} (local ahead of UTC;
+ * Argentina is -3). Midnight local is encoded as `-utcOffsetHours` on the UTC clock, matching
+ * {@link getOperationDayUtcBounds}. Returns [startAt, endAt] inclusive for SQL overlap filters
+ * (endAt is the last millisecond before the next civil day starts, same as `dayEndUtc`).
+ */
 export const absenceDateRangeToUtcBounds = (
   startDate: string,
   endDate: string,
@@ -183,10 +191,18 @@ export const absenceDateRangeToUtcBounds = (
     throw new Error("Fechas inválidas");
   }
 
-  const startAt = new Date(Date.UTC(start.year, start.month - 1, start.day, utcOffsetHours, 0, 0, 0));
-  const endAt = new Date(
-    Date.UTC(end.year, end.month - 1, end.day + 1, utcOffsetHours - 1, 59, 59, 999),
+  if (compareAbsenceDates(start.iso, end.iso) > 0) {
+    throw new Error("La fecha de inicio no puede ser posterior a la fecha de fin");
+  }
+
+  const utcStartHour = -utcOffsetHours;
+  const startAt = new Date(
+    Date.UTC(start.year, start.month - 1, start.day, utcStartHour, 0, 0, 0),
   );
+  const endDayNextStartUtc = new Date(
+    Date.UTC(end.year, end.month - 1, end.day + 1, utcStartHour, 0, 0, 0),
+  );
+  const endAt = new Date(endDayNextStartUtc.getTime() - 1);
 
   return { startAt, endAt };
 };

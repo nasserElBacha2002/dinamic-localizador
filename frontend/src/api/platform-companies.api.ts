@@ -5,9 +5,31 @@ import type {
   PlatformCompanyCreateResult,
   PlatformCompanyLifecycle,
 } from "../types/platform-company";
+import type { PlatformCompanyLookup } from "../types/platform-company-lookup";
 
 export async function getPlatformCompanies(): Promise<PlatformCompany[]> {
   const { data } = await apiClient.get<{ data: PlatformCompany[] }>("platform/companies");
+  return data.data;
+}
+
+export async function getPlatformCompanyLookups(
+  query: { search?: string; limit?: number; id?: string },
+  options?: { signal?: AbortSignal },
+): Promise<PlatformCompanyLookup[]> {
+  const params: Record<string, string> = {};
+  if (query.search) {
+    params.search = query.search.trim().slice(0, 200);
+  }
+  if (query.limit != null) {
+    params.limit = String(query.limit);
+  }
+  if (query.id) {
+    params.id = query.id;
+  }
+  const { data } = await apiClient.get<{ data: PlatformCompanyLookup[] }>("platform/companies/lookups", {
+    params,
+    signal: options?.signal,
+  });
   return data.data;
 }
 

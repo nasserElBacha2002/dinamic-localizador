@@ -1,12 +1,13 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { editorialPrerenderPlugin } from "./vite-plugins/editorial-prerender-plugin";
 import { cleaningLandingPrerenderPlugin } from "./vite-plugins/cleaning-landing-prerender-plugin";
 import { homePrerenderPlugin } from "./vite-plugins/home-prerender-plugin";
 import { privacyPolicyPrerenderPlugin } from "./vite-plugins/privacy-prerender-plugin";
 
 export default defineConfig({
-  plugins: [homePrerenderPlugin(), cleaningLandingPrerenderPlugin(), privacyPolicyPrerenderPlugin(), react()],
+  plugins: [homePrerenderPlugin(), cleaningLandingPrerenderPlugin(), privacyPolicyPrerenderPlugin(), editorialPrerenderPlugin(), react()],
   server: {
     host: "0.0.0.0",
     port: 8085,

@@ -10,9 +10,13 @@ import { LoginPage } from "../pages/LoginPage";
 import { LoginTwoFactorPage } from "../pages/LoginTwoFactorPage";
 import { TwoFactorRecoveryCodesPage } from "../pages/TwoFactorRecoveryCodesPage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
+import { CompanyRegistrationPage } from "../pages/registration/CompanyRegistrationPage";
+import { TrialCompanyRegistrationPage } from "../pages/registration/TrialCompanyRegistrationPage";
 import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { AcceptInvitationPage } from "../pages/invitations/AcceptInvitationPage";
 import { PlatformCompaniesPage } from "../pages/platform/PlatformCompaniesPage";
+import { CommercialCatalogPage } from "../pages/platform/billing/CommercialCatalogPage";
+import { CompanyCommercialPage } from "../pages/platform/billing/CompanyCommercialPage";
 import { ServerStatusPage } from "../pages/platform/ServerStatusPage";
 import { CompanyUsersPage } from "../pages/settings/CompanyUsersPage";
 import { CompanySettingsPage } from "../pages/settings/CompanySettingsPage";
@@ -151,6 +155,9 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/registro" element={<CompanyRegistrationPage />} />
+      <Route path="/registro/prueba-gratis" element={<TrialCompanyRegistrationPage />} />
+      <Route path="/registro/verificar-prueba" element={<TrialCompanyRegistrationPage />} />
       <Route path="/login/2fa" element={<LoginTwoFactorPage />} />
       <Route path="/login/2fa-recovery" element={<TwoFactorRecoveryCodesPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -415,6 +422,22 @@ export function AppRoutes() {
           element={
             <FeatureRouteGuard requirePlatformAdmin>
               <PlatformCompaniesPage />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/platform/billing/catalog"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <CommercialCatalogPage />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/platform/billing/companies"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <CompanyCommercialPage />
             </FeatureRouteGuard>
           }
         />

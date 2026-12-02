@@ -19,6 +19,8 @@ import {
 } from "../../utils/whatsapp/whatsapp-quota-periods";
 import { systemLogger } from "../../utils/system-logs/logger";
 import { DateTime } from "luxon";
+import { billingPolicyService } from "../billing/billing-policy.service";
+import { applyActiveTrialWhatsAppQuotaOverlay } from "../../utils/billing/trial-whatsapp-quota-policy";
 
 type QuotaSettingsFields = {
   whatsappQuotaMode?: string;
@@ -162,6 +164,21 @@ export const whatsappUsageQuotaService = {
       return { kind: "error", error: err, code: "WHATSAPP_QUOTA_POLICY_LOAD_FAILED" };
     }
 
+    let billingPolicy: Awaited<ReturnType<typeof billingPolicyService.getCompanyBillingPolicy>> | null =
+      null;
+    try {
+      billingPolicy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      systemLogger.error({
+        module: "whatsapp-quota",
+        event: "whatsapp-quota.policy.billing_policy_failed",
+        message: "WhatsApp quota policy load failed (commercial policy)",
+        metadata: { companyId, cause: err.message },
+      });
+      return { kind: "error", error: err, code: "WHATSAPP_QUOTA_POLICY_LOAD_FAILED" };
+    }
+
     if (!settings) {
       systemLogger.info({
         module: "whatsapp-quota",
@@ -169,17 +186,25 @@ export const whatsappUsageQuotaService = {
         message: "WhatsApp quota policy defaulted (company settings not configured)",
         metadata: { companyId, settingsSource: "default", reason: "not_configured" },
       });
+      const value = applyActiveTrialWhatsAppQuotaOverlay(
+        defaultPolicy(env.BOT_OPERATION_TIMEZONE),
+        billingPolicy,
+      );
       return {
         kind: "defaulted",
-        value: defaultPolicy(env.BOT_OPERATION_TIMEZONE),
+        value,
         settingsSource: "default",
         reason: "not_configured",
       };
     }
 
+    const value = applyActiveTrialWhatsAppQuotaOverlay(
+      buildPolicyFromSettings(settings, env.BOT_OPERATION_TIMEZONE),
+      billingPolicy,
+    );
     return {
       kind: "configured",
-      value: buildPolicyFromSettings(settings, env.BOT_OPERATION_TIMEZONE),
+      value,
       settingsSource: "company",
     };
   },
@@ -198,6 +223,9 @@ export const whatsappUsageQuotaService = {
   },
 
   effectiveMode(policy: WhatsAppQuotaPolicy): WhatsAppQuotaMode {
+    if (policy.trialIndependentEnforce && policy.mode === "ENFORCE") {
+      return "ENFORCE";
+    }
     return resolveEffectiveQuotaMode(env.WHATSAPP_QUOTA_GLOBAL_MODE, policy.mode);
   },
 

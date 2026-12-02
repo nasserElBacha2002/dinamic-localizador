@@ -29,7 +29,7 @@
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-hook-form": "^7.65.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "recharts": "^3.2.1",
     "xlsx": "npm:@e965/xlsx@0.20.3",
     "zod": "^4.6.7"

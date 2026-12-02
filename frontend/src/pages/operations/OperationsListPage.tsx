@@ -1,6 +1,6 @@
-import { Button } from "@mantine/core";
 import { useCallback, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+import { CommercialCreateLink } from "../../components/commercial/CommercialCreateLink";
 import { EntityLink } from "../../components/entity-link";
 import { ServiceLookupAutocomplete } from "../../components/lookups/ServiceLookupAutocomplete";
 import {
@@ -17,6 +17,7 @@ import {
   type DataTableColumn,
   type DataTableMobileCardConfig,
 } from "../../design-system";
+import { useCommercialOperationalPolicy } from "../../hooks/useCommercialOperationalPolicy";
 import { useOperations } from "../../hooks/useOperations";
 import { useCompanyPermissions } from "../../hooks/useCompanyUsers";
 import { useListNavigationState } from "../../hooks/useListNavigationState";
@@ -55,6 +56,7 @@ export function OperationsListPage() {
   const listNav = useListNavigationState(OPERATIONS_LIST_PATH);
   const permissionsQuery = useCompanyPermissions();
   const canManageOperations = canManageOperationStructure(permissionsQuery.data?.permissions);
+  const commercialPolicy = useCommercialOperationalPolicy();
   const [defaultDateRange] = useState<DateRangeValue>(() => getDefaultOperationDateRange());
   const defaultDateFields = useMemo(
     () => dateRangeToUrlFields(defaultDateRange),
@@ -265,15 +267,16 @@ export function OperationsListPage() {
           canManageOperations ? (
             <ActionMenu
               primary={
-                <Button component={Link} to="/operations/new" state={listNav}>
+                <CommercialCreateLink action="operation" to="/operations/new" state={listNav}>
                   {`Nueva ${terminology.operation.singular.toLowerCase()}`}
-                </Button>
+                </CommercialCreateLink>
               }
               menuLabel="Más acciones de operaciones"
               items={[
                 {
                   key: "import",
                   label: `Importar ${terminology.operation.plural.toLowerCase()}`,
+                  disabled: commercialPolicy.blockImports,
                   onClick: () =>
                     navigateWithListContext(
                       navigate,

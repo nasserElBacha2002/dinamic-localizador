@@ -20,6 +20,7 @@ export const marketingDemoRequestSchema = z
     }),
     phone: optionalText(40),
     serviceLocations: optionalText(500),
+    selectedPlanId: z.string().uuid().optional(),
     /** Honeypot — must stay empty for legitimate clients. */
     companyWebsite: z
       .string()

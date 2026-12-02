@@ -1,6 +1,9 @@
+import sql from "mssql";
 import { COMPANY_MODULE_KEYS } from "../../constants/company-modules";
+import { getPool } from "../../database/connection";
 import { AppError } from "../../errors/app-error";
 import { serviceRepository } from "../../repositories/locations/service.repository";
+import { commercialTrialLimitsService } from "../../services/billing/commercial-trial-limits.service";
 import type { ServiceWriteInput } from "../../repositories/locations/service.repository";
 import { createServiceSchema, type CreateServiceInput } from "../../schemas/service.schema";
 import { auditService } from "../../services/audit.service";
@@ -475,7 +478,27 @@ export const servicesImportStrategy: ImportStrategy = {
           );
         }
         try {
-          await serviceRepository.createMany(cid, payloads);
+          const pool = getPool();
+          const transaction = new sql.Transaction(pool);
+          await transaction.begin();
+          try {
+            await commercialTrialLimitsService.assertCanCreateOperationalLocationInTransaction(
+              transaction,
+              cid,
+              payloads.length,
+            );
+            for (const payload of payloads) {
+              await serviceRepository.createInTransaction(transaction, cid, payload);
+            }
+            await transaction.commit();
+          } catch (trialLimitError) {
+            try {
+              await transaction.rollback();
+            } catch {
+              // preserve root
+            }
+            throw trialLimitError;
+          }
           return {
             created: items.map((item) => ({ rowNumber: item.row.rowNumber })),
             rejected: [],

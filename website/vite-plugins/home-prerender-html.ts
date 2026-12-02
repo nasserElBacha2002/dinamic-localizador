@@ -1,3 +1,4 @@
+import { EDITORIAL_INDEX_PATH } from "../src/content/editorial/index-path";
 import {
   buildHomeJsonLd,
   LANDING_FAQ,
@@ -7,6 +8,7 @@ import {
   LANDING_PRERENDER_FALLBACK,
   LANDING_PUBLIC_CONTACT_EMAIL,
 } from "../src/content/landing-editorial";
+import { buildOperationsTrialRegistrationUrl } from "../src/config/operations-app-url";
 import { COMMERCIAL_SECTION, HERO_CONTENT, SITUATIONS_SUPPORTING_TEXT } from "../src/content/landing-content";
 import {
   renderLandingCommercialFeaturesHtml,
@@ -33,7 +35,10 @@ export function buildHomePrerenderHtml(): string {
       <a href="${escapeHtml(HERO_CONTENT.ctaPrimary.href)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
       ·
       <a href="${escapeHtml(HERO_CONTENT.ctaSecondary.href)}">${escapeHtml(HERO_CONTENT.ctaSecondary.label)}</a>
+      ·
+      <a href="${escapeHtml(buildOperationsTrialRegistrationUrl())}">${escapeHtml(HERO_CONTENT.ctaTrial.label)}</a>
     </p>
+    <p>${escapeHtml(HERO_CONTENT.ctaTrial.note)}</p>
   </header>
   <section aria-labelledby="home-prerender-pdr">
     <h2 id="home-prerender-pdr">${escapeHtml(LANDING_PDR_FRAMEWORK.sectionTitle)}</h2>
@@ -74,6 +79,8 @@ ${renderLandingFaqHtml()}
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.solicitarDemo)}">Solicitar demo</a>
     ·
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.privacidad)}">Privacidad</a>
+    ·
+    <a href="${EDITORIAL_INDEX_PATH}">Recursos</a>
   </nav>
 </article>`;
 }
@@ -84,8 +91,10 @@ export function buildHomeHeadSnippets(): string {
 <script type="application/ld+json">${jsonLd}</script>`;
 }
 
-/** Sin ocultar el prerender por tener JS: solo estilos de fallback legible. */
-export const HOME_PRERENDER_STYLE_SNIPPET = `<style>
+/** Con JS: ocultar antes del primer paint; sin JS: fallback legible (mismo patrón que cleaning/privacidad). */
+export const HOME_PRERENDER_STYLE_SNIPPET = `<script>document.documentElement.classList.add("has-js");</script>
+<style>
+  html.has-js #home-seo-prerender { display: none !important; }
   .home-seo-prerender { font-family: Inter, system-ui, sans-serif; color: #082433; max-width: 42rem; margin: 2rem auto; padding: 0 1rem 2rem; line-height: 1.55; }
   .home-seo-prerender a { color: #ff5a00; }
   .home-seo-prerender h2 { font-size: 1.35rem; margin: 1.75rem 0 0.75rem; }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
-import { Button } from "@mantine/core";
+import { useLocation, useNavigate } from "react-router";
+import { CommercialCreateLink } from "../../components/commercial/CommercialCreateLink";
 import {
   ActionMenu,
   CascadingFilterSelect,
@@ -16,6 +16,7 @@ import {
   type DataTableColumn,
   type DataTableMobileCardConfig,
 } from "../../design-system";
+import { useCommercialOperationalPolicy } from "../../hooks/useCommercialOperationalPolicy";
 import { useTableUrlState } from "../../hooks/useTableUrlState";
 import { useListNavigationState } from "../../hooks/useListNavigationState";
 import { ClientSearchAutocomplete } from "../../components/clients/ClientSearchAutocomplete";
@@ -48,6 +49,7 @@ export function ServicesListPage() {
   const listNav = useListNavigationState(SERVICES_LIST_PATH);
   const permissionsQuery = useCompanyPermissions();
   const canManageServices = hasPermission(permissionsQuery.data?.permissions, "services:manage");
+  const commercialPolicy = useCommercialOperationalPolicy();
 
   const table = useTableUrlState({
     defaults: SERVICE_TABLE_DEFAULTS,
@@ -227,15 +229,16 @@ export function ServicesListPage() {
           canManageServices ? (
             <ActionMenu
               primary={
-                <Button component={Link} to="/services/new" state={listNav}>
+                <CommercialCreateLink action="location" to="/services/new" state={listNav}>
                   {`Nueva ${terminology.service.singular.toLowerCase()}`}
-                </Button>
+                </CommercialCreateLink>
               }
               menuLabel="Más acciones de servicios"
               items={[
                 {
                   key: "import",
                   label: `Importar ${terminology.service.plural.toLowerCase()}`,
+                  disabled: commercialPolicy.blockImports,
                   onClick: () =>
                     navigateWithListContext(
                       navigate,

@@ -406,6 +406,9 @@ export const deleteCompanyCascade = async (
     IF OBJECT_ID(N'dbo.billing_subscriptions', N'U') IS NOT NULL
       DELETE FROM billing_subscriptions WHERE company_id = @companyId;
 
+    IF OBJECT_ID(N'dbo.billing_company_permanent_exemption_revocations', N'U') IS NOT NULL
+      DELETE FROM billing_company_permanent_exemption_revocations WHERE company_id = @companyId;
+
     IF OBJECT_ID(N'dbo.billing_company_exemptions', N'U') IS NOT NULL
       DELETE FROM billing_company_exemptions WHERE company_id = @companyId;
 

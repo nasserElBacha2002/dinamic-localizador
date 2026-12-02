@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { AppError } from "../../errors/app-error";
 import { DEFAULT_COMPANY_OPERATIONAL_SETTINGS } from "../../constants/company-settings";
 import { operationRepository } from "../../repositories/operations/operation.repository";
 import { serviceRepository } from "../../repositories/locations/service.repository";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 
 const COMPANY_ID = "company-1";
 const SERVICE_ID = "service-1";
@@ -44,6 +45,10 @@ const createdOperation = {
 };
 
 describe("operationService.create", () => {
+  beforeEach(async () => {
+    await mockCommercialOperationalAccessAllowAll();
+  });
+
   afterEach(() => {
     mock.restoreAll();
   });

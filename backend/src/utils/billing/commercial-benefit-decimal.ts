@@ -55,6 +55,16 @@ const parseBenefitPercentScaled = (percent: string): bigint => {
   return percentScaled;
 };
 
+/** Ingress validation for API schemas (percent format + 0–100 inclusive, max 4 decimals). */
+export function isCommercialBenefitPercentInRange(percent: string): boolean {
+  try {
+    parseBenefitPercentScaled(percent);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const fromScaled = (value: bigint): string => {
   const negative = value < 0n;
   const abs = negative ? -value : value;

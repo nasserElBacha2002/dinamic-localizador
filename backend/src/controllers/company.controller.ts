@@ -7,6 +7,8 @@ import { companyModuleService } from "../services/companies/company-module.servi
 import { companyService } from "../services/companies/company.service";
 import { companyUserService } from "../services/companies/company-user.service";
 import { platformAdminService } from "../services/companies/platform-admin.service";
+import { commercialContractRequestService } from "../services/billing/commercial-contract-request.service";
+import { commercialWorkspaceService } from "../services/billing/commercial-workspace.service";
 import { whatsappQuotaSettingsService } from "../services/whatsapp/whatsapp-quota-settings.service";
 import { userRepository } from "../repositories/identity/user.repository";
 import { requireRequestCompanyId } from "../utils/request-company";
@@ -178,5 +180,21 @@ export const companyController = {
       req.body,
     );
     res.status(200).json({ data: modules });
+  },
+
+  async getCommercialWorkspace(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const data = await commercialWorkspaceService.getCompanyCommercialWorkspace(companyId);
+    res.status(200).json({ data });
+  },
+
+  async requestCommercialContract(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const data = await commercialContractRequestService.submit({
+      companyId,
+      actorUserId: req.auth!.userId,
+      message: req.body.message,
+    });
+    res.status(200).json({ data });
   },
 };

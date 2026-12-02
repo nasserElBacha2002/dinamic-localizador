@@ -55,6 +55,10 @@ import {
   stopRateLimitCleanupJob,
 } from "./jobs/rate-limit-cleanup.job";
 import {
+  startCommercialTrialReminderJob,
+  stopCommercialTrialReminderJob,
+} from "./jobs/commercial-trial-reminder.job";
+import {
   initSystemLogPersistSink,
   shutdownSystemLogPersistSink,
 } from "./utils/system-logs/persist-sink";
@@ -81,6 +85,7 @@ const stopAllSchedulers = (): void => {
   stopWhatsappMessageCostSyncJob();
   stopSystemLogRetentionJob();
   stopRateLimitCleanupJob();
+  stopCommercialTrialReminderJob();
 };
 
 const closeHttpServer = async (): Promise<void> => {
@@ -150,6 +155,7 @@ const startServer = async (): Promise<void> => {
   startWhatsappMessageCostSyncJob();
   startSystemLogRetentionJob();
   startRateLimitCleanupJob();
+  startCommercialTrialReminderJob();
 
   httpServer = app.listen(env.PORT, "0.0.0.0", () => {
     console.log(`API listening on 0.0.0.0:${env.PORT}`);

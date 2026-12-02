@@ -9,6 +9,7 @@ build/
 # Environment
 .env
 backend/.env
+backend/.env.test
 frontend/.env
 
 # OS / IDE
@@ -21,6 +22,19 @@ AGENTS.md
 **/AGENTS.md
 # Versioned backend folder convention.
 !backend/AGENTS.md
+
+# DIN-465 audit artefacts (logs, raw diffs; keep markdown matrices only)
+audit/DIN-465/**/*.log
+audit/DIN-465/**/tests.txt
+audit/DIN-465/**/git-diff.txt
+audit/DIN-465/**/corrections-round-1-diff.txt
+audit/DIN-465/**/corrections-round-2-diff.txt
+audit/DIN-465/**/corrections-round-3-diff.txt
+audit/DIN-465/**/corrections-round-4-diff.txt
+audit/DIN-465/**/full-diff-from-original-base.txt
+audit/DIN-465/**/full-functional-diff-from-original-base.txt
+audit/DIN-465/**/git-diff.txt
+audit/DIN-465/**/*.zip
 
 # Phase audit: never version recursive/full workspace diffs (keep markdown inventories)
 audit-evidence/**/diff.txt
@@ -131,6 +145,11 @@ audit/latest-diff.txt
 audit/latest-diffstat.txt
 audit/latest-status.txt
 audit/tenant-isolation-audit.txt
+# DIN-464 generated evidence (keep sources in repo; exclude local closure artifacts)
+audit/DIN-464/**/*
+!audit/DIN-464/
+!audit/DIN-464/**/.gitkeep
+
 # DIN-463 generated diff evidence (keep markdown reports; exclude nested historical diffs)
 audit/DIN-463/**/implementation-diff.txt
 audit/DIN-463/**/implementation-corrections-diff.txt

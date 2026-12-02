@@ -20,6 +20,7 @@ export const HERO_CONTENT = {
     "Dinamic Operations es una plataforma de gestión operativa para empresas que coordinan personal y servicios en múltiples ubicaciones. Centralizá la planificación, el registro de asistencia por WhatsApp y el seguimiento de incidencias desde un mismo sistema.",
   ctaPrimary: { label: "Pedí una demo", href: "#solicitar-demo" as const },
   ctaSecondary: { label: "Ver cómo funciona", href: "#como-funciona" as const },
+  ctaTrial: { label: "Probá gratis 15 días", note: "Sin tarjeta de crédito" },
 } as const;
 
 export const EMPLOYEE_COUNT_RANGES = [
@@ -62,7 +63,7 @@ export const AUDIENCE_ITEMS = [
   "Múltiples clientes y ubicaciones",
 ] as const;
 
-/** DIN-452 — copy comercial alineado al catálogo LANZAMIENTO (sin importar montos del backend). */
+/** Copy editorial de la sección comercial; los precios se cargan desde el catálogo público del backend. */
 export const COMMERCIAL_SECTION = {
   eyebrow: "Comenzá con Dinamic Operations",
   title: "Todo lo que necesitás para empezar",

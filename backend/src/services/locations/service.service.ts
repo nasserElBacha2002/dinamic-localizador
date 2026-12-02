@@ -1,4 +1,6 @@
+import sql from "mssql";
 import { AppError } from "../../errors/app-error";
+import { getPool } from "../../database/connection";
 import { clientRepository } from "../../repositories/client.repository";
 import { serviceRepository } from "../../repositories/locations/service.repository";
 import type {
@@ -11,6 +13,8 @@ import { buildPaginationMeta } from "../../utils/pagination";
 import { isOperationalLocationNameDuplicateKeyError } from "../../utils/operations/service-name-duplicate-errors";
 import { companyLocationTypesService } from "../companies/company-location-types.service";
 import { locationZoneService } from "./location-zone.service";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
+import { commercialTrialLimitsService } from "../billing/commercial-trial-limits.service";
 
 const SERVICE_NAME_ALREADY_EXISTS_MESSAGE =
   "Ya existe un servicio con este nombre en la compañía.";
@@ -96,6 +100,8 @@ export const serviceService = {
     companyId: string,
     input: CreateServiceInput,
   ) {
+    await commercialOperationalAccessService.assertCanCreateLocation(companyId);
+
     const normalized = normalizeServiceTextFields(input);
 
     await validateClientForService(
@@ -132,22 +138,37 @@ export const serviceService = {
         normalized.locality ?? null,
       );
 
+    const writePayload = {
+      ...normalized,
+      name,
+      neighborhood: zone?.name ?? normalized.neighborhood ?? null,
+      locality: zone?.locality ?? normalized.locality ?? null,
+      locationZoneId: zone?.id ?? null,
+    };
+
+    const pool = getPool();
+    const transaction = new sql.Transaction(pool);
+    await transaction.begin();
     try {
-      return await serviceRepository.create(companyId, {
-        ...normalized,
-        name,
-        neighborhood:
-          zone?.name ??
-          normalized.neighborhood ??
-          null,
-        locality:
-          zone?.locality ??
-          normalized.locality ??
-          null,
-        locationZoneId: zone?.id ?? null,
-      });
+      await commercialTrialLimitsService.assertCanCreateOperationalLocationInTransaction(
+        transaction,
+        companyId,
+      );
+      const created = await serviceRepository.createInTransaction(
+        transaction,
+        companyId,
+        writePayload,
+      );
+      await transaction.commit();
+      return created;
     } catch (error) {
+      try {
+        await transaction.rollback();
+      } catch {
+        // preserve root
+      }
       throwIfDuplicateName(error);
+      throw error;
     }
   },
 
@@ -318,7 +339,40 @@ export const serviceService = {
       }
     }
 
+    const reactivating = normalized.active === true && existing.active === false;
+
     try {
+      if (reactivating) {
+        const pool = getPool();
+        const transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        try {
+          await commercialTrialLimitsService.assertCanCreateOperationalLocationInTransaction(
+            transaction,
+            companyId,
+          );
+          const updated = await serviceRepository.updateInTransaction(
+            transaction,
+            companyId,
+            id,
+            updatePayload,
+          );
+          if (!updated) {
+            throw new AppError(404, "SERVICE_NOT_FOUND", "Servicio no encontrado");
+          }
+          await transaction.commit();
+          return updated;
+        } catch (error) {
+          try {
+            await transaction.rollback();
+          } catch {
+            // preserve root
+          }
+          throwIfDuplicateName(error);
+          throw error;
+        }
+      }
+
       const updated =
         await serviceRepository.update(
           companyId,

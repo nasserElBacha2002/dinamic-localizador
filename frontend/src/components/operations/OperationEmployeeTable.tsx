@@ -1,6 +1,7 @@
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useCommercialOperationalPolicy } from "../../hooks/useCommercialOperationalPolicy";
 import { EntityLink } from "../entity-link";
 import {
   ActionMenu,
@@ -116,6 +117,7 @@ export function OperationEmployeeTable({
 }: OperationEmployeeTableProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const commercialPolicy = useCommercialOperationalPolicy();
   const operationDetailPath = `/operations/${operationId}`;
 
   const resolveAttendanceDetailPath = (row: OperationAttendanceSummaryEmployee): string | null => {
@@ -323,6 +325,7 @@ export function OperationEmployeeTable({
               permissions: manualAttendance.permissions,
               allowManualAttendanceCorrections:
                 manualAttendance.allowManualAttendanceCorrections,
+              expiredTrialReadOnly: commercialPolicy.blockNewAttendance,
             })
           : [];
 

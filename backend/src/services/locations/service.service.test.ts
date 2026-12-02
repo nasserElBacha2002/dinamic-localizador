@@ -1,8 +1,39 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { setTestPool } from "../../database/connection";
 import { AppError } from "../../errors/app-error";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
+
+let restoreServiceWriteSql: (() => void) | null = null;
+
+async function installFakeServiceWriteSql(): Promise<void> {
+  const sql = await import("mssql");
+  const originalTransaction = sql.default.Transaction;
+  class FakeTransaction {
+    async begin() {
+      return undefined;
+    }
+    async commit() {
+      return undefined;
+    }
+    async rollback() {
+      return undefined;
+    }
+  }
+  // @ts-expect-error test stub replaces mssql Transaction
+  sql.default.Transaction = FakeTransaction;
+  setTestPool({} as never);
+  restoreServiceWriteSql = () => {
+    sql.default.Transaction = originalTransaction;
+    setTestPool(null);
+  };
+}
+
+function uninstallFakeServiceWriteSql(): void {
+  restoreServiceWriteSql?.();
+  restoreServiceWriteSql = null;
+}
 
 const sampleService = {
   id: "service-1",
@@ -25,9 +56,11 @@ const sampleService = {
 describe("serviceService location type validation", () => {
   beforeEach(async () => {
     await mockCommercialOperationalAccessAllowAll();
+    await installFakeServiceWriteSql();
   });
 
   afterEach(() => {
+    uninstallFakeServiceWriteSql();
     mock.restoreAll();
   });
 
@@ -41,7 +74,7 @@ describe("serviceService location type validation", () => {
     mock.method(companyLocationTypesService, "assertActiveServiceFormat", async () => undefined);
     mock.method(locationZoneService, "findOrCreateByNameLocality", async () => null);
     mock.method(serviceRepository, "findByCompanyAndName", async () => null);
-    mock.method(serviceRepository, "create", async (_companyId, input) => ({
+    mock.method(serviceRepository, "createInTransaction", async (_transaction, _companyId, input) => ({
       ...sampleService,
       name: input.name,
       serviceFormat: input.serviceFormat ?? null,
@@ -192,9 +225,11 @@ describe("serviceService location type validation", () => {
 describe("serviceService client validation", () => {
   beforeEach(async () => {
     await mockCommercialOperationalAccessAllowAll();
+    await installFakeServiceWriteSql();
   });
 
   afterEach(() => {
+    uninstallFakeServiceWriteSql();
     mock.restoreAll();
   });
 
@@ -212,7 +247,7 @@ describe("serviceService client validation", () => {
     mock.method(companyLocationTypesService, "assertActiveServiceFormat", async () => undefined);
     mock.method(locationZoneService, "findOrCreateByNameLocality", async () => null);
     mock.method(serviceRepository, "findByCompanyAndName", async () => null);
-    mock.method(serviceRepository, "create", async (_companyId, input) => ({
+    mock.method(serviceRepository, "createInTransaction", async (_transaction, _companyId, input) => ({
       ...sampleService,
       clientId: input.clientId ?? null,
     }));
@@ -252,7 +287,7 @@ describe("serviceService client validation", () => {
     mock.method(companyLocationTypesService, "assertActiveServiceFormat", async () => undefined);
     mock.method(locationZoneService, "findOrCreateByNameLocality", async () => null);
     mock.method(serviceRepository, "findByCompanyAndName", async () => null);
-    mock.method(serviceRepository, "create", async (_companyId, input) => ({
+    mock.method(serviceRepository, "createInTransaction", async (_transaction, _companyId, input) => ({
       ...sampleService,
       clientId: input.clientId ?? null,
     }));
@@ -362,9 +397,11 @@ describe("serviceService client validation", () => {
 describe("serviceService name uniqueness per company", () => {
   beforeEach(async () => {
     await mockCommercialOperationalAccessAllowAll();
+    await installFakeServiceWriteSql();
   });
 
   afterEach(() => {
+    uninstallFakeServiceWriteSql();
     mock.restoreAll();
   });
 
@@ -408,7 +445,7 @@ describe("serviceService name uniqueness per company", () => {
       assert.equal(companyId, "company-b");
       return null;
     });
-    mock.method(serviceRepository, "create", async (companyId, input) => ({
+    mock.method(serviceRepository, "createInTransaction", async (_transaction, _companyId, input) => ({
       ...sampleService,
       id: "service-b",
       name: input.name,
@@ -432,7 +469,7 @@ describe("serviceService name uniqueness per company", () => {
     mock.method(companyLocationTypesService, "assertActiveServiceFormat", async () => undefined);
     mock.method(locationZoneService, "findOrCreateByNameLocality", async () => null);
     mock.method(serviceRepository, "findByCompanyAndName", async () => null);
-    mock.method(serviceRepository, "create", async () => {
+    mock.method(serviceRepository, "createInTransaction", async () => {
       throw Object.assign(
         new Error(
           "Cannot insert duplicate key row with unique index 'UQ_operational_locations_company_id_name'",

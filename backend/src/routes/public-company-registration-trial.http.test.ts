@@ -64,8 +64,6 @@ describe("public trial registration HTTP", () => {
         owner: {
           name: "Owner",
           email: "owner@test.local",
-          password: "Secure-Pass-12",
-          passwordConfirmation: "Secure-Pass-12",
         },
         companyWebsite: "",
       },
@@ -81,7 +79,13 @@ describe("public trial registration HTTP", () => {
     });
     const response = await apiRequest(baseUrl, "/api/public/commercial/trial-registration-requests/verify", {
       method: "POST",
-      body: { verificationToken: "a".repeat(40) },
+      body: {
+        verificationToken: "a".repeat(40),
+        owner: {
+          password: "Secure-Pass-12",
+          passwordConfirmation: "Secure-Pass-12",
+        },
+      },
     });
     assert.equal(response.status, 404);
   });

@@ -39,7 +39,9 @@ describeDatabaseIntegration("public company registration e2e (SQL)", () => {
   const buildValidatedOffer = async () => {
     const { publicCommercialCatalogService } = await import("../billing/public-commercial-catalog.service");
     const payload = await publicCommercialCatalogService.getPublicCatalog();
-    const plan = payload.plans.find((row) => row.planKind === "STANDARD" && row.tiers.length > 0);
+    const plan = payload.plans.find(
+      (row) => row.offerKind === "STANDARD" && row.planKind === "STANDARD" && row.tiers.length > 0,
+    );
     assert.ok(plan);
     const tier = plan.tiers[0]!;
     const price = tier.priceOptions[0];

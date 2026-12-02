@@ -8,6 +8,7 @@ import { EMPLOYEE_COUNT_RANGES } from "../content/landing-content";
 import { PRIVACY_POLICY_SEO } from "../content/privacy-policy-content";
 import { readSelectedCommercialPlan } from "../content/selected-commercial-plan";
 import { marketingDemoHoneypotValue } from "./demo-request-honeypot";
+import { isMeasurableDemoSuccess } from "./demo-request-measurement";
 import classes from "./demo-request-form.module.css";
 
 const demoSchema = z.object({
@@ -30,6 +31,7 @@ type SubmitState = "idle" | "loading" | "success" | "error";
 
 export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormProps) {
   const startedRef = useRef(false);
+  const submitLock = useRef(false);
   const [honeypotTouched, setHoneypotTouched] = useState(false);
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -54,13 +56,17 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
     },
   });
 
+  // El callback de handleSubmit corre al enviar, no durante el render.
+  // eslint-disable-next-line react-hooks/refs
   const onSubmit = handleSubmit(async (values) => {
-    if (!submitEnabled || submitState === "loading") {
+    if (!submitEnabled || submitLock.current || submitState === "loading" || submitState === "success") {
       return;
     }
 
+    submitLock.current = true;
     setSubmitState("loading");
     setSubmitError(null);
+    const companyWebsite = marketingDemoHoneypotValue(values.leadHpToken, honeypotTouched);
 
     try {
       const result = await submitDemoRequest({
@@ -72,10 +78,12 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
         serviceLocations: values.serviceLocations?.trim()
           ? values.serviceLocations.trim()
           : undefined,
-        companyWebsite: marketingDemoHoneypotValue(values.leadHpToken, honeypotTouched),
+        companyWebsite,
         selectedPlanId: readSelectedCommercialPlan(),
       });
-      trackMarketingEvent("demo_form_submitted", { delivered: result.delivered });
+      if (isMeasurableDemoSuccess(result.delivered, companyWebsite)) {
+        trackMarketingEvent("demo_form_submitted", { employee_range: values.employeeRange });
+      }
       setSubmitState("success");
       setHoneypotTouched(false);
       reset({
@@ -88,6 +96,7 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
         leadHpToken: "",
       });
     } catch (error) {
+      submitLock.current = false;
       const message =
         error instanceof Error
           ? error.message

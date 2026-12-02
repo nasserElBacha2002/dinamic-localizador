@@ -36,8 +36,9 @@ import {
   mapImportHeaders,
   resolveImportHeaderColumn,
 } from "../utils/operations/operation-import-headers";
+import { OPERATION_IMPORT_FUTURE } from "../test-helpers/operation-import-future-dates";
 
-const FUTURE_DATE = "01/12/2026";
+const FUTURE_DATE = OPERATION_IMPORT_FUTURE.latin;
 const CSV_FILE_NAME = "import.csv";
 
 const parseTemplateHeaders = (body: Buffer): string[] => {
@@ -371,7 +372,7 @@ describe("operations template preview contract", () => {
     assert.equal(preview.rows[0]?.scheduleSource, "COMPANY");
     assert.equal(
       preview.rows[0]?.multiShiftGroupKey,
-      `${sampleService.id}|2026-12-01|MULTI_SHIFT`,
+      `${sampleService.id}|${OPERATION_IMPORT_FUTURE.iso}|MULTI_SHIFT`,
     );
   });
 

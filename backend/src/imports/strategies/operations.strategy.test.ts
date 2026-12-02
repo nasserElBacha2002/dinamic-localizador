@@ -7,6 +7,7 @@ import { operationRepository } from "../../repositories/operations/operation.rep
 import { serviceRepository } from "../../repositories/locations/service.repository";
 import { companyWorkScheduleRepository } from "../../repositories/companies/company-work-schedule.repository";
 import { companyShiftTemplateRepository } from "../../repositories/companies/company-shift-template.repository";
+import { OPERATION_IMPORT_FUTURE } from "../../test-helpers/operation-import-future-dates";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import { companyOperationalDefaultsResolver } from "../../services/companies/company-operational-defaults.resolver";
 import { companyLocationTypesService } from "../../services/companies/company-location-types.service";
@@ -14,7 +15,7 @@ import { operationImportService } from "../../services/operations/operation-impo
 import { operationsImportStrategy } from "./operations.strategy";
 
 const COMPANY_ID = "company-1";
-const FUTURE_DATE = "01/12/2026";
+const FUTURE_DATE = OPERATION_IMPORT_FUTURE.latin;
 const CSV_FILE_NAME = "import.csv";
 
 const defaultImportDefaults = {

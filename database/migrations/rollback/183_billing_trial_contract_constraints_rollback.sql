@@ -1,4 +1,33 @@
+/*
+  Rollback: 183_billing_trial_contract_constraints_rollback.sql
+  DIN-584 — DISPOSABLE DATABASES ONLY.
+*/
+
 USE dinamic_attendance;
+GO
+
+SET XACT_ABORT ON;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    SELECT TOP 0 id FROM dbo.billing_subscription_terms WITH (TABLOCKX, HOLDLOCK);
+
+    IF EXISTS (
+        SELECT 1 FROM dbo.billing_subscription_terms
+        WHERE contract_kind = N'STANDARD_TRIAL'
+    )
+    BEGIN
+        THROW 50183, 'Rollback blocked: STANDARD_TRIAL terms exist.', 1;
+    END;
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
 GO
 
 IF EXISTS (

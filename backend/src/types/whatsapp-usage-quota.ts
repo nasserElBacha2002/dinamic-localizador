@@ -6,6 +6,8 @@ import type {
 
 export type WhatsAppQuotaPolicy = {
   mode: WhatsAppQuotaMode;
+  /** Active trials: enforce quotas even when WHATSAPP_QUOTA_GLOBAL_MODE is OFF or SHADOW. */
+  trialIndependentEnforce?: boolean;
   dailyTurns: number;
   weeklyTurns: number;
   burstTurns: number;

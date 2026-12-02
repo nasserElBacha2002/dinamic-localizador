@@ -11,6 +11,7 @@ import {
   submitPublicCompanyRegistrationCheckoutSchema,
 } from "../schemas/public-company-registration.schema";
 import {
+  resendPublicTrialVerificationSchema,
   submitPublicTrialRegistrationSchema,
   verifyPublicTrialRegistrationSchema,
 } from "../schemas/public-company-registration-trial.schema";
@@ -59,6 +60,16 @@ publicCommercialRouter.get(
   asyncHandler(publicCommercialController.getTrialRegistration),
 );
 
+publicCommercialRouter.get(
+  "/trial-registration/offer",
+  createRateLimiter({
+    scope: "public-trial-registration-offer-ip",
+    windowMs: 60_000,
+    max: 60,
+  }),
+  asyncHandler(publicCommercialController.getTrialRegistrationOffer),
+);
+
 publicCommercialRouter.post(
   "/trial-registration-requests",
   createRateLimiter({
@@ -79,6 +90,17 @@ publicCommercialRouter.post(
   }),
   validate(verifyPublicTrialRegistrationSchema),
   asyncHandler(publicCommercialController.verifyTrialRegistration),
+);
+
+publicCommercialRouter.post(
+  "/trial-registration-requests/resend-verification",
+  createRateLimiter({
+    scope: "public-trial-registration-resend-ip",
+    windowMs: 15 * 60_000,
+    max: 10,
+  }),
+  validate(resendPublicTrialVerificationSchema),
+  asyncHandler(publicCommercialController.resendTrialRegistrationVerification),
 );
 
 publicCommercialRouter.post(

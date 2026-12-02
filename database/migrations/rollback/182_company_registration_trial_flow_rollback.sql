@@ -1,4 +1,43 @@
+/*
+  Rollback: 182_company_registration_trial_flow_rollback.sql
+  DIN-584 — DISPOSABLE DATABASES ONLY.
+*/
+
 USE dinamic_attendance;
+GO
+
+SET XACT_ABORT ON;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    SELECT TOP 0 id FROM dbo.company_registration_requests WITH (TABLOCKX, HOLDLOCK);
+
+    IF EXISTS (
+        SELECT 1 FROM dbo.company_registration_requests
+        WHERE registration_flow = N'FREE_TRIAL'
+           OR trial_provisioned_at IS NOT NULL
+           OR tax_id_normalized IS NOT NULL
+    )
+    BEGIN
+        THROW 50182, 'Rollback blocked: trial registration flow data exists.', 1;
+    END;
+
+    IF EXISTS (
+        SELECT 1 FROM dbo.company_registration_requests
+        WHERE status = N'PENDING_EMAIL_VERIFICATION'
+    )
+    BEGIN
+        THROW 50182, 'Rollback blocked: pending email verification requests exist.', 1;
+    END;
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0
+        ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
 GO
 
 IF EXISTS (

@@ -384,6 +384,7 @@ export const billingSubscriptionService = {
     adminRequestKey?: string | null;
     transactionAudit?: BillingCommercialTransactionAudit;
     enlistedTransaction?: sql.Transaction;
+    assumeCompanyLockHeld?: boolean;
   }): Promise<BillingSubscriptionWithTermsResult> {
     const company = await companyRepository.findById(
       input.companyId,
@@ -479,25 +480,27 @@ export const billingSubscriptionService = {
       effectiveTo: termEffectiveTo,
     });
 
-    await assertCompatibleSubscriptionContractTerms({
-      companyId: input.companyId,
-      plan,
-      tierResolved: tierResolution?.tierId
-        ? {
-            tierId: tierResolution.tierId,
-            seatMin: tierResolution.seatMin,
-            seatMax: tierResolution.seatMax,
-          }
-        : null,
-      agreedAmount,
-      currency,
-      billingPeriod,
-      priceKind,
-      termEffectiveFrom,
-      seatMin,
-      seatMax: seatMax ?? null,
-      billingPlanPriceId: input.initialTerms.billingPlanPriceId,
-    });
+    if (!input.enlistedTransaction) {
+      await assertCompatibleSubscriptionContractTerms({
+        companyId: input.companyId,
+        plan,
+        tierResolved: tierResolution?.tierId
+          ? {
+              tierId: tierResolution.tierId,
+              seatMin: tierResolution.seatMin,
+              seatMax: tierResolution.seatMax,
+            }
+          : null,
+        agreedAmount,
+        currency,
+        billingPeriod,
+        priceKind,
+        termEffectiveFrom,
+        seatMin,
+        seatMax: seatMax ?? null,
+        billingPlanPriceId: input.initialTerms.billingPlanPriceId,
+      });
+    }
 
     const subscriptionAdminRequestKey = normalizeAdminRequestKey(input.adminRequestKey);
     const termAdminRequestKey = normalizeAdminRequestKey(
@@ -553,14 +556,16 @@ export const billingSubscriptionService = {
     }
 
     try {
-      await acquireTransactionAppLock(transaction, {
-        resource: billingSubscriptionCompanyLockResource(input.companyId),
-        timeoutError: new AppError(
-          409,
-          "BILLING_SUBSCRIPTION_LOCK_TIMEOUT",
-          "No se pudo registrar la suscripción. Reintentá.",
-        ),
-      });
+      if (!input.assumeCompanyLockHeld) {
+        await acquireTransactionAppLock(transaction, {
+          resource: billingSubscriptionCompanyLockResource(input.companyId),
+          timeoutError: new AppError(
+            409,
+            "BILLING_SUBSCRIPTION_LOCK_TIMEOUT",
+            "No se pudo registrar la suscripción. Reintentá.",
+          ),
+        });
+      }
 
       let resumeSubscription: BillingSubscription | null = null;
 
@@ -644,6 +649,7 @@ export const billingSubscriptionService = {
       }
 
       termSnapshot.subscriptionId = subscription.id;
+      termSnapshot.contractKind = termContractKind;
       const termIdempotencyDigest = termAdminRequestKey
         ? computeAdminContractualTermDigest(termSnapshot)
         : null;
@@ -782,8 +788,13 @@ export const billingSubscriptionService = {
     createdByUserId?: string | null;
     adminRequestKey?: string | null;
     transactionAudit?: BillingCommercialTransactionAudit;
+    enlistedTransaction?: sql.Transaction;
+    assumeCompanyLockHeld?: boolean;
   }): Promise<BillingSubscriptionTermResult> {
-    const prelim = await billingSubscriptionRepository.findById(input.subscriptionId);
+    const prelim = await billingSubscriptionRepository.findById(
+      input.subscriptionId,
+      input.enlistedTransaction,
+    );
     if (!prelim) {
       throw new AppError(404, "BILLING_SUBSCRIPTION_NOT_FOUND", "Suscripción comercial no encontrada.");
     }
@@ -854,23 +865,29 @@ export const billingSubscriptionService = {
       billingPlanPriceId: input.billingPlanPriceId ?? null,
       commercialReference,
       commercialBenefit: input.commercialBenefit ?? null,
+      contractKind: input.contractKind ?? null,
     };
 
+    const ownsTransaction = !input.enlistedTransaction;
     const pool = getPool();
-    const transaction = new sql.Transaction(pool);
-    await transaction.begin();
+    const transaction = input.enlistedTransaction ?? new sql.Transaction(pool);
+    if (ownsTransaction) {
+      await transaction.begin();
+    }
 
     try {
-      await acquireTransactionAppLock(transaction, {
-        resource: billingSubscriptionCompanyLockResource(prelim.companyId),
-        timeoutError: new AppError(
-          409,
-          "BILLING_SUBSCRIPTION_LOCK_TIMEOUT",
-          "No se pudieron registrar las condiciones. Reintentá.",
-        ),
-      });
+      if (!input.assumeCompanyLockHeld) {
+        await acquireTransactionAppLock(transaction, {
+          resource: billingSubscriptionCompanyLockResource(prelim.companyId),
+          timeoutError: new AppError(
+            409,
+            "BILLING_SUBSCRIPTION_LOCK_TIMEOUT",
+            "No se pudieron registrar las condiciones. Reintentá.",
+          ),
+        });
+      }
 
-      const subscription = await billingSubscriptionRepository.findByIdForUpdate(
+      let subscription = await billingSubscriptionRepository.findByIdForUpdate(
         input.subscriptionId,
         transaction,
       );
@@ -885,11 +902,6 @@ export const billingSubscriptionService = {
         );
       }
 
-      const effectiveTo = resolveTermEffectiveTo(subscription, input.effectiveTo);
-      validateEffectiveRange(input.effectiveFrom, effectiveTo);
-      wrapTermWithinSubscription(subscription, input.effectiveFrom, effectiveTo);
-      termSnapshot.effectiveTo = effectiveTo;
-
       if (termAdminRequestKey) {
         const existingTerm = await billingSubscriptionTermRepository.findBySubscriptionAdminRequestKey(
           input.subscriptionId,
@@ -898,22 +910,56 @@ export const billingSubscriptionService = {
         );
         if (existingTerm) {
           assertExistingTermMatchesSnapshot(existingTerm, termSnapshot);
-          await transaction.commit();
+          if (ownsTransaction) {
+            await transaction.commit();
+          }
           return { ...existingTerm, idempotentReplay: true };
         }
       }
 
-      const previousTerm = await billingSubscriptionTermRepository.findActiveAtInTransaction(
-        transaction,
-        subscription.id,
-        input.effectiveFrom,
-      );
+      const previousTerm =
+        await billingSubscriptionTermRepository.findTermForCommercialTransitionInTransaction(
+          transaction,
+          subscription.id,
+          input.effectiveFrom,
+        );
       const previousKind = previousTerm?.contractKind ?? null;
 
       await billingSubscriptionTermRepository.closeTermsBeforeEffectiveInTransaction(transaction, {
         billingSubscriptionId: subscription.id,
         effectiveTo: input.effectiveFrom,
       });
+
+      const nextKind = inferDefaultContractKindForNewTerm({
+        explicitKind: input.contractKind,
+        previousKind,
+      });
+      assertExplicitCommercialTransition({ previousKind, nextKind });
+      const resolvedContractKind = nextKind ?? input.contractKind ?? "STANDARD_PAID";
+
+      const authorizedTrialParentExtension =
+        previousKind === "STANDARD_TRIAL" &&
+        resolvedContractKind === "STANDARD_TRIAL" &&
+        input.effectiveTo != null &&
+        (subscription.effectiveTo == null ||
+          new Date(subscription.effectiveTo).getTime() < input.effectiveTo.getTime());
+
+      const projectedSubscriptionEnd: Date | null = authorizedTrialParentExtension
+        ? input.effectiveTo ?? null
+        : subscription.effectiveTo
+          ? new Date(subscription.effectiveTo)
+          : null;
+
+      const subscriptionPeriodForValidation = {
+        effectiveFrom: subscription.effectiveFrom,
+        effectiveTo: projectedSubscriptionEnd,
+      };
+
+      const effectiveTo = resolveTermEffectiveTo(
+        { effectiveTo: projectedSubscriptionEnd },
+        input.effectiveTo,
+      );
+      validateEffectiveRange(input.effectiveFrom, effectiveTo);
 
       const overlapping = await billingSubscriptionTermRepository.findOverlappingInTransaction(
         transaction,
@@ -930,17 +976,26 @@ export const billingSubscriptionService = {
           "Las condiciones contractuales se superponen con otra versión.",
         );
       }
-      const nextKind = inferDefaultContractKindForNewTerm({
-        explicitKind: input.contractKind,
-        previousKind,
-      });
-      assertExplicitCommercialTransition({ previousKind, nextKind });
-      const resolvedContractKind = nextKind ?? input.contractKind ?? "STANDARD_PAID";
+
       assertTrialTermEffectiveWindow({
         contractKind: resolvedContractKind,
         effectiveFrom: input.effectiveFrom,
         effectiveTo,
       });
+
+      if (authorizedTrialParentExtension && effectiveTo) {
+        await billingSubscriptionRepository.extendOpenSubscriptionEffectiveToInTransaction(
+          transaction,
+          subscription.id,
+          effectiveTo,
+        );
+        subscription = {
+          ...subscription,
+          effectiveTo: effectiveTo.toISOString(),
+        };
+      }
+
+      wrapTermWithinSubscription(subscription, input.effectiveFrom, effectiveTo);
 
       termSnapshot.contractKind = resolvedContractKind;
       termSnapshot.effectiveTo = effectiveTo;
@@ -990,10 +1045,14 @@ export const billingSubscriptionService = {
         );
       }
 
-      await transaction.commit();
+      if (ownsTransaction) {
+        await transaction.commit();
+      }
       return { ...created, idempotentReplay: false };
     } catch (error) {
-      await transaction.rollback();
+      if (ownsTransaction) {
+        await transaction.rollback();
+      }
       const mapped = mapDuplicateSubscription(error);
       if (mapped) {
         if (
@@ -1018,6 +1077,62 @@ export const billingSubscriptionService = {
     }
   },
 
+  async finalizeSubscriptionInTransaction(
+    transaction: sql.Transaction,
+    input: {
+      subscriptionId: string;
+      finalStatus?: Extract<BillingSubscriptionStatus, "ENDED" | "CANCELLED">;
+      endedAt?: Date;
+      effectiveTo?: Date | null;
+    },
+  ): Promise<BillingSubscriptionWithTerms> {
+    const prelim = await billingSubscriptionRepository.findById(input.subscriptionId, transaction);
+    if (!prelim) {
+      throw new AppError(404, "BILLING_SUBSCRIPTION_NOT_FOUND", "Suscripción comercial no encontrada.");
+    }
+
+    const finalStatus = input.finalStatus ?? "ENDED";
+    if (finalStatus !== "ENDED" && finalStatus !== "CANCELLED") {
+      throw new AppError(400, "BILLING_INVALID_SUBSCRIPTION_STATUS", "Estado de cierre inválido.");
+    }
+
+    const endedAt = input.endedAt ?? new Date();
+    assertValidEffectiveInstant(endedAt);
+    const subscriptionEffectiveTo = input.effectiveTo ?? endedAt;
+    const subscriptionStart = new Date(prelim.effectiveFrom);
+    validateEffectiveRange(subscriptionStart, subscriptionEffectiveTo);
+
+    const openSubscription = await billingSubscriptionRepository.findByIdForUpdate(
+      input.subscriptionId,
+      transaction,
+    );
+    if (!openSubscription) {
+      throw new AppError(404, "BILLING_SUBSCRIPTION_NOT_FOUND", "Suscripción comercial no encontrada.");
+    }
+
+    await billingSubscriptionTermRepository.closeAllTermsAtSubscriptionEndInTransaction(transaction, {
+      billingSubscriptionId: openSubscription.id,
+      subscriptionEffectiveTo,
+      cancelledAt: endedAt,
+    });
+
+    const subscription = await billingSubscriptionRepository.finalizeInTransaction(
+      transaction,
+      input.subscriptionId,
+      {
+        finalStatus,
+        endedAt,
+        effectiveTo: subscriptionEffectiveTo,
+      },
+    );
+
+    const terms = await billingSubscriptionTermRepository.listBySubscriptionId(
+      subscription.id,
+      transaction,
+    );
+    return { ...subscription, terms };
+  },
+
   async finalizeSubscription(input: {
     subscriptionId: string;
     finalStatus?: Extract<BillingSubscriptionStatus, "ENDED" | "CANCELLED">;
@@ -1027,11 +1142,6 @@ export const billingSubscriptionService = {
     const prelim = await billingSubscriptionRepository.findById(input.subscriptionId);
     if (!prelim) {
       throw new AppError(404, "BILLING_SUBSCRIPTION_NOT_FOUND", "Suscripción comercial no encontrada.");
-    }
-
-    const finalStatus = input.finalStatus ?? "ENDED";
-    if (finalStatus !== "ENDED" && finalStatus !== "CANCELLED") {
-      throw new AppError(400, "BILLING_INVALID_SUBSCRIPTION_STATUS", "Estado de cierre inválido.");
     }
 
     const endedAt = input.endedAt ?? new Date();
@@ -1075,40 +1185,9 @@ export const billingSubscriptionService = {
         ),
       });
 
-      const openSubscription = await billingSubscriptionRepository.findByIdForUpdate(
-        input.subscriptionId,
-        transaction,
-      );
-      if (!openSubscription) {
-        throw new AppError(404, "BILLING_SUBSCRIPTION_NOT_FOUND", "Suscripción comercial no encontrada.");
-      }
-
-      await billingSubscriptionTermRepository.closeAllTermsAtSubscriptionEndInTransaction(
-        transaction,
-        {
-          billingSubscriptionId: openSubscription.id,
-          subscriptionEffectiveTo,
-          cancelledAt: endedAt,
-        },
-      );
-
-      const subscription = await billingSubscriptionRepository.finalizeInTransaction(
-        transaction,
-        input.subscriptionId,
-        {
-          finalStatus,
-          endedAt,
-          effectiveTo: subscriptionEffectiveTo,
-        },
-      );
-
-      const terms = await billingSubscriptionTermRepository.listBySubscriptionId(
-        subscription.id,
-        transaction,
-      );
-
+      const result = await this.finalizeSubscriptionInTransaction(transaction, input);
       await transaction.commit();
-      return { ...subscription, terms };
+      return result;
     } catch (error) {
       await transaction.rollback();
       if (error instanceof AppError) {

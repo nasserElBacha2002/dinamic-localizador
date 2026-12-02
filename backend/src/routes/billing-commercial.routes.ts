@@ -21,6 +21,16 @@ import {
 } from "../schemas/billing-commercial-catalog.schema";
 import { registerCommercialBenefitSchema } from "../schemas/billing-commercial-benefit.schema";
 import { updateCommercialSeatQuotaSettingsSchema } from "../schemas/commercial-seat-quota-settings.schema";
+import {
+  commercialOnboardingSchema,
+  convertTrialSchema,
+  extendTemporaryExemptionSchema,
+  extendTrialSchema,
+  grantPermanentExemptionSchema,
+  grantTemporaryExemptionSchema,
+  revokeTemporaryExemptionSchema,
+  revokePermanentExemptionSchema,
+} from "../schemas/billing-company-commercial-modality-admin.schema";
 
 export const billingCommercialRouter = Router();
 
@@ -116,4 +126,65 @@ billingCommercialRouter.patch(
   validate(companyIdParamsSchema, "params"),
   validate(updateCommercialSeatQuotaSettingsSchema),
   asyncHandler(billingCommercialController.updateCommercialSeatQuotaSettings),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/commercial-policy",
+  validate(companyIdParamsSchema, "params"),
+  asyncHandler(billingCommercialController.getCompanyCommercialPolicy),
+);
+
+billingCommercialRouter.post(
+  "/companies/commercial-onboarding",
+  validate(commercialOnboardingSchema),
+  asyncHandler(billingCommercialController.createCompanyCommercialOnboarding),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/extend-trial",
+  validate(companyIdParamsSchema, "params"),
+  validate(extendTrialSchema),
+  asyncHandler(billingCommercialController.extendCompanyTrial),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/convert-trial",
+  validate(companyIdParamsSchema, "params"),
+  validate(convertTrialSchema),
+  asyncHandler(billingCommercialController.convertCompanyTrial),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/exemptions/permanent",
+  validate(companyIdParamsSchema, "params"),
+  validate(grantPermanentExemptionSchema),
+  asyncHandler(billingCommercialController.grantPermanentCompanyExemption),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/exemptions/temporary",
+  validate(companyIdParamsSchema, "params"),
+  validate(grantTemporaryExemptionSchema),
+  asyncHandler(billingCommercialController.grantTemporaryCompanyExemption),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/exemptions/temporary/extend",
+  validate(companyIdParamsSchema, "params"),
+  validate(extendTemporaryExemptionSchema),
+  asyncHandler(billingCommercialController.extendTemporaryCompanyExemption),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/exemptions/temporary/revoke",
+  validate(companyIdParamsSchema, "params"),
+  validate(revokeTemporaryExemptionSchema),
+  asyncHandler(billingCommercialController.revokeTemporaryCompanyExemption),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/exemptions/permanent/revoke",
+  validate(companyIdParamsSchema, "params"),
+  validate(revokePermanentExemptionSchema),
+  asyncHandler(billingCommercialController.revokePermanentCompanyExemption),
 );

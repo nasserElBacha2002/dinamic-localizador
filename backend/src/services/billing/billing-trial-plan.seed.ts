@@ -47,33 +47,54 @@ export const seedBillingTrialPlan = async (): Promise<BillingTrialPlanSeedResult
   }
 
   const at = new Date();
-  let price = await billingPlanPriceRepository.findActiveAt({
-    billingPlanTierId: tier.id,
-    currency: "USD",
-    billingPeriod: "MONTHLY",
-    priceKind: "PROMOTIONAL",
-    at,
-  });
+  const historicalAt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  let price =
+    (await billingPlanPriceRepository.findActiveAt({
+      billingPlanTierId: tier.id,
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      priceKind: "PROMOTIONAL",
+      at: historicalAt,
+    })) ??
+    (await billingPlanPriceRepository.findActiveAt({
+      billingPlanTierId: tier.id,
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      priceKind: "PROMOTIONAL",
+      at,
+    }));
 
+  const promotionalFrom = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
   if (!price) {
     const priceId = randomUUID();
     const pool = getPool();
     await pool
       .request()
       .input("id", sql.UniqueIdentifier, priceId)
-      .input("planId", sql.UniqueIdentifier, plan.id)
       .input("tierId", sql.UniqueIdentifier, tier.id)
-      .input("at", sql.DateTime2, at)
+      .input("at", sql.DateTime2, promotionalFrom)
       .query(`
         INSERT INTO dbo.billing_plan_prices (
-          id, billing_plan_id, billing_plan_tier_id, currency, billing_period,
-          price_kind, amount, effective_from, is_active
+          id, billing_plan_tier_id, currency, billing_period,
+          price_kind, amount, effective_from
         )
         VALUES (
-          @id, @planId, @tierId, N'USD', N'MONTHLY', N'PROMOTIONAL', 0, @at, 1
+          @id, @tierId, N'USD', N'MONTHLY', N'PROMOTIONAL', 0, @at
         )
       `);
     price = await billingPlanPriceRepository.findById(priceId);
+  } else if (new Date(price.effectiveFrom).getTime() > historicalAt.getTime()) {
+    const pool = getPool();
+    await pool
+      .request()
+      .input("id", sql.UniqueIdentifier, price.id)
+      .input("at", sql.DateTime2, promotionalFrom)
+      .query(`
+        UPDATE dbo.billing_plan_prices
+        SET effective_from = @at
+        WHERE id = @id
+      `);
+    price = await billingPlanPriceRepository.findById(price.id);
   }
 
   if (!price) {

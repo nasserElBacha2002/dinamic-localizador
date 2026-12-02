@@ -11,18 +11,19 @@ import {
   setupDatabaseIntegration,
   teardownDatabaseIntegration,
 } from "../../test-helpers/integration-test";
+import { env } from "../../config/env";
 import { deleteCompanyCascade } from "../../test-helpers/integration-cleanup";
 import { seedBillingTrialPlan } from "../billing/billing-trial-plan.seed";
 import { publicCompanyRegistrationTrialService } from "./public-company-registration-trial.service";
-import { publicTrialOfferValidator } from "../../utils/billing/public-trial-offer";
+import { resolveConfiguredPublicTrialOffer } from "../../utils/billing/public-trial-offer";
 import {
   computePublicTrialRegistrationDigest,
   hashTrialVerificationToken,
 } from "../../utils/companies/public-trial-registration-idempotency";
 import { companyRegistrationRequestRepository } from "../../repositories/companies/company-registration-request.repository";
 import { billingPolicyService } from "../billing/billing-policy.service";
-import { hashPassword } from "../../utils/password";
 import { userRepository } from "../../repositories/identity/user.repository";
+import { authService } from "../identity/auth.service";
 import { formatCuitDisplay } from "../../utils/companies/argentina-cuit";
 import type { SubmitPublicTrialRegistrationInput } from "../../schemas/public-company-registration-trial.schema";
 
@@ -44,9 +45,18 @@ describeDatabaseIntegration("public company registration trial (SQL)", () => {
 
   before(async () => {
     process.env.PUBLIC_TRIAL_REGISTRATION_ENABLED = "true";
+    env.PUBLIC_TRIAL_REGISTRATION_ENABLED = true;
+    process.env.PUBLIC_TRIAL_VERIFICATION_BASE_URL = "https://app.test.local";
+    env.PUBLIC_TRIAL_VERIFICATION_BASE_URL = "https://app.test.local";
+    process.env.EMAIL_TRANSPORT = "console";
     await setupDatabaseIntegration();
     await connectDatabase();
     await seedBillingTrialPlan();
+    const { publicTrialRegistrationReadiness } = await import(
+      "../../config/public-trial-registration-readiness"
+    );
+    const { ready, blockers } = await publicTrialRegistrationReadiness.assess();
+    assert.ok(ready, `trial registration not ready: ${blockers.join(", ")}`);
   });
 
   after(async () => {
@@ -57,55 +67,22 @@ describeDatabaseIntegration("public company registration trial (SQL)", () => {
     } finally {
       await closeDatabase();
       await teardownDatabaseIntegration();
-      delete process.env.PUBLIC_TRIAL_REGISTRATION_ENABLED;
+      env.PUBLIC_TRIAL_REGISTRATION_ENABLED = false;
     }
   });
 
-  const buildOffer = async () => {
-    const seeded = await seedBillingTrialPlan();
-    const offer = await publicTrialOfferValidator.validatePublicTrialOfferSelection({
-      billingPlanId: seeded.planId,
-      billingPlanTierId: seeded.tierId,
-      billingPlanPriceId: seeded.priceId,
-    });
-    return { offer, seeded };
-  };
-
-  const buildSubmitInput = (
-    suffix: number,
-    offer: Awaited<ReturnType<typeof buildOffer>>["offer"],
-    registrationRequestKey: string,
-  ): SubmitPublicTrialRegistrationInput => {
+  const buildSubmitInput = (suffix: number, registrationRequestKey: string): SubmitPublicTrialRegistrationInput => {
     const email = `din584.trial.${suffix}@test.local`;
     return {
       registrationRequestKey,
       company: {
         name: `DIN584 Trial ${suffix}`,
         defaultTimezone: "America/Argentina/Buenos_Aires",
-        taxId: "20-44159827-1",
+        taxId: buildValidCuit(suffix),
       },
       owner: {
         name: "Trial Owner",
         email,
-        password: "Trial-Password-12",
-        passwordConfirmation: "Trial-Password-12",
-      },
-      commercialSelection: {
-        billingPlanId: offer.billingPlanId,
-        billingPlanTierId: offer.billingPlanTierId,
-        billingPlanPriceId: offer.billingPlanPriceId,
-      },
-      confirmedCommercialReview: {
-        billingPlanId: offer.billingPlanId,
-        billingPlanTierId: offer.billingPlanTierId,
-        billingPlanPriceId: offer.billingPlanPriceId,
-        amount: offer.agreedAmount,
-        currency: offer.currency,
-        billingPeriod: offer.billingPeriod,
-        priceKind: offer.priceKind,
-        seatMin: offer.seatMin,
-        seatMax: offer.seatMax,
-        validatedAt: offer.validatedAt.toISOString(),
       },
       companyWebsite: "",
     };
@@ -114,9 +91,7 @@ describeDatabaseIntegration("public company registration trial (SQL)", () => {
   it("submit leaves request pending without provisioning", async () => {
     const suffix = Date.now();
     const key = `din584-submit-${suffix}`.padEnd(12, "0");
-    const { offer } = await buildOffer();
-    const input = buildSubmitInput(suffix, offer, key);
-    input.company.taxId = buildValidCuit(suffix);
+    const input = buildSubmitInput(suffix, key);
     const submitted = await publicCompanyRegistrationTrialService.submitRegistration(input);
     assert.equal(submitted.status, "PENDING_EMAIL_VERIFICATION");
     const row = await companyRegistrationRequestRepository.findByIdempotencyKey(key);
@@ -129,9 +104,9 @@ describeDatabaseIntegration("public company registration trial (SQL)", () => {
   it("verify provisions company, owner, and STANDARD_TRIAL term", async () => {
     const suffix = Date.now() + 1;
     const key = `din584-verify-${suffix}`.padEnd(12, "0");
-    const { offer } = await buildOffer();
+    const offer = await resolveConfiguredPublicTrialOffer();
     const email = `din584.verify.${suffix}@test.local`;
-    const taxId = "20-44159827-1";
+    const taxId = buildValidCuit(suffix + 1000);
     const verificationToken = randomBytes(32).toString("base64url");
     const tokenHash = hashTrialVerificationToken(verificationToken);
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
@@ -171,7 +146,7 @@ describeDatabaseIntegration("public company registration trial (SQL)", () => {
       idempotencyKey: key,
       requestDigest,
       taxIdNormalized: taxId.replace(/\D/g, ""),
-      ownerPasswordHash: await hashPassword("Trial-Password-12"),
+      ownerPasswordHash: null,
       emailVerificationTokenHash: tokenHash,
       verificationTokenExpiresAt: expiresAt,
       offerValidatedAt: offer.validatedAt,
@@ -180,6 +155,10 @@ describeDatabaseIntegration("public company registration trial (SQL)", () => {
     const activated = await publicCompanyRegistrationTrialService.verifyAndProvision({
       verificationToken,
       registrationRequestId: created.id,
+      owner: {
+        password: "Trial-Password-12",
+        passwordConfirmation: "Trial-Password-12",
+      },
     });
     assert.equal(activated.status, "ACTIVATED");
     assert.ok(activated.companyId);
@@ -204,9 +183,17 @@ describeDatabaseIntegration("public company registration trial (SQL)", () => {
     const policy = await billingPolicyService.getCompanyBillingPolicy(activated.companyId!);
     assert.equal(policy.commercialModality, "TRIAL");
 
+    const login = await authService.login(email, "Trial-Password-12");
+    assert.equal(login.requiresTwoFactor, false);
+    assert.ok(login.token);
+
     const replay = await publicCompanyRegistrationTrialService.verifyAndProvision({
       verificationToken,
       registrationRequestId: created.id,
+      owner: {
+        password: "Trial-Password-12",
+        passwordConfirmation: "Trial-Password-12",
+      },
     });
     assert.equal(replay.status, "ACTIVATED");
     assert.equal(replay.companyId, activated.companyId);

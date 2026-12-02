@@ -154,6 +154,65 @@ export const serviceRepository = {
     );
   },
 
+  async createInTransaction(
+    transaction: sql.Transaction,
+    companyId: string,
+    input: ServiceWriteInput,
+  ): Promise<Service> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("name", sql.NVarChar(150), input.name)
+      .input("address", sql.NVarChar(300), input.address ?? null)
+      .input("neighborhood", sql.NVarChar(150), input.neighborhood ?? null)
+      .input("locality", sql.NVarChar(150), input.locality ?? null)
+      .input("locationZoneId", sql.UniqueIdentifier, input.locationZoneId ?? null)
+      .input("clientId", sql.UniqueIdentifier, input.clientId ?? null)
+      .input("serviceFormat", sql.NVarChar(SERVICE_FORMAT_MAX_LENGTH), input.serviceFormat ?? null)
+      .input("latitude", sql.Decimal(10, 7), input.latitude)
+      .input("longitude", sql.Decimal(10, 7), input.longitude)
+      .input("allowedRadiusMeters", sql.Int, input.allowedRadiusMeters)
+      .input("googlePlaceId", sql.NVarChar(255), input.googlePlaceId ?? null)
+      .query(`
+        DECLARE @inserted TABLE (id UNIQUEIDENTIFIER);
+
+        INSERT INTO operational_locations (
+          company_id,
+          name,
+          address,
+          neighborhood,
+          locality,
+          location_zone_id,
+          client_id,
+          store_format,
+          latitude,
+          longitude,
+          allowed_radius_meters,
+          google_place_id
+        )
+        OUTPUT INSERTED.id INTO @inserted (id)
+        VALUES (
+          @companyId,
+          @name,
+          @address,
+          @neighborhood,
+          @locality,
+          @locationZoneId,
+          @clientId,
+          @serviceFormat,
+          @latitude,
+          @longitude,
+          @allowedRadiusMeters,
+          @googlePlaceId
+        );
+
+        SELECT ol.*
+        FROM operational_locations ol
+        INNER JOIN @inserted i ON i.id = ol.id;
+      `);
+
+    return mapServiceRow(result.recordset[0] as Record<string, unknown>);
+  },
+
   /** Multi-row insert for imports. Atomic for the whole batch. */
   async createMany(
     companyId: string,
@@ -657,6 +716,21 @@ export const serviceRepository = {
     };
   },
 
+  async countActiveByCompanyInTransaction(
+    transaction: sql.Transaction,
+    companyId: string,
+  ): Promise<number> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        SELECT COUNT(*) AS active_count
+        FROM operational_locations
+        WHERE company_id = @companyId
+          AND active = 1
+      `);
+    return Number(result.recordset[0]?.active_count ?? 0);
+  },
+
   async listAllActive(
     companyId: string,
   ): Promise<Service[]> {
@@ -979,6 +1053,93 @@ export const serviceRepository = {
     return mapServiceRow(
       result.recordset[0] as Record<string, unknown>,
     );
+  },
+
+  async updateInTransaction(
+    transaction: sql.Transaction,
+    companyId: string,
+    id: string,
+    input: ServiceUpdateWriteInput,
+  ): Promise<Service | null> {
+    const fields: string[] = [];
+
+    const request = new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("id", sql.UniqueIdentifier, id);
+
+    if (input.name !== undefined) {
+      request.input("name", sql.NVarChar(150), input.name);
+      fields.push("name = @name");
+    }
+    if (input.address !== undefined) {
+      request.input("address", sql.NVarChar(300), input.address);
+      fields.push("address = @address");
+    }
+    if (input.neighborhood !== undefined) {
+      request.input("neighborhood", sql.NVarChar(150), input.neighborhood);
+      fields.push("neighborhood = @neighborhood");
+    }
+    if (input.locality !== undefined) {
+      request.input("locality", sql.NVarChar(150), input.locality);
+      fields.push("locality = @locality");
+    }
+    if (input.locationZoneId !== undefined) {
+      request.input("locationZoneId", sql.UniqueIdentifier, input.locationZoneId);
+      fields.push("location_zone_id = @locationZoneId");
+    }
+    if (input.clientId !== undefined) {
+      request.input("clientId", sql.UniqueIdentifier, input.clientId);
+      fields.push("client_id = @clientId");
+    }
+    if (input.serviceFormat !== undefined) {
+      request.input("serviceFormat", sql.NVarChar(SERVICE_FORMAT_MAX_LENGTH), input.serviceFormat);
+      fields.push("store_format = @serviceFormat");
+    }
+    if (input.latitude !== undefined) {
+      request.input("latitude", sql.Decimal(10, 7), input.latitude);
+      fields.push("latitude = @latitude");
+    }
+    if (input.longitude !== undefined) {
+      request.input("longitude", sql.Decimal(10, 7), input.longitude);
+      fields.push("longitude = @longitude");
+    }
+    if (input.allowedRadiusMeters !== undefined) {
+      request.input("allowedRadiusMeters", sql.Int, input.allowedRadiusMeters);
+      fields.push("allowed_radius_meters = @allowedRadiusMeters");
+    }
+    if (input.googlePlaceId !== undefined) {
+      request.input("googlePlaceId", sql.NVarChar(255), input.googlePlaceId);
+      fields.push("google_place_id = @googlePlaceId");
+    }
+    if (input.active !== undefined) {
+      request.input("active", sql.Bit, input.active);
+      fields.push("active = @active");
+    }
+
+    if (fields.length === 0) {
+      return null;
+    }
+
+    fields.push("updated_at = SYSUTCDATETIME()");
+
+    const result = await request.query(`
+      DECLARE @updated TABLE (id UNIQUEIDENTIFIER);
+
+      UPDATE operational_locations
+      SET ${fields.join(", ")}
+      OUTPUT INSERTED.id INTO @updated (id)
+      WHERE id = @id AND company_id = @companyId;
+
+      SELECT ol.*
+      FROM operational_locations ol
+      INNER JOIN @updated u ON u.id = ol.id;
+    `);
+
+    if (!result.recordset[0]) {
+      return null;
+    }
+
+    return mapServiceRow(result.recordset[0] as Record<string, unknown>);
   },
 
   async deactivate(

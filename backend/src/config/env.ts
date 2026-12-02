@@ -134,6 +134,17 @@ const envSchema = z
     /** Base URL for email verification links (e.g. frontend origin). */
     PUBLIC_TRIAL_VERIFICATION_BASE_URL: z.string().url().optional(),
     PUBLIC_TRIAL_EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().max(168).default(48),
+    PUBLIC_TRIAL_CONSUMED_TOKEN_REPLAY_MINUTES: z.coerce.number().int().nonnegative().max(1440).default(15),
+    PUBLIC_TRIAL_WHATSAPP_DAILY_TURNS: z.coerce.number().int().positive().max(10_000).default(15),
+    PUBLIC_TRIAL_WHATSAPP_WEEKLY_TURNS: z.coerce.number().int().positive().max(50_000).default(45),
+    PUBLIC_TRIAL_WHATSAPP_DAILY_OUTBOUNDS: z.coerce.number().int().positive().max(20_000).default(25),
+    PUBLIC_TRIAL_WHATSAPP_WEEKLY_OUTBOUNDS: z.coerce.number().int().positive().max(100_000).default(75),
+    PUBLIC_TRIAL_WHATSAPP_COMPANY_DAILY_OUTBOUNDS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(500_000)
+      .default(120),
     /** Google Cloud Storage — absence attachments (optional until feature enabled). */
     GCS_PROJECT_ID: z.string().min(1).optional(),
     GCS_BUCKET_NAME: z.string().min(1).optional(),

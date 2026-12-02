@@ -5,6 +5,40 @@ import { billingPlanRepository } from "../../repositories/billing/billing-plan.r
 import { billingPlanTierRepository } from "../../repositories/billing/billing-plan-tier.repository";
 import type { ValidatedPublicCommercialOffer } from "./public-commercial-offer";
 
+export const resolveConfiguredPublicTrialOffer = async (
+  at: Date = new Date(),
+): Promise<ValidatedPublicCommercialOffer & { isTrialOffering: true }> => {
+  const plan = await billingPlanRepository.findByCode(BILLING_TRIAL_PLAN_CODE);
+  if (!plan?.isActive || plan.isPublicForNewSubscription) {
+    throw new AppError(
+      503,
+      "PUBLIC_TRIAL_OFFER_UNAVAILABLE",
+      "La oferta de prueba no está disponible.",
+    );
+  }
+  const tiers = await billingPlanTierRepository.listByPlanId(plan.id);
+  const tier = tiers.find((row) => row.tierCode === BILLING_TRIAL_TIER_CODE && row.isActive);
+  if (!tier) {
+    throw new AppError(503, "PUBLIC_TRIAL_OFFER_UNAVAILABLE", "La oferta de prueba no está disponible.");
+  }
+  const price = await billingPlanPriceRepository.findActiveAt({
+    billingPlanTierId: tier.id,
+    currency: "USD",
+    billingPeriod: "MONTHLY",
+    priceKind: "PROMOTIONAL",
+    at,
+  });
+  if (!price) {
+    throw new AppError(503, "PUBLIC_TRIAL_OFFER_UNAVAILABLE", "La oferta de prueba no está disponible.");
+  }
+  return publicTrialOfferValidator.validatePublicTrialOfferSelection({
+    billingPlanId: plan.id,
+    billingPlanTierId: tier.id,
+    billingPlanPriceId: price.id,
+    at,
+  });
+};
+
 export const publicTrialOfferValidator = {
   async validatePublicTrialOfferSelection(input: {
     billingPlanId: string;

@@ -25,6 +25,7 @@ import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-
 import { isActiveAttendanceDuplicateKeyError, isAttendanceSourceMessageSidDuplicateKeyError } from "../../utils/attendance/attendance-duplicate-errors";
 import { rollbackTransactionSafely } from "../../utils/sql-transaction";
 import { systemLogger } from "../../utils/system-logs/logger";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 
 const formatLocalDateTime = (value: string | Date | null | undefined): string => {
   if (!value) {
@@ -45,6 +46,7 @@ const formatLocalDateTime = (value: string | Date | null | undefined): string =>
 
 export const attendanceService = {
   async create(companyId: string, input: CreateAttendanceInput) {
+    await commercialOperationalAccessService.assertCanStartAttendance(companyId);
     const operation = await operationRepository.findById(companyId, input.operationId);
     if (!operation) {
       throw new AppError(404, "OPERATION_NOT_FOUND", "Operación no encontrada");

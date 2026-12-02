@@ -137,6 +137,26 @@ export const computeAdminContractualTermDigest = (
     // createdByUserId is audit-only; excluded from idempotency identity.
   });
 
+/** Legacy digest (DIN-584): contract_kind omitted from idempotency payload. */
+export const computeAdminContractualTermDigestLegacyWithoutContractKind = (
+  snapshot: AdminContractualTermSnapshot,
+): string =>
+  digestHex({
+    operation: snapshot.operation,
+    subscriptionId: normalizeUuid(snapshot.subscriptionId),
+    agreedAmount: normalizeDecimalString(snapshot.agreedAmount) ?? snapshot.agreedAmount.trim(),
+    currency: snapshot.currency.toUpperCase(),
+    billingPeriod: snapshot.billingPeriod,
+    priceKind: snapshot.priceKind,
+    seatMin: snapshot.seatMin,
+    seatMax: snapshot.seatMax ?? null,
+    effectiveFromMs: toInstantMs(snapshot.effectiveFrom),
+    effectiveToMs: snapshot.effectiveTo ? toInstantMs(snapshot.effectiveTo) : null,
+    billingPlanPriceId: normalizeUuid(snapshot.billingPlanPriceId),
+    commercialReference: normalizeOptionalText(snapshot.commercialReference),
+    commercialBenefit: benefitIdentityForDigest(snapshot.commercialBenefit),
+  });
+
 export type AdminSubscriptionCreateSnapshot = {
   operation: "CREATE_SUBSCRIPTION";
   companyId: string;
@@ -243,7 +263,10 @@ export const assertExistingTermMatchesSnapshot = (
   const expectedDigest = computeAdminContractualTermDigest(snapshot);
   if (term.adminRequestIdempotencyDigest) {
     if (term.adminRequestIdempotencyDigest.toLowerCase() !== expectedDigest) {
-      throwPayloadMismatch();
+      const legacyDigest = computeAdminContractualTermDigestLegacyWithoutContractKind(snapshot);
+      if (term.adminRequestIdempotencyDigest.toLowerCase() !== legacyDigest) {
+        throwPayloadMismatch();
+      }
     }
     return;
   }

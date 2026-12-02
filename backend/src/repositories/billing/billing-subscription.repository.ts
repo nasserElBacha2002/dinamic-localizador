@@ -401,4 +401,22 @@ export const billingSubscriptionRepository = {
 
     return mapRow(row);
   },
+
+  async extendOpenSubscriptionEffectiveToInTransaction(
+    transaction: sql.Transaction,
+    subscriptionId: string,
+    effectiveTo: Date,
+  ): Promise<void> {
+    await new sql.Request(transaction)
+      .input("subscriptionId", sql.UniqueIdentifier, subscriptionId)
+      .input("effectiveTo", sql.DateTime2, effectiveTo)
+      .query(`
+        UPDATE dbo.billing_subscriptions
+        SET effective_to = @effectiveTo,
+            updated_at = SYSUTCDATETIME()
+        WHERE id = @subscriptionId
+          AND subscription_status IN (N'ACTIVE', N'SCHEDULED')
+          AND (effective_to IS NULL OR effective_to < @effectiveTo)
+      `);
+  },
 };

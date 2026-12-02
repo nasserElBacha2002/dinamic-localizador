@@ -38,11 +38,12 @@ export async function createCommercialOperationalWorkday(
   employeeId: string,
   fixtures: IntegrationFixtureTracker,
   serviceId?: string,
+  schedule?: { scheduledStart?: Date; scheduledEnd?: Date },
 ): Promise<CommercialOperationalWorkdayContext> {
   const pool = getPool();
   const locationId = serviceId ?? (await resolveFirstOperationalLocationId(companyId));
-  const start = new Date(Date.now() - 2 * 60 * 60 * 1000);
-  const end = new Date(start.getTime() + 8 * 60 * 60 * 1000);
+  const start = schedule?.scheduledStart ?? new Date(Date.now() - 2 * 60 * 60 * 1000);
+  const end = schedule?.scheduledEnd ?? new Date(start.getTime() + 8 * 60 * 60 * 1000);
 
   const operationInsert = await pool
     .request()

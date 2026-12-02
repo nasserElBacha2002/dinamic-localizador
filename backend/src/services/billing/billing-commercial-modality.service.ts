@@ -1,4 +1,5 @@
 import sql from "mssql";
+import { getPool } from "../../database/connection";
 import { billingCompanyExemptionRepository } from "../../repositories/billing/billing-company-exemption.repository";
 import { billingCommercialModalityRepository } from "../../repositories/billing/billing-commercial-modality.repository";
 import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
@@ -8,6 +9,28 @@ import {
   findProtectedStrategicExemptionByCompanyId,
   normalizeCompanyId,
 } from "../../utils/billing/protected-company-exemption";
+
+const isPermanentExemptionRevoked = async (
+  exemptionId: string,
+  transaction: sql.Transaction | null,
+): Promise<boolean> => {
+  if (transaction) {
+    const revoked = await billingCompanyExemptionRepository.findPermanentRevocationByExemptionIdInTransaction(
+      transaction,
+      exemptionId,
+    );
+    return revoked != null;
+  }
+  const result = await getPool()
+    .request()
+    .input("exemptionId", sql.UniqueIdentifier, exemptionId)
+    .query(`
+      SELECT TOP 1 1 AS found
+      FROM dbo.billing_company_permanent_exemption_revocations
+      WHERE exemption_id = @exemptionId
+    `);
+  return Boolean(result.recordset[0]);
+};
 
 const resolveModality = async (
   companyId: string,
@@ -51,7 +74,7 @@ const resolveModality = async (
     };
   }
 
-  if (permanent) {
+  if (permanent && !(await isPermanentExemptionRevoked(permanent.id, transaction))) {
     return {
       companyId: normalizedId,
       isExempt: true,

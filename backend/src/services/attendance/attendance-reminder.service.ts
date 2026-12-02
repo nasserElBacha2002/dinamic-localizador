@@ -45,6 +45,7 @@ import {
   type ReminderKindCounts,
   type ReminderSendOutcome,
 } from "./attendance-reminder-outcomes";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 
 export type { ReminderKindCounts, ReminderSendOutcome } from "./attendance-reminder-outcomes";
 
@@ -164,6 +165,21 @@ const sendReminderForCandidate = async (
   candidate: AttendanceReminderCandidate,
   notificationType: AttendanceNotificationType,
 ): Promise<ReminderSendOutcome> => {
+  try {
+    await commercialOperationalAccessService.assertCanUsePaidAutomation(companyId);
+  } catch (error) {
+    if (error instanceof AppError) {
+      console.info("[attendance-reminder] skipped costly send — commercial trial expired", {
+        companyId,
+        notificationType,
+        code: error.code,
+        ...reminderCandidateLogFields(candidate),
+      });
+      return "skipped";
+    }
+    throw error;
+  }
+
   const contentSid = contentSidForType(notificationType);
   if (!contentSid) {
     console.info("[attendance-reminder] skipped notification because template SID is not configured", {

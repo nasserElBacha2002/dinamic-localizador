@@ -231,7 +231,7 @@ export const companyRegistrationRequestRepository = {
   async createTrialPending(
     input: Omit<CreateCompanyRegistrationRequestInput, "simulationOutcome" | "status"> & {
       taxIdNormalized: string;
-      ownerPasswordHash: string;
+      ownerPasswordHash: string | null;
       emailVerificationTokenHash: string;
       verificationTokenExpiresAt: Date;
     },
@@ -283,6 +283,45 @@ export const companyRegistrationRequestRepository = {
         )
       `);
     return mapRow(result.recordset[0] as Record<string, unknown>);
+  },
+
+  async findProvisionedTrialById(
+    requestId: string,
+  ): Promise<CompanyRegistrationRequest | null> {
+    const result = await getPool()
+      .request()
+      .input("id", sql.UniqueIdentifier, requestId)
+      .query(`
+        SELECT TOP 1 *
+        FROM dbo.company_registration_requests
+        WHERE id = @id
+          AND registration_flow = N'FREE_TRIAL'
+          AND trial_provisioned_at IS NOT NULL
+          AND company_id IS NOT NULL
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
+  async findProvisionedTrialByIdAndTokenHash(
+    requestId: string,
+    tokenHash: string,
+  ): Promise<CompanyRegistrationRequest | null> {
+    const result = await getPool()
+      .request()
+      .input("id", sql.UniqueIdentifier, requestId)
+      .input("tokenHash", sql.Char(64), tokenHash)
+      .query(`
+        SELECT TOP 1 *
+        FROM dbo.company_registration_requests
+        WHERE id = @id
+          AND registration_flow = N'FREE_TRIAL'
+          AND trial_provisioned_at IS NOT NULL
+          AND company_id IS NOT NULL
+          AND email_verification_token_hash = @tokenHash
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
   },
 
   async findPendingByVerificationTokenHash(
@@ -356,6 +395,52 @@ export const companyRegistrationRequestRepository = {
     return row ? mapRow(row) : null;
   },
 
+  async findPendingTrialByOwnerEmail(
+    emailNormalized: string,
+    registrationRequestId?: string,
+  ): Promise<CompanyRegistrationRequestWithSecrets | null> {
+    const result = await getPool()
+      .request()
+      .input("email", sql.NVarChar(255), emailNormalized)
+      .input("requestId", sql.UniqueIdentifier, registrationRequestId ?? null)
+      .query(`
+        SELECT TOP 1 *
+        FROM dbo.company_registration_requests
+        WHERE owner_email_normalized = @email
+          AND registration_flow = N'FREE_TRIAL'
+          AND status = N'PENDING_EMAIL_VERIFICATION'
+          AND trial_provisioned_at IS NULL
+          AND (@requestId IS NULL OR id = @requestId)
+        ORDER BY created_at DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRowWithSecrets(row) : null;
+  },
+
+  async rotateTrialVerificationToken(
+    requestId: string,
+    input: {
+      emailVerificationTokenHash: string;
+      verificationTokenExpiresAt: Date;
+    },
+  ): Promise<void> {
+    await getPool()
+      .request()
+      .input("id", sql.UniqueIdentifier, requestId)
+      .input("tokenHash", sql.Char(64), input.emailVerificationTokenHash)
+      .input("expiresAt", sql.DateTime2, input.verificationTokenExpiresAt)
+      .query(`
+        UPDATE dbo.company_registration_requests
+        SET email_verification_token_hash = @tokenHash,
+            email_verification_token_expires_at = @expiresAt,
+            updated_at = SYSUTCDATETIME()
+        WHERE id = @id
+          AND registration_flow = N'FREE_TRIAL'
+          AND status = N'PENDING_EMAIL_VERIFICATION'
+          AND trial_provisioned_at IS NULL
+      `);
+  },
+
   async markTrialProvisioned(
     transaction: sql.Transaction,
     input: {
@@ -379,7 +464,6 @@ export const companyRegistrationRequestRepository = {
             billing_subscription_id = @billingSubscriptionId,
             email_verified_at = @emailVerifiedAt,
             trial_provisioned_at = @trialProvisionedAt,
-            email_verification_token_hash = NULL,
             owner_password_hash = NULL,
             updated_at = SYSUTCDATETIME()
         WHERE id = @id

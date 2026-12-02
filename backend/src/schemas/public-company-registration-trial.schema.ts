@@ -1,29 +1,5 @@
 import { z } from "zod";
 import { passwordSchema } from "../utils/password-policy";
-import { publicCompanyRegistrationOwnerSchema } from "./public-company-registration.schema";
-
-export const publicTrialRegistrationValidateOfferSchema = z
-  .object({
-    billingPlanId: z.string().uuid(),
-    billingPlanTierId: z.string().uuid(),
-    billingPlanPriceId: z.string().uuid(),
-  })
-  .strict();
-
-const confirmedCommercialReviewSchema = z
-  .object({
-    billingPlanId: z.string().uuid(),
-    billingPlanTierId: z.string().uuid(),
-    billingPlanPriceId: z.string().uuid(),
-    amount: z.string().trim().min(1).max(40),
-    currency: z.string().trim().length(3),
-    billingPeriod: z.enum(["MONTHLY", "YEARLY"]),
-    priceKind: z.enum(["REGULAR", "PROMOTIONAL"]),
-    seatMin: z.number().int().nonnegative(),
-    seatMax: z.number().int().positive().nullable(),
-    validatedAt: z.string().datetime({ offset: true }),
-  })
-  .strict();
 
 export const submitPublicTrialRegistrationSchema = z
   .object({
@@ -33,9 +9,12 @@ export const submitPublicTrialRegistrationSchema = z
       defaultTimezone: z.string().trim().min(1).default("America/Argentina/Buenos_Aires"),
       taxId: z.string().trim().min(8).max(20),
     }),
-    owner: publicCompanyRegistrationOwnerSchema,
-    commercialSelection: publicTrialRegistrationValidateOfferSchema,
-    confirmedCommercialReview: confirmedCommercialReviewSchema,
+    owner: z
+      .object({
+        name: z.string().trim().min(1).max(150),
+        email: z.string().trim().email().max(255),
+      })
+      .strict(),
     companyWebsite: z
       .string()
       .max(200)
@@ -48,6 +27,21 @@ export const verifyPublicTrialRegistrationSchema = z
   .object({
     verificationToken: z.string().trim().min(32).max(256),
     registrationRequestId: z.string().uuid().optional(),
+    owner: z
+      .object({
+        password: passwordSchema,
+        passwordConfirmation: z.string(),
+      })
+      .strict()
+      .superRefine((value, ctx) => {
+        if (value.password !== value.passwordConfirmation) {
+          ctx.addIssue({
+            code: "custom",
+            message: "La confirmación de contraseña no coincide",
+            path: ["passwordConfirmation"],
+          });
+        }
+      }),
   })
   .strict();
 
@@ -59,3 +53,4 @@ export const resendPublicTrialVerificationSchema = z
   .strict();
 
 export type SubmitPublicTrialRegistrationInput = z.infer<typeof submitPublicTrialRegistrationSchema>;
+export type VerifyPublicTrialRegistrationInput = z.infer<typeof verifyPublicTrialRegistrationSchema>;

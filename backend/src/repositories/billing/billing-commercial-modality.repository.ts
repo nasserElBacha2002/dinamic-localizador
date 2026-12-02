@@ -134,7 +134,6 @@ export const billingCommercialModalityRepository = {
         FROM dbo.billing_subscription_terms t
         INNER JOIN dbo.billing_subscriptions s ON s.id = t.billing_subscription_id
         WHERE s.company_id = @companyId
-          ${trialTermParentSubscriptionPredicates}
           AND t.contract_kind = N'STANDARD_TRIAL'
           AND t.effective_to IS NOT NULL
           AND t.effective_to <= @at

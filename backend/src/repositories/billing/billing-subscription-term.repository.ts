@@ -138,6 +138,30 @@ export const billingSubscriptionTermRepository = {
     return row ? mapRow(row) : null;
   },
 
+  /**
+   * Term covering @at with inclusive end (transition instant when a successor starts at effective_to).
+   */
+  async findTermForCommercialTransitionInTransaction(
+    transaction: sql.Transaction,
+    billingSubscriptionId: string,
+    at: Date,
+  ): Promise<BillingSubscriptionTerm | null> {
+    const result = await new sql.Request(transaction)
+      .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .input("at", sql.DateTime2, at)
+      .query(`
+        SELECT TOP 1 *
+        FROM dbo.billing_subscription_terms WITH (UPDLOCK, HOLDLOCK)
+        WHERE billing_subscription_id = @billingSubscriptionId
+          AND cancelled_at IS NULL
+          AND effective_from <= @at
+          AND (effective_to IS NULL OR effective_to >= @at)
+        ORDER BY effective_from DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
   async findOverlappingInTransaction(
     transaction: sql.Transaction,
     input: {
@@ -221,6 +245,26 @@ export const billingSubscriptionTermRepository = {
       `);
 
     return Number(result.rowsAffected[0] ?? 0);
+  },
+
+  async findLatestByCompanyAdminRequestKey(
+    companyId: string,
+    adminRequestKey: string,
+  ): Promise<BillingSubscriptionTerm | null> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("adminRequestKey", sql.NVarChar(128), adminRequestKey)
+      .query(`
+        SELECT TOP 1 t.*
+        FROM dbo.billing_subscription_terms t
+        INNER JOIN dbo.billing_subscriptions s ON s.id = t.billing_subscription_id
+        WHERE s.company_id = @companyId
+          AND t.admin_request_key = @adminRequestKey
+        ORDER BY t.effective_from DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
   },
 
   async findBySubscriptionAdminRequestKey(

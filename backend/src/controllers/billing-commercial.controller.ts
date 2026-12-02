@@ -13,6 +13,8 @@ import { billingCommercialAdminService } from "../services/billing/billing-comme
 import { billingCommercialBenefitService } from "../services/billing/billing-commercial-benefit.service";
 import { billingNegotiatedContractService } from "../services/billing/billing-negotiated-contract.service";
 import { commercialSeatQuotaSettingsService } from "../services/billing/commercial-seat-quota-settings.service";
+import { billingCompanyCommercialModalityAdminService } from "../services/billing/billing-company-commercial-modality-admin.service";
+import { billingCompanyExemptionAdminService } from "../services/billing/billing-company-exemption-admin.service";
 import { parseStrictCommercialInstant } from "../utils/billing/commercial-instant";
 
 const parseDate = (value: string): Date => new Date(value);
@@ -220,6 +222,190 @@ export const billingCommercialController = {
   async listBillingTierPriceHistory(req: Request, res: Response) {
     const tierId = String(req.params.tierId);
     const data = await billingCommercialAdminService.listTierPriceHistory(tierId);
+    res.status(200).json({ data });
+  },
+
+  async getCompanyCommercialPolicy(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const data = await billingCompanyCommercialModalityAdminService.getCompanyCommercialPolicy(companyId);
+    res.status(200).json({ data });
+  },
+
+  async createCompanyCommercialOnboarding(req: Request, res: Response) {
+    const body = req.body as {
+      company: import("../schemas/platform-company.schema").CreatePlatformCompanyInput;
+      modality: import("../services/billing/billing-company-commercial-modality-admin.service").CommercialOnboardingModality;
+      adminRequestKey?: string | null;
+      trialEndsAt?: string | null;
+      subscription?: {
+        billingPlanId: string;
+        billingPlanTierId?: string | null;
+        agreedAmount: string;
+        currency: string;
+        billingPeriod: BillingPeriod;
+        priceKind?: BillingPriceKind;
+        seatMin: number;
+        seatMax?: number | null;
+        billingPlanPriceId?: string | null;
+        effectiveFrom?: string;
+        effectiveTo?: string | null;
+      };
+      temporaryExemption?: { exemptionReason: string; expiresAt: string };
+      permanentExemptionReason?: string | null;
+    };
+
+    const data = await billingCompanyCommercialModalityAdminService.createCompanyWithCommercialModality({
+      company: body.company,
+      modality: body.modality,
+      actorUserId: req.auth!.userId,
+      adminRequestKey: body.adminRequestKey,
+      trialEndsAt: body.trialEndsAt ? parseDate(body.trialEndsAt) : null,
+      subscription: body.subscription
+        ? {
+            ...body.subscription,
+            effectiveFrom: body.subscription.effectiveFrom
+              ? parseDate(body.subscription.effectiveFrom)
+              : undefined,
+            effectiveTo: body.subscription.effectiveTo
+              ? parseDate(body.subscription.effectiveTo)
+              : null,
+          }
+        : undefined,
+      temporaryExemption: body.temporaryExemption
+        ? {
+            exemptionReason: body.temporaryExemption.exemptionReason,
+            expiresAt: parseDate(body.temporaryExemption.expiresAt),
+          }
+        : undefined,
+      permanentExemptionReason: body.permanentExemptionReason,
+    });
+    res.status(201).json({ data });
+  },
+
+  async extendCompanyTrial(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const body = req.body as { newTrialEndsAt: string; adminRequestKey?: string | null };
+    const data = await billingCompanyCommercialModalityAdminService.extendTrial({
+      companyId,
+      newTrialEndsAt: parseDate(body.newTrialEndsAt),
+      actorUserId: req.auth!.userId,
+      adminRequestKey: body.adminRequestKey,
+    });
+    res.status(201).json({ data });
+  },
+
+  async convertCompanyTrial(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const body = req.body as {
+      target: "STANDARD" | "CUSTOM" | "EXEMPTION_TEMP" | "EXEMPTION_PERM";
+      adminRequestKey?: string | null;
+      paidTerms?: {
+        billingPlanId: string;
+        billingPlanTierId?: string | null;
+        agreedAmount: string;
+        currency: string;
+        billingPeriod: BillingPeriod;
+        priceKind?: BillingPriceKind;
+        seatMin: number;
+        seatMax?: number | null;
+        billingPlanPriceId?: string | null;
+        effectiveFrom?: string;
+        effectiveTo?: string | null;
+      };
+      temporaryExemption?: { exemptionReason: string; expiresAt: string };
+      permanentExemptionReason?: string | null;
+    };
+
+    const data = await billingCompanyCommercialModalityAdminService.convertTrial({
+      companyId,
+      target: body.target,
+      actorUserId: req.auth!.userId,
+      adminRequestKey: body.adminRequestKey,
+      paidTerms: body.paidTerms
+        ? {
+            ...body.paidTerms,
+            effectiveFrom: body.paidTerms.effectiveFrom
+              ? parseDate(body.paidTerms.effectiveFrom)
+              : undefined,
+            effectiveTo: body.paidTerms.effectiveTo ? parseDate(body.paidTerms.effectiveTo) : null,
+          }
+        : undefined,
+      temporaryExemption: body.temporaryExemption
+        ? {
+            exemptionReason: body.temporaryExemption.exemptionReason,
+            expiresAt: parseDate(body.temporaryExemption.expiresAt),
+          }
+        : undefined,
+      permanentExemptionReason: body.permanentExemptionReason,
+    });
+    res.status(200).json({ data });
+  },
+
+  async grantPermanentCompanyExemption(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const body = req.body as { exemptionReason: string };
+    const data = await billingCompanyExemptionAdminService.grantPermanentExemption({
+      companyId,
+      exemptionReason: body.exemptionReason,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(201).json({ data });
+  },
+
+  async grantTemporaryCompanyExemption(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const body = req.body as { exemptionReason: string; expiresAt: string };
+    const data = await billingCompanyExemptionAdminService.grantTemporaryExemption({
+      companyId,
+      exemptionReason: body.exemptionReason,
+      expiresAt: parseDate(body.expiresAt),
+      actorUserId: req.auth!.userId,
+    });
+    res.status(201).json({ data });
+  },
+
+  async extendTemporaryCompanyExemption(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const body = req.body as { exemptionReason: string; expiresAt: string };
+    const data = await billingCompanyExemptionAdminService.extendTemporaryExemption({
+      companyId,
+      exemptionReason: body.exemptionReason,
+      expiresAt: parseDate(body.expiresAt),
+      actorUserId: req.auth!.userId,
+    });
+    res.status(201).json({ data });
+  },
+
+  async revokeTemporaryCompanyExemption(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const body = (req.body ?? {}) as { at?: string };
+    const data = await billingCompanyExemptionAdminService.revokeTemporaryExemption({
+      companyId,
+      actorUserId: req.auth!.userId,
+      at: body.at ? parseDate(body.at) : undefined,
+    });
+    res.status(200).json({ data });
+  },
+
+  async revokePermanentCompanyExemption(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const body = req.body as { revocationReason: string; adminRequestKey?: string | null };
+    const adminRequestIdempotencyDigest = body.adminRequestKey
+      ? (await import("node:crypto")).createHash("sha256").update(
+          JSON.stringify({
+            kind: "COMMERCIAL_EXEMPTION_REVOKE_PERM",
+            companyId: companyId.toUpperCase(),
+            adminRequestKey: body.adminRequestKey.trim(),
+            revocationReason: body.revocationReason.trim(),
+          }),
+        ).digest("hex")
+      : null;
+    const data = await billingCompanyExemptionAdminService.revokePermanentExemption({
+      companyId,
+      revocationReason: body.revocationReason,
+      actorUserId: req.auth!.userId,
+      adminRequestIdempotencyDigest,
+    });
     res.status(200).json({ data });
   },
 

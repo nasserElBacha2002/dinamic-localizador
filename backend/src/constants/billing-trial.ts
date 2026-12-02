@@ -1,0 +1,13 @@
+import { env } from "../config/env";
+
+export const BILLING_TRIAL_PLAN_CODE = "DINAMIC_TRIAL_15D";
+export const BILLING_TRIAL_TIER_CODE = "TRIAL_15D_10SEATS";
+
+export const defaultTrialDurationDays = (): number =>
+  env.PUBLIC_TRIAL_DURATION_DAYS ?? 15;
+
+export const defaultTrialSeatMax = (): number => env.PUBLIC_TRIAL_SEAT_MAX ?? 10;
+
+export const defaultTrialLocationMax = (): number => env.PUBLIC_TRIAL_LOCATION_MAX ?? 3;
+
+export const BILLING_TRIAL_REFERENCE_MARKER = "DIN584_TRIAL";

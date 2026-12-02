@@ -29,6 +29,11 @@ import type {
 } from "../../types/billing-subscription";
 import { auditService } from "../audit.service";
 import {
+  assertExplicitCommercialTransition,
+  assertTrialTermEffectiveWindow,
+  inferDefaultContractKindForNewTerm,
+} from "../../utils/billing/billing-trial-contract";
+import {
   assertExistingSubscriptionCreateMatchesSnapshot,
   assertExistingTermMatchesSnapshot,
   computeAdminContractualTermDigest,
@@ -372,6 +377,7 @@ export const billingSubscriptionService = {
       effectiveTo?: Date | null;
       commercialReference?: string | null;
       commercialBenefit?: AdminCommercialBenefitIdentity | null;
+      contractKind?: import("../../constants/billing-contract-kind").BillingContractKind | null;
       createdByUserId?: string | null;
       adminRequestKey?: string | null;
     };
@@ -462,6 +468,16 @@ export const billingSubscriptionService = {
       termEffectiveTo,
     );
     validateEffectiveRange(termEffectiveFrom, termEffectiveTo);
+
+    const termContractKind =
+      input.initialTerms.contractKind === "STANDARD_TRIAL"
+        ? "STANDARD_TRIAL"
+        : (input.initialTerms.contractKind ?? "STANDARD_PAID");
+    assertTrialTermEffectiveWindow({
+      contractKind: termContractKind,
+      effectiveFrom: termEffectiveFrom,
+      effectiveTo: termEffectiveTo,
+    });
 
     await assertCompatibleSubscriptionContractTerms({
       companyId: input.companyId,
@@ -687,6 +703,7 @@ export const billingSubscriptionService = {
         commercialBenefitDiscountAmount:
           input.initialTerms.commercialBenefit?.discountAmount ?? null,
         commercialBenefitReason: input.initialTerms.commercialBenefit?.reason ?? null,
+        contractKind: termContractKind,
       });
 
       if (input.transactionAudit) {
@@ -761,6 +778,7 @@ export const billingSubscriptionService = {
     effectiveTo?: Date | null;
     commercialReference?: string | null;
     commercialBenefit?: AdminCommercialBenefitIdentity | null;
+    contractKind?: import("../../constants/billing-contract-kind").BillingContractKind | null;
     createdByUserId?: string | null;
     adminRequestKey?: string | null;
     transactionAudit?: BillingCommercialTransactionAudit;
@@ -885,6 +903,13 @@ export const billingSubscriptionService = {
         }
       }
 
+      const previousTerm = await billingSubscriptionTermRepository.findActiveAtInTransaction(
+        transaction,
+        subscription.id,
+        input.effectiveFrom,
+      );
+      const previousKind = previousTerm?.contractKind ?? null;
+
       await billingSubscriptionTermRepository.closeTermsBeforeEffectiveInTransaction(transaction, {
         billingSubscriptionId: subscription.id,
         effectiveTo: input.effectiveFrom,
@@ -905,6 +930,20 @@ export const billingSubscriptionService = {
           "Las condiciones contractuales se superponen con otra versión.",
         );
       }
+      const nextKind = inferDefaultContractKindForNewTerm({
+        explicitKind: input.contractKind,
+        previousKind,
+      });
+      assertExplicitCommercialTransition({ previousKind, nextKind });
+      const resolvedContractKind = nextKind ?? input.contractKind ?? "STANDARD_PAID";
+      assertTrialTermEffectiveWindow({
+        contractKind: resolvedContractKind,
+        effectiveFrom: input.effectiveFrom,
+        effectiveTo,
+      });
+
+      termSnapshot.contractKind = resolvedContractKind;
+      termSnapshot.effectiveTo = effectiveTo;
 
       const termIdempotencyDigest = termAdminRequestKey
         ? computeAdminContractualTermDigest(termSnapshot)
@@ -932,6 +971,7 @@ export const billingSubscriptionService = {
         commercialBenefitDiscountPercent: input.commercialBenefit?.discountPercent ?? null,
         commercialBenefitDiscountAmount: input.commercialBenefit?.discountAmount ?? null,
         commercialBenefitReason: input.commercialBenefit?.reason ?? null,
+        contractKind: resolvedContractKind,
       });
 
       if (input.transactionAudit) {

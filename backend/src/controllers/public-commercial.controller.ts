@@ -3,12 +3,33 @@ import type { PublicCompanyRegistrationCheckoutInput } from "../schemas/public-c
 import { publicCommercialCatalogService } from "../services/billing/public-commercial-catalog.service";
 import { publicCompanyRegistrationAccessService } from "../services/companies/public-company-registration-access.service";
 import { publicCompanyRegistrationCheckoutService } from "../services/companies/public-company-registration-checkout.service";
+import { publicCompanyRegistrationTrialService } from "../services/companies/public-company-registration-trial.service";
+import type { SubmitPublicTrialRegistrationInput } from "../schemas/public-company-registration-trial.schema";
 import { publicCommercialOfferValidator } from "../utils/billing/public-commercial-offer";
 
 export const publicCommercialController = {
   async getPublicCatalog(_req: Request, res: Response) {
     const data = await publicCommercialCatalogService.getPublicCatalog();
     res.status(200).json({ data });
+  },
+
+  async getTrialRegistration(_req: Request, res: Response) {
+    res.status(200).json({
+      data: { enabled: publicCompanyRegistrationTrialService.isEnabled() },
+    });
+  },
+
+  async submitTrialRegistration(req: Request, res: Response) {
+    const body = req.body as SubmitPublicTrialRegistrationInput;
+    const data = await publicCompanyRegistrationTrialService.submitRegistration(body);
+    const httpStatus = data.status === "ACTIVATED" ? 201 : 200;
+    res.status(httpStatus).json({ data });
+  },
+
+  async verifyTrialRegistration(req: Request, res: Response) {
+    const body = req.body as { verificationToken: string; registrationRequestId?: string };
+    const data = await publicCompanyRegistrationTrialService.verifyAndProvision(body);
+    res.status(data.status === "ACTIVATED" ? 201 : 200).json({ data });
   },
 
   async getCheckoutSimulation(_req: Request, res: Response) {

@@ -14,6 +14,17 @@ export type CommercialBenefitKind = (typeof COMMERCIAL_BENEFIT_KINDS)[number];
 
 export type CommercialBenefitLifecycle = "ACTIVE" | "FUTURE" | "ENDED";
 
+export const COMMERCIAL_MODALITIES = [
+  "TRIAL",
+  "STANDARD",
+  "CUSTOM",
+  "EXEMPTION_TEMP",
+  "EXEMPTION_PERM",
+  "TRIAL_EXPIRED_READ_ONLY",
+  "LEGACY_UNMARKED",
+] as const;
+export type CommercialModality = (typeof COMMERCIAL_MODALITIES)[number];
+
 export interface CompanyBillingPolicy {
   companyId: string;
   isExempt: boolean;
@@ -21,6 +32,10 @@ export interface CompanyBillingPolicy {
   requiresPayment: boolean;
   enforceSeatLimit: boolean;
   allowCommercialSuspension: boolean;
+  commercialModality?: CommercialModality;
+  operationalRestriction?: "NONE" | "TRIAL_LIMITS" | "TRIAL_EXPIRED_READ_ONLY";
+  trialEndsAt?: string | null;
+  trialStartedAt?: string | null;
 }
 
 export interface BillingSubscription {

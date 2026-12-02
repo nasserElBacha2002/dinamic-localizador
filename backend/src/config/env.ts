@@ -126,6 +126,14 @@ const envSchema = z
     PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
     /** Optional actor for public registration provisioning (otherwise first active platform admin). */
     PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
+    /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */
+    PUBLIC_TRIAL_REGISTRATION_ENABLED: z.stringbool().default(false),
+    PUBLIC_TRIAL_DURATION_DAYS: z.coerce.number().int().positive().max(90).default(15),
+    PUBLIC_TRIAL_SEAT_MAX: z.coerce.number().int().positive().max(500).default(10),
+    PUBLIC_TRIAL_LOCATION_MAX: z.coerce.number().int().positive().max(100).default(3),
+    /** Base URL for email verification links (e.g. frontend origin). */
+    PUBLIC_TRIAL_VERIFICATION_BASE_URL: z.string().url().optional(),
+    PUBLIC_TRIAL_EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().positive().max(168).default(48),
     /** Google Cloud Storage — absence attachments (optional until feature enabled). */
     GCS_PROJECT_ID: z.string().min(1).optional(),
     GCS_BUCKET_NAME: z.string().min(1).optional(),

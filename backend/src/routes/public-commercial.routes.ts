@@ -10,6 +10,10 @@ import {
   resendPublicRegistrationVerificationSchema,
   submitPublicCompanyRegistrationCheckoutSchema,
 } from "../schemas/public-company-registration.schema";
+import {
+  submitPublicTrialRegistrationSchema,
+  verifyPublicTrialRegistrationSchema,
+} from "../schemas/public-company-registration-trial.schema";
 
 export const publicCommercialRouter = Router();
 
@@ -43,6 +47,38 @@ publicCommercialRouter.get(
     max: 120,
   }),
   asyncHandler(publicCommercialController.getCheckoutSimulation),
+);
+
+publicCommercialRouter.get(
+  "/trial-registration",
+  createRateLimiter({
+    scope: "public-trial-registration-status-ip",
+    windowMs: 60_000,
+    max: 120,
+  }),
+  asyncHandler(publicCommercialController.getTrialRegistration),
+);
+
+publicCommercialRouter.post(
+  "/trial-registration-requests",
+  createRateLimiter({
+    scope: "public-trial-registration-submit-ip",
+    windowMs: 15 * 60_000,
+    max: 20,
+  }),
+  validate(submitPublicTrialRegistrationSchema),
+  asyncHandler(publicCommercialController.submitTrialRegistration),
+);
+
+publicCommercialRouter.post(
+  "/trial-registration-requests/verify",
+  createRateLimiter({
+    scope: "public-trial-registration-verify-ip",
+    windowMs: 15 * 60_000,
+    max: 30,
+  }),
+  validate(verifyPublicTrialRegistrationSchema),
+  asyncHandler(publicCommercialController.verifyTrialRegistration),
 );
 
 publicCommercialRouter.post(

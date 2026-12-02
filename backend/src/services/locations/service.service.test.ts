@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { AppError } from "../../errors/app-error";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 
 const sampleService = {
   id: "service-1",
@@ -22,6 +23,10 @@ const sampleService = {
 };
 
 describe("serviceService location type validation", () => {
+  beforeEach(async () => {
+    await mockCommercialOperationalAccessAllowAll();
+  });
+
   afterEach(() => {
     mock.restoreAll();
   });
@@ -185,6 +190,10 @@ describe("serviceService location type validation", () => {
 });
 
 describe("serviceService client validation", () => {
+  beforeEach(async () => {
+    await mockCommercialOperationalAccessAllowAll();
+  });
+
   afterEach(() => {
     mock.restoreAll();
   });
@@ -351,6 +360,10 @@ describe("serviceService client validation", () => {
 });
 
 describe("serviceService name uniqueness per company", () => {
+  beforeEach(async () => {
+    await mockCommercialOperationalAccessAllowAll();
+  });
+
   afterEach(() => {
     mock.restoreAll();
   });

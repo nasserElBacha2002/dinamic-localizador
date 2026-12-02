@@ -133,6 +133,7 @@ export const computeAdminContractualTermDigest = (
     billingPlanPriceId: normalizeUuid(snapshot.billingPlanPriceId),
     commercialReference: normalizeOptionalText(snapshot.commercialReference),
     commercialBenefit: benefitIdentityForDigest(snapshot.commercialBenefit),
+    contractKind: snapshot.contractKind ?? null,
     // createdByUserId is audit-only; excluded from idempotency identity.
   });
 
@@ -169,6 +170,7 @@ export type AdminContractualTermSnapshot = {
   billingPlanPriceId: string | null;
   commercialReference: string | null;
   commercialBenefit: AdminCommercialBenefitIdentity | null;
+  contractKind?: import("../../constants/billing-contract-kind").BillingContractKind | null;
 };
 
 export const assertExistingSubscriptionCreateMatchesSnapshot = (
@@ -281,6 +283,12 @@ export const assertExistingTermMatchesSnapshot = (
     throwPayloadMismatch();
   }
   if (normalizeOptionalText(term.commercialReference) !== normalizeOptionalText(snapshot.commercialReference)) {
+    throwPayloadMismatch();
+  }
+  if (
+    snapshot.contractKind !== undefined &&
+    (term.contractKind ?? null) !== (snapshot.contractKind ?? null)
+  ) {
     throwPayloadMismatch();
   }
   const termBenefit = commercialBenefitIdentityFromTerm(term);

@@ -79,7 +79,37 @@ const insertPermanentQuery = `
   )
 `;
 
+const findVigentTemporaryByCompanyIdQuery = async (
+  executor: sql.ConnectionPool | sql.Transaction,
+  companyId: string,
+  at: Date,
+): Promise<BillingCompanyExemption | null> => {
+  const request =
+    executor instanceof sql.Transaction ? new sql.Request(executor) : executor.request();
+  const result = await request
+    .input("companyId", sql.UniqueIdentifier, companyId)
+    .input("at", sql.DateTime2, at)
+    .query(`
+      SELECT TOP 1 *
+      FROM dbo.billing_company_exemptions
+      WHERE company_id = @companyId
+        AND is_permanent = 0
+        AND expires_at IS NOT NULL
+        AND expires_at > @at
+      ORDER BY expires_at DESC
+    `);
+  const row = result.recordset[0] as Record<string, unknown> | undefined;
+  return row ? mapRow(row) : null;
+};
+
 export const billingCompanyExemptionRepository = {
+  async findVigentTemporaryByCompanyId(
+    companyId: string,
+    at: Date = new Date(),
+  ): Promise<BillingCompanyExemption | null> {
+    return findVigentTemporaryByCompanyIdQuery(getPool(), companyId, at);
+  },
+
   async findOpenPermanentByCompanyId(companyId: string): Promise<BillingCompanyExemption | null> {
     return findOpenPermanentByCompanyIdQuery(getPool(), companyId, "");
   },

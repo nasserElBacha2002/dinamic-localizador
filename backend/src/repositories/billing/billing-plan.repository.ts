@@ -69,12 +69,16 @@ export const billingPlanRepository = {
     return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
   },
 
-  async findById(planId: string): Promise<BillingPlan | null> {
-    const pool = getPool();
-    const result = await pool
-      .request()
-      .input("planId", sql.UniqueIdentifier, planId)
-      .query(`
+  async findById(planId: string, transaction?: sql.Transaction): Promise<BillingPlan | null> {
+    return this.findByIdInTransaction(transaction ?? null, planId);
+  },
+
+  async findByIdInTransaction(
+    transaction: sql.Transaction | null,
+    planId: string,
+  ): Promise<BillingPlan | null> {
+    const request = transaction ? new sql.Request(transaction) : getPool().request();
+    const result = await request.input("planId", sql.UniqueIdentifier, planId).query(`
         SELECT TOP 1 *
         FROM dbo.billing_plans
         WHERE id = @planId

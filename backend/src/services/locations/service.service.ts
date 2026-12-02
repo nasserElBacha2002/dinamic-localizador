@@ -11,6 +11,7 @@ import { buildPaginationMeta } from "../../utils/pagination";
 import { isOperationalLocationNameDuplicateKeyError } from "../../utils/operations/service-name-duplicate-errors";
 import { companyLocationTypesService } from "../companies/company-location-types.service";
 import { locationZoneService } from "./location-zone.service";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 
 const SERVICE_NAME_ALREADY_EXISTS_MESSAGE =
   "Ya existe un servicio con este nombre en la compañía.";
@@ -96,6 +97,7 @@ export const serviceService = {
     companyId: string,
     input: CreateServiceInput,
   ) {
+    await commercialOperationalAccessService.assertCanCreateLocation(companyId);
     const normalized = normalizeServiceTextFields(input);
 
     await validateClientForService(

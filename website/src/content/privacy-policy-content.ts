@@ -12,7 +12,7 @@ export const PRIVACY_COMMERCIAL_DATA_GUARANTEE =
 
 export const PRIVACY_POLICY = {
   heading: "Política de Privacidad — Dinamic Operations",
-  updated: "Última actualización: 27 de noviembre de 2026",
+  updated: "Última actualización: 2 de diciembre de 2026",
   sections: [
     {
       title: "1. Responsable",
@@ -26,7 +26,7 @@ export const PRIVACY_POLICY = {
       title: "3. Para qué los usamos",
       body: "Usamos tus datos exclusivamente para responder consultas, brindar información sobre Dinamic Operations, coordinar demostraciones y realizar el seguimiento comercial relacionado con la solicitud recibida, tanto si llega por el sitio como por LinkedIn. No te suscribimos automáticamente a newsletters ni autorizamos campañas comerciales ajenas a tu consulta. " +
         PRIVACY_COMMERCIAL_DATA_GUARANTEE +
-        " Los datos técnicos del sitio se usan por seguridad y para prevenir spam.",
+        " Los datos técnicos del sitio se usan por seguridad y para prevenir spam. También usamos datos de navegación para saber cuántas personas visitan el sitio, desde qué búsquedas o anuncios llegan y cuántas solicitan una demo; con cookies, solo si las aceptás.",
     },
     {
       title: "4. Dónde se guardan y quién accede",
@@ -34,11 +34,11 @@ export const PRIVACY_POLICY = {
     },
     {
       title: "5. Proveedores",
-      body: "Sitio web y formulario de demo: Haulmer (ZAM Ltda., Chile) para el hosting; Hostinger para correo y DNS (UE); Let's Encrypt para el certificado HTTPS (EE. UU.). Formularios de LinkedIn: la plataforma LinkedIn recibe y aloja los datos del formulario de generación de contactos; Dinamic Operations accede a esos leads solo en el panel que LinkedIn ofrece al anunciante. Cada proveedor trata los datos según su propia política de privacidad.",
+      body: "Haulmer (ZAM Ltda., Chile) para el hosting; Hostinger para correo y DNS (UE); Let's Encrypt para el certificado HTTPS (EE. UU.); y Google LLC (EE. UU.) a través de Google Analytics y Google Ads. Cada uno trata los datos según su propia política de privacidad.",
     },
     {
-      title: "6. Cookies",
-      body: "El sitio no usa cookies, Google Analytics ni píxeles de publicidad. Si en el futuro incorporamos herramientas de medición (por ejemplo, LinkedIn Insight Tag), vamos a actualizar esta política antes de hacerlo.",
+      title: "6. Cookies y medición",
+      body: "Usamos Google Analytics 4 y la etiqueta de conversiones de Google Ads de Dinamic Operations con el modo de consentimiento de Google. Mientras no aceptes las cookies de medición, ya sea porque no elegiste o porque rechazaste, estas herramientas no guardan ni leen cookies en tu navegador, y Google solo recibe avisos sin cookies, por ejemplo que se vio una página o que se envió una solicitud de demo, junto con datos técnicos como el tipo de navegador, la hora y la dirección IP de conexión. Google usa esos avisos de forma agregada para estimar resultados. Si aceptás, además pueden guardar cookies como _ga, _ga_* y _gcl_* para medir las visitas, su origen y las solicitudes de demo. En ningún caso les enviamos tu nombre, email, teléfono, empresa ni ningún otro dato que cargues en el formulario. Podés cambiar tu elección cuando quieras desde «Preferencias de cookies», al pie del sitio.",
     },
     {
       title: "7. Cuánto tiempo los guardamos",

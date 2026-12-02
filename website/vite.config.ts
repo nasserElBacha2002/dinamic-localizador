@@ -5,9 +5,19 @@ import { editorialPrerenderPlugin } from "./vite-plugins/editorial-prerender-plu
 import { cleaningLandingPrerenderPlugin } from "./vite-plugins/cleaning-landing-prerender-plugin";
 import { homePrerenderPlugin } from "./vite-plugins/home-prerender-plugin";
 import { privacyPolicyPrerenderPlugin } from "./vite-plugins/privacy-prerender-plugin";
+import { cookieConsentDevPlugin } from "./vite-plugins/cookie-consent-dev-plugin";
+import { gtagSnippetPlugin } from "./vite-plugins/gtag-snippet-plugin";
 
 export default defineConfig({
-  plugins: [homePrerenderPlugin(), cleaningLandingPrerenderPlugin(), privacyPolicyPrerenderPlugin(), editorialPrerenderPlugin(), react()],
+  plugins: [
+    cookieConsentDevPlugin(),
+    gtagSnippetPlugin(),
+    homePrerenderPlugin(),
+    cleaningLandingPrerenderPlugin(),
+    privacyPolicyPrerenderPlugin(),
+    editorialPrerenderPlugin(),
+    react(),
+  ],
   server: {
     host: "0.0.0.0",
     port: 8085,
@@ -19,6 +29,15 @@ export default defineConfig({
         main: resolve(__dirname, "index.html"),
         cleaningLanding: resolve(__dirname, "software-empresas-limpieza/index.html"),
         privacyPolicy: resolve(__dirname, "privacidad/index.html"),
+        cookieConsent: resolve(__dirname, "src/analytics/cookie-consent-bootstrap.ts"),
+      },
+      output: {
+        entryFileNames(chunkInfo) {
+          if (chunkInfo.name === "cookieConsent") {
+            return "marketing/cookie-consent.js";
+          }
+          return "marketing-assets/[name]-[hash].js";
+        },
       },
     },
   },

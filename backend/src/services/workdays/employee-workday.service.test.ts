@@ -406,6 +406,7 @@ describe("employeeWorkdayService", () => {
 
     // Retry same occurrence: workday already unavailable, but vacancy sync remains idempotent at service layer.
     mock.method(employeeWorkdayRepository, "markUnavailable", async () => false);
+    mock.method(employeeWorkdayRepository, "readOccurrenceConfirmation", async () => "UNAVAILABLE");
     mock.method(employeeAssignmentQueryRepository, "listUnavailabilityForEmployee", async () => [
       assignment({
         employeeWorkdayId: "workday-A",
@@ -848,5 +849,164 @@ describe("employeeWorkdayService", () => {
 
     assert.equal(result.kind, "ok");
     assert.match(result.message, /confirmamos tu asistencia/i);
+  });
+
+  it("confirms a recurring occurrence without writing assignment confirmed_at", async () => {
+    setupUnitTestEnv();
+    const { employeeAssignmentQueryRepository } = await import(
+      "../../repositories/employees/employee-assignment-query.repository"
+    );
+    const { employeeWorkdayRepository } = await import("../../repositories/workdays/employee-workday.repository");
+    const { employeeWorkdayService } = await import("./employee-workday.service");
+
+    const confirmedWorkdays: string[] = [];
+    let assignmentUpdates = 0;
+    mock.method(
+      employeeAssignmentQueryRepository,
+      "findOccurrenceByEmployeeWorkdayForEmployee",
+      async (_companyId: string, _employeeId: string, employeeWorkdayId: string) =>
+        assignment({
+          employeeWorkdayId,
+          operationKind: "RECURRING",
+          confirmationStatus: "CONFIRMED",
+          scheduledStart: "2026-07-10T10:00:00.000Z",
+          scheduledEnd: "2026-07-10T18:00:00.000Z",
+        }),
+    );
+    mock.method(employeeAssignmentQueryRepository, "updateConfirmationStatus", async () => {
+      assignmentUpdates += 1;
+      return true;
+    });
+    mock.method(
+      employeeWorkdayRepository,
+      "markOccurrenceConfirmed",
+      async (_companyId: string, employeeWorkdayId: string) => {
+        confirmedWorkdays.push(employeeWorkdayId);
+        return "confirmed";
+      },
+    );
+
+    const first = await runWithNow("2026-07-08T12:00:00.000Z", () =>
+      employeeWorkdayService.confirmAssignment(companyId, employeeId, operationId, "workday-day-1"),
+    );
+    const second = await runWithNow("2026-07-08T12:00:00.000Z", () =>
+      employeeWorkdayService.confirmAssignment(companyId, employeeId, operationId, "workday-day-2"),
+    );
+
+    assert.equal(first.kind, "ok");
+    assert.equal(second.kind, "ok");
+    assert.deepEqual(confirmedWorkdays, ["workday-day-1", "workday-day-2"]);
+    assert.equal(assignmentUpdates, 0);
+  });
+
+  it("does not flip a recurring occurrence that is already unavailable", async () => {
+    setupUnitTestEnv();
+    const { employeeAssignmentQueryRepository } = await import(
+      "../../repositories/employees/employee-assignment-query.repository"
+    );
+    const { employeeWorkdayRepository } = await import("../../repositories/workdays/employee-workday.repository");
+    const { employeeWorkdayService } = await import("./employee-workday.service");
+
+    mock.method(
+      employeeAssignmentQueryRepository,
+      "findOccurrenceByEmployeeWorkdayForEmployee",
+      async () =>
+        assignment({
+          employeeWorkdayId: "workday-day-1",
+          operationKind: "RECURRING",
+          scheduledStart: "2026-07-10T10:00:00.000Z",
+        }),
+    );
+    mock.method(employeeWorkdayRepository, "markOccurrenceConfirmed", async () => "unavailable");
+
+    const result = await runWithNow("2026-07-08T12:00:00.000Z", () =>
+      employeeWorkdayService.confirmAssignment(companyId, employeeId, operationId, "workday-day-1"),
+    );
+
+    assert.equal(result.kind, "ok");
+    assert.match(result.message, /no estás disponible/i);
+  });
+
+  it("keeps ONE_TIME confirmation on the assignment when a workday id is present", async () => {
+    setupUnitTestEnv();
+    const { employeeAssignmentQueryRepository } = await import(
+      "../../repositories/employees/employee-assignment-query.repository"
+    );
+    const { employeeWorkdayRepository } = await import("../../repositories/workdays/employee-workday.repository");
+    const { employeeWorkdayService } = await import("./employee-workday.service");
+
+    let assignmentUpdates = 0;
+    let occurrenceWrites = 0;
+    mock.method(
+      employeeAssignmentQueryRepository,
+      "findOccurrenceByEmployeeWorkdayForEmployee",
+      async () =>
+        assignment({
+          employeeWorkdayId: "ew-one",
+          operationKind: "ONE_TIME",
+          confirmationStatus: "PENDING",
+        }),
+    );
+    mock.method(employeeAssignmentQueryRepository, "findByOperationForEmployee", async () =>
+      assignment({
+        employeeWorkdayId: "ew-one",
+        operationKind: "ONE_TIME",
+        confirmationStatus: "PENDING",
+      }),
+    );
+    mock.method(employeeAssignmentQueryRepository, "updateConfirmationStatus", async () => {
+      assignmentUpdates += 1;
+      return true;
+    });
+    mock.method(employeeWorkdayRepository, "markOccurrenceConfirmed", async () => {
+      occurrenceWrites += 1;
+      return "confirmed";
+    });
+
+    const result = await runWithNow("2026-07-08T12:00:00.000Z", () =>
+      employeeWorkdayService.confirmAssignment(companyId, employeeId, operationId, "ew-one"),
+    );
+
+    assert.equal(result.kind, "ok");
+    assert.equal(assignmentUpdates, 1);
+    assert.equal(occurrenceWrites, 0);
+  });
+
+  it("does not open a replacement when unavailability loses the race to confirmation", async () => {
+    setupUnitTestEnv();
+    const { employeeAssignmentQueryRepository } = await import(
+      "../../repositories/employees/employee-assignment-query.repository"
+    );
+    const { employeeWorkdayRepository } = await import("../../repositories/workdays/employee-workday.repository");
+    const { replacementRequestService } = await import("../replacement-request.service");
+    const { employeeWorkdayService } = await import("./employee-workday.service");
+
+    let replacements = 0;
+    mock.method(employeeAssignmentQueryRepository, "listUnavailabilityForEmployee", async () => [
+      assignment({
+        employeeWorkdayId: "workday-day-1",
+        operationKind: "RECURRING",
+        scheduledStart: "2026-07-10T10:00:00.000Z",
+        scheduledEnd: "2026-07-10T18:00:00.000Z",
+      }),
+    ]);
+    mock.method(employeeWorkdayRepository, "markUnavailable", async () => false);
+    mock.method(employeeWorkdayRepository, "readOccurrenceConfirmation", async () => "CONFIRMED");
+    mock.method(replacementRequestService, "createForUnavailable", async () => {
+      replacements += 1;
+    });
+
+    const result = await runWithNow("2026-07-08T12:00:00.000Z", () =>
+      employeeWorkdayService.markAssignmentUnavailable(
+        companyId,
+        employeeId,
+        operationId,
+        "workday-day-1",
+      ),
+    );
+
+    assert.equal(result.kind, "ok");
+    assert.match(result.message, /confirmamos tu asistencia/i);
+    assert.equal(replacements, 0);
   });
 });

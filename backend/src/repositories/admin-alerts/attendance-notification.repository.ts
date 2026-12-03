@@ -521,7 +521,45 @@ export const attendanceNotificationRepository = {
   ): Promise<AttendanceReminderCandidate | null> {
     const pool = getPool();
 
-    // Confirmation reminders are assignment-scoped (ONE_TIME), not workday-scoped.
+    if (
+      input.notificationType === "ATTENDANCE_CONFIRMATION_REMINDER" &&
+      input.employeeWorkdayId
+    ) {
+      const result = await pool
+        .request()
+        .input("companyId", sql.UniqueIdentifier, companyId)
+        .input("operationId", sql.UniqueIdentifier, input.operationId)
+        .input("employeeId", sql.UniqueIdentifier, input.employeeId)
+        .input("employeeWorkdayId", sql.UniqueIdentifier, input.employeeWorkdayId)
+        .query(`
+          SELECT
+            ${REMINDER_CANDIDATE_SELECT},
+            cs.confirmation_reminder_hours_before,
+            cs.operation_timezone
+          FROM scheduled_operations i
+          INNER JOIN operational_locations s ON s.id = i.service_id AND s.company_id = @companyId
+          INNER JOIN operation_assignments ie ON ie.operation_id = i.id AND ie.company_id = @companyId
+          INNER JOIN employees e ON e.id = ie.employee_id AND e.company_id = @companyId
+          ${WORKDAY_REMINDER_JOINS}
+          INNER JOIN company_settings cs ON cs.company_id = @companyId
+          WHERE i.id = @operationId
+            AND i.company_id = @companyId
+            AND i.operation_kind = N'RECURRING'
+            AND ew.id = @employeeWorkdayId
+            AND e.id = @employeeId
+            AND s.active = 1
+            AND e.active = 1
+            ${WORKDAY_ASSIGNMENT_COVERAGE_SQL}
+            ${PHONE_FILTER_SQL}
+            AND ow.expected_start_at IS NOT NULL
+        `);
+
+      if (result.recordset[0]) {
+        return mapCandidateRow(result.recordset[0] as Record<string, unknown>);
+      }
+    }
+
+    // ONE_TIME confirmation reminders stay assignment-scoped.
     if (input.notificationType === "ATTENDANCE_CONFIRMATION_REMINDER") {
       const result = await pool
         .request()
@@ -1035,7 +1073,7 @@ export const attendanceNotificationRepository = {
   ): Promise<AttendanceReminderCandidate[]> {
     const pool = getPool();
     const { staleBefore, maxAttempts } = getRetryThresholds();
-    const result = await pool
+    const oneTime = await pool
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("referenceAt", sql.DateTime2, referenceAt)
@@ -1045,6 +1083,8 @@ export const attendanceNotificationRepository = {
         SELECT
           i.id AS operation_id,
           i.operation_kind,
+          CAST(NULL AS UNIQUEIDENTIFIER) AS operation_workday_id,
+          CAST(NULL AS UNIQUEIDENTIFIER) AS employee_workday_id,
           i.scheduled_start,
           i.scheduled_end,
           s.name AS service_name,
@@ -1064,6 +1104,7 @@ export const attendanceNotificationRepository = {
         LEFT JOIN whatsapp_attendance_notifications wan
           ON wan.operation_id = i.id
           AND wan.employee_id = e.id
+          AND wan.employee_workday_id IS NULL
           AND wan.notification_type = 'ATTENDANCE_CONFIRMATION_REMINDER'
           AND wan.schedule_version = ie.confirmation_schedule_version
           AND wan.company_id = @companyId
@@ -1082,7 +1123,55 @@ export const attendanceNotificationRepository = {
           ${buildNotificationEligibilitySql()}
       `);
 
-    return result.recordset.map((row) => mapCandidateRow(row as Record<string, unknown>));
+    const recurring = await pool
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("referenceAt", sql.DateTime2, referenceAt)
+      .input("staleBefore", sql.DateTime2, staleBefore)
+      .input("maxAttempts", sql.Int, maxAttempts)
+      .query(`
+        SELECT
+          ${REMINDER_CANDIDATE_SELECT},
+          cs.confirmation_reminder_hours_before,
+          cs.operation_timezone
+        FROM scheduled_operations i
+        INNER JOIN operational_locations s ON s.id = i.service_id AND s.company_id = @companyId
+        INNER JOIN operation_assignments ie ON ie.operation_id = i.id AND ie.company_id = @companyId
+        INNER JOIN employees e ON e.id = ie.employee_id AND e.company_id = @companyId
+        ${WORKDAY_REMINDER_JOINS}
+        INNER JOIN company_settings cs ON cs.company_id = @companyId
+        LEFT JOIN whatsapp_attendance_notifications wan
+          ON wan.employee_workday_id = ew.id
+          AND wan.notification_type = 'ATTENDANCE_CONFIRMATION_REMINDER'
+          AND wan.company_id = @companyId
+          AND wan.schedule_version = (${REMINDER_SCHEDULE_VERSION_SQL})
+        WHERE i.company_id = @companyId
+          AND i.operation_kind = N'RECURRING'
+          AND i.status NOT IN ('CANCELLED', 'COMPLETED')
+          AND s.active = 1
+          AND e.active = 1
+          ${WORKDAY_ASSIGNMENT_COVERAGE_SQL}
+          AND ew.confirmed_at IS NULL
+          AND ew.unavailable_at IS NULL
+          AND cs.confirmation_reminder_enabled = 1
+          AND ow.expected_start_at > @referenceAt
+          AND DATEADD(HOUR, -cs.confirmation_reminder_hours_before, ow.expected_start_at) <= @referenceAt
+          ${PHONE_FILTER_SQL}
+          AND NOT EXISTS (
+            SELECT 1
+            FROM attendance_records ar
+            WHERE ar.company_id = @companyId
+              AND ar.employee_workday_id = ew.id
+              AND ar.validation_status IN (N'VALID', N'PENDING_REVIEW')
+              AND ar.is_simulation = 0
+              AND ar.received_at IS NOT NULL
+          )
+          ${buildNotificationEligibilitySql()}
+      `);
+
+    return [...oneTime.recordset, ...recurring.recordset].map((row) =>
+      mapCandidateRow(row as Record<string, unknown>),
+    );
   },
 
   async isConfirmationReminderEligible(
@@ -1110,8 +1199,80 @@ export const attendanceNotificationRepository = {
     operationId: string,
     employeeId: string,
     scheduleVersion: number,
+    employeeWorkdayId?: string | null,
   ): Promise<"ELIGIBLE" | "ALREADY_CHECKED_IN" | "NOT_ELIGIBLE"> {
     const pool = getPool();
+    if (employeeWorkdayId) {
+      const occurrence = await pool
+        .request()
+        .input("companyId", sql.UniqueIdentifier, companyId)
+        .input("operationId", sql.UniqueIdentifier, operationId)
+        .input("employeeId", sql.UniqueIdentifier, employeeId)
+        .input("scheduleVersion", sql.Int, scheduleVersion)
+        .input("employeeWorkdayId", sql.UniqueIdentifier, employeeWorkdayId)
+        .query(`
+          SELECT
+            CASE WHEN EXISTS (
+              SELECT 1
+              FROM attendance_records ar
+              WHERE ar.company_id = @companyId
+                AND ar.employee_workday_id = @employeeWorkdayId
+                AND ar.employee_id = @employeeId
+                AND ar.validation_status IN (N'VALID', N'PENDING_REVIEW')
+                AND ar.is_simulation = 0
+                AND ar.received_at IS NOT NULL
+            ) THEN 1 ELSE 0 END AS already_checked_in,
+            CASE
+              WHEN EXISTS (
+                SELECT 1
+                FROM employee_workdays ew
+                INNER JOIN operation_workdays ow
+                  ON ow.id = ew.operation_workday_id AND ow.company_id = ew.company_id
+                INNER JOIN scheduled_operations i
+                  ON i.id = ow.operation_id AND i.company_id = ew.company_id
+                INNER JOIN employees e
+                  ON e.id = ew.employee_id AND e.company_id = ew.company_id
+                INNER JOIN company_settings cs ON cs.company_id = @companyId
+                WHERE ew.company_id = @companyId
+                  AND ew.id = @employeeWorkdayId
+                  AND ew.employee_id = @employeeId
+                  AND ew.expectation_status = N'EXPECTED'
+                  AND ew.confirmed_at IS NULL
+                  AND ew.unavailable_at IS NULL
+                  AND ow.status = N'ACTIVE'
+                  AND i.id = @operationId
+                  AND i.operation_kind = N'RECURRING'
+                  AND i.status NOT IN (N'CANCELLED', N'COMPLETED')
+                  AND (YEAR(ow.work_date) * 10000 + MONTH(ow.work_date) * 100 + DAY(ow.work_date)) = @scheduleVersion
+                  AND e.active = 1
+                  AND e.phone_number IS NOT NULL
+                  AND LTRIM(RTRIM(e.phone_number)) <> ''
+                  AND cs.confirmation_reminder_enabled = 1
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM attendance_records ar
+                    WHERE ar.company_id = @companyId
+                      AND ar.employee_workday_id = ew.id
+                      AND ar.validation_status IN (N'VALID', N'PENDING_REVIEW')
+                      AND ar.is_simulation = 0
+                      AND ar.received_at IS NOT NULL
+                  )
+              ) THEN 1
+              ELSE 0
+            END AS eligible
+        `);
+      const occurrenceRow = occurrence.recordset[0] as
+        | { already_checked_in: number; eligible: number }
+        | undefined;
+      if (Number(occurrenceRow?.already_checked_in) === 1) {
+        return "ALREADY_CHECKED_IN";
+      }
+      if (Number(occurrenceRow?.eligible) === 1) {
+        return "ELIGIBLE";
+      }
+      return "NOT_ELIGIBLE";
+    }
+
     const result = await pool
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
@@ -1183,7 +1344,8 @@ export const attendanceNotificationRepository = {
    * - SENT ATTENDANCE_CONFIRMATION_REMINDER
    * - wan.schedule_version = ie.confirmation_schedule_version (current schedule only)
    * - operation NOT CANCELLED/COMPLETED; assignment not cancelled
-   * - ONE_TIME with scheduled_start
+   * - ONE_TIME with scheduled_start, assignment confirmation_schedule_version
+   * - RECURRING with the sent reminder's employee_workday and YYYYMMDD schedule_version
    *
    * Open window (default): scheduled_start > @now
    *   Priority: PENDING → CONFIRMED → UNAVAILABLE; then latest sent_at, earliest start.
@@ -1208,50 +1370,115 @@ export const attendanceNotificationRepository = {
       .input("onlyExpired", sql.Bit, onlyExpired ? 1 : 0)
       .query(`
         SELECT TOP 1
-          wan.id AS notification_id,
-          wan.operation_id,
-          wan.sent_at,
-          wan.schedule_version,
-          ie.id AS assignment_id,
-          ie.employee_id,
-          ie.confirmation_status,
-          i.scheduled_start
-        FROM whatsapp_attendance_notifications wan
-        INNER JOIN operation_assignments ie
-          ON ie.operation_id = wan.operation_id
-          AND ie.employee_id = wan.employee_id
-          AND ie.company_id = wan.company_id
-          AND ie.confirmation_schedule_version = wan.schedule_version
-        INNER JOIN scheduled_operations i
-          ON i.id = wan.operation_id
-          AND i.company_id = wan.company_id
-        WHERE wan.company_id = @companyId
-          AND wan.employee_id = @employeeId
-          AND wan.notification_type = N'ATTENDANCE_CONFIRMATION_REMINDER'
-          AND wan.status = N'SENT'
-          AND ie.cancelled_at IS NULL
-          AND i.operation_kind = N'ONE_TIME'
-          AND i.status NOT IN (N'CANCELLED', N'COMPLETED')
-          AND i.scheduled_start IS NOT NULL
-          AND (
-            (@onlyExpired = 1
-              AND ie.confirmation_status = N'PENDING'
-              AND i.scheduled_start <= @now)
-            OR
-            (@onlyExpired = 0
-              AND i.scheduled_start > @now
-              AND ie.confirmation_status IN (N'PENDING', N'CONFIRMED', N'UNAVAILABLE'))
-          )
+          notification_id,
+          operation_id,
+          sent_at,
+          schedule_version,
+          assignment_id,
+          employee_id,
+          confirmation_status,
+          scheduled_start,
+          employee_workday_id
+        FROM (
+          SELECT
+            wan.id AS notification_id,
+            wan.operation_id,
+            wan.sent_at,
+            wan.schedule_version,
+            ie.id AS assignment_id,
+            ie.employee_id,
+            ie.confirmation_status,
+            i.scheduled_start,
+            CAST(NULL AS UNIQUEIDENTIFIER) AS employee_workday_id
+          FROM whatsapp_attendance_notifications wan
+          INNER JOIN operation_assignments ie
+            ON ie.operation_id = wan.operation_id
+            AND ie.employee_id = wan.employee_id
+            AND ie.company_id = wan.company_id
+            AND ie.confirmation_schedule_version = wan.schedule_version
+          INNER JOIN scheduled_operations i
+            ON i.id = wan.operation_id
+            AND i.company_id = wan.company_id
+          WHERE wan.company_id = @companyId
+            AND wan.employee_id = @employeeId
+            AND wan.notification_type = N'ATTENDANCE_CONFIRMATION_REMINDER'
+            AND wan.status = N'SENT'
+            AND wan.employee_workday_id IS NULL
+            AND ie.cancelled_at IS NULL
+            AND i.operation_kind = N'ONE_TIME'
+            AND i.status NOT IN (N'CANCELLED', N'COMPLETED')
+            AND i.scheduled_start IS NOT NULL
+            AND (
+              (@onlyExpired = 1
+                AND ie.confirmation_status = N'PENDING'
+                AND i.scheduled_start <= @now)
+              OR
+              (@onlyExpired = 0
+                AND i.scheduled_start > @now
+                AND ie.confirmation_status IN (N'PENDING', N'CONFIRMED', N'UNAVAILABLE'))
+            )
+
+          UNION ALL
+
+          SELECT
+            wan.id AS notification_id,
+            wan.operation_id,
+            wan.sent_at,
+            wan.schedule_version,
+            ie.id AS assignment_id,
+            ie.employee_id,
+            CASE
+              WHEN ew.unavailable_at IS NOT NULL THEN N'UNAVAILABLE'
+              WHEN ew.confirmed_at IS NOT NULL THEN N'CONFIRMED'
+              ELSE N'PENDING'
+            END AS confirmation_status,
+            ow.expected_start_at AS scheduled_start,
+            ew.id AS employee_workday_id
+          FROM whatsapp_attendance_notifications wan
+          INNER JOIN employee_workdays ew
+            ON ew.id = wan.employee_workday_id
+            AND ew.company_id = wan.company_id
+            AND ew.employee_id = wan.employee_id
+          INNER JOIN operation_workdays ow
+            ON ow.id = ew.operation_workday_id
+            AND ow.company_id = ew.company_id
+            AND ow.status = N'ACTIVE'
+          INNER JOIN operation_assignments ie
+            ON ie.id = ew.operation_assignment_id
+            AND ie.company_id = ew.company_id
+            AND ie.cancelled_at IS NULL
+          INNER JOIN scheduled_operations i
+            ON i.id = wan.operation_id
+            AND i.company_id = wan.company_id
+          WHERE wan.company_id = @companyId
+            AND wan.employee_id = @employeeId
+            AND wan.notification_type = N'ATTENDANCE_CONFIRMATION_REMINDER'
+            AND wan.status = N'SENT'
+            AND wan.employee_workday_id IS NOT NULL
+            AND i.operation_kind = N'RECURRING'
+            AND i.status NOT IN (N'CANCELLED', N'COMPLETED')
+            AND ew.expectation_status = N'EXPECTED'
+            AND wan.schedule_version = (YEAR(ow.work_date) * 10000 + MONTH(ow.work_date) * 100 + DAY(ow.work_date))
+            AND (
+              (@onlyExpired = 1
+                AND ew.confirmed_at IS NULL
+                AND ew.unavailable_at IS NULL
+                AND ow.expected_start_at <= @now)
+              OR
+              (@onlyExpired = 0
+                AND ow.expected_start_at > @now)
+            )
+        ) confirmation_reply_targets
         ORDER BY
-          CASE ie.confirmation_status
+          CASE confirmation_status
             WHEN N'PENDING' THEN 0
             WHEN N'CONFIRMED' THEN 1
             WHEN N'UNAVAILABLE' THEN 2
             ELSE 3
           END,
-          CASE WHEN wan.sent_at IS NULL THEN 1 ELSE 0 END,
-          wan.sent_at DESC,
-          i.scheduled_start ASC
+          CASE WHEN sent_at IS NULL THEN 1 ELSE 0 END,
+          sent_at DESC,
+          scheduled_start ASC
       `);
 
     const row = result.recordset[0] as Record<string, unknown> | undefined;
@@ -1279,6 +1506,7 @@ export const attendanceNotificationRepository = {
       scheduleVersion: Number(row.schedule_version ?? 1),
       confirmationStatus,
       sentAt: row.sent_at ? new Date(row.sent_at as Date | string).toISOString() : null,
+      employeeWorkdayId: row.employee_workday_id ? String(row.employee_workday_id) : null,
     };
   },
 

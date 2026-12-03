@@ -605,6 +605,7 @@ export const botSessionService = {
       scheduleVersion: number;
       /** Business validity end (exclusive). Stored in context; session TTL stays conversational. */
       scheduledStart: string | Date;
+      employeeWorkdayId?: string | null;
     },
   ): Promise<AttendanceConfirmationSessionCreateResult> {
     const validUntil = new Date(input.scheduledStart);
@@ -655,6 +656,7 @@ export const botSessionService = {
                 notificationId: input.notificationId,
                 scheduleVersion: input.scheduleVersion,
                 validUntil: validUntil.toISOString(),
+                employeeWorkdayId: input.employeeWorkdayId ?? null,
               },
             }),
             // Conversational TTL only — business window lives in durable notification+assignment.

@@ -102,6 +102,7 @@ const applyConfirmationReply = async (
     notificationId?: string | null;
     assignmentId?: string | null;
     scheduleVersion?: number | null;
+    employeeWorkdayId?: string | null;
   },
 ): Promise<string> => {
   const now = getBotNow();
@@ -128,6 +129,7 @@ const applyConfirmationReply = async (
       ctx.companyId,
       ctx.employeeId,
       input.operationId,
+      input.employeeWorkdayId,
     );
 
     if (input.sessionId) {
@@ -178,6 +180,7 @@ const applyConfirmationReply = async (
     ctx.companyId,
     ctx.employeeId,
     input.operationId,
+    input.employeeWorkdayId,
   );
 
   if (input.sessionId) {
@@ -258,6 +261,7 @@ export const handleActiveAttendanceConfirmationResponseSession = async (
     notificationId: context.attendanceConfirmation?.notificationId ?? null,
     scheduleVersion: context.attendanceConfirmation?.scheduleVersion ?? null,
     assignmentId: null,
+    employeeWorkdayId: context.attendanceConfirmation?.employeeWorkdayId ?? null,
   });
 };
 
@@ -296,6 +300,7 @@ export const handleDurableAttendanceConfirmationReply = async (
       notificationId: openTarget.notificationId,
       assignmentId: openTarget.assignmentId,
       scheduleVersion: openTarget.scheduleVersion,
+      employeeWorkdayId: openTarget.employeeWorkdayId ?? null,
     });
   }
 

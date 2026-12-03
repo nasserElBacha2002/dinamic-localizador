@@ -223,12 +223,31 @@ export const employeeWorkdayService = {
     companyId: string,
     employeeId: string,
     operationId: string,
+    employeeWorkdayId?: string | null,
   ): Promise<{ kind: "ok" | "not_found" | "past"; message: string }> {
-    const assignment = await employeeAssignmentQueryRepository.findByOperationForEmployee(
-      companyId,
-      employeeId,
-      operationId,
-    );
+    let assignment: EmployeeAssignedOperation | null = null;
+    if (employeeWorkdayId) {
+      const byWorkday =
+        await employeeAssignmentQueryRepository.findOccurrenceByEmployeeWorkdayForEmployee(
+          companyId,
+          employeeId,
+          employeeWorkdayId,
+        );
+      if (
+        byWorkday &&
+        byWorkday.operationId === operationId &&
+        byWorkday.operationKind === "RECURRING"
+      ) {
+        assignment = byWorkday;
+      }
+    }
+    if (!assignment) {
+      assignment = await employeeAssignmentQueryRepository.findByOperationForEmployee(
+        companyId,
+        employeeId,
+        operationId,
+      );
+    }
     if (!assignment) {
       return { kind: "not_found", message: INVALID_SELECTION_MESSAGE };
     }
@@ -236,6 +255,25 @@ export const employeeWorkdayService = {
     const at = getBotNow();
     if (!isFutureAssignment(assignment, at)) {
       return { kind: "past", message: PAST_ASSIGNMENT_MESSAGE };
+    }
+
+    // Recurring confirmation is per workday. The assignment confirmed_at covers
+    // every later occurrence and must not be written here.
+    if (assignment.operationKind === "RECURRING") {
+      if (!assignment.employeeWorkdayId) {
+        return { kind: "not_found", message: INVALID_SELECTION_MESSAGE };
+      }
+      const outcome = await employeeWorkdayRepository.markOccurrenceConfirmed(
+        companyId,
+        assignment.employeeWorkdayId,
+      );
+      if (outcome === "confirmed" || outcome === "already_confirmed") {
+        return { kind: "ok", message: this.buildConfirmedMessage(assignment) };
+      }
+      if (outcome === "unavailable") {
+        return { kind: "ok", message: this.buildUnavailableMessage(assignment) };
+      }
+      return { kind: "not_found", message: INVALID_SELECTION_MESSAGE };
     }
 
     // Final states: same reply is idempotent; opposite reply does not flip.
@@ -334,7 +372,18 @@ export const employeeWorkdayService = {
         companyId,
         assignment.employeeWorkdayId,
       );
-      if (marked) {
+      if (!marked) {
+        const state = await employeeWorkdayRepository.readOccurrenceConfirmation(
+          companyId,
+          assignment.employeeWorkdayId,
+        );
+        if (state === "CONFIRMED") {
+          return { kind: "ok", message: this.buildConfirmedMessage(assignment) };
+        }
+        if (state !== "UNAVAILABLE") {
+          return { kind: "not_found", message: INVALID_SELECTION_MESSAGE };
+        }
+      } else {
         const employee = await employeeRepository.findById(companyId, employeeId);
         if (employee) {
           const { attendanceThresholdAlertService } = await import(

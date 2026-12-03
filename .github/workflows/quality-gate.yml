@@ -15,78 +15,181 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # backend-quality y frontend-quality son checks requeridos en develop.
+  # Esos jobs siempre publican éxito o fallo. Un job salteado dejaría el check en pending.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      website: ${{ steps.filter.outputs.website }}
+      shared: ${{ steps.filter.outputs.shared }}
+      audit: ${{ steps.filter.outputs.audit }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          base: ${{ github.ref_name }}
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'database/**'
+            frontend:
+              - 'frontend/**'
+            website:
+              - 'website/**'
+            shared:
+              - 'package.json'
+              - 'package-lock.json'
+              - 'scripts/**'
+              - '.github/workflows/**'
+            audit:
+              - 'backend/**'
+              - 'frontend/**'
+              - 'website/**'
+              - 'database/**'
+              - 'scripts/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - '.github/workflows/**'
+              - 'audit/**'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Tests del selector rápido
+        run: node --test scripts/run-fast-tests.test.mjs
+
   backend-quality:
     name: backend-quality
+    needs: changes
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     steps:
+      - name: Decidir ejecución
+        id: gate
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "El filtro de paths no terminó bien (${{ needs.changes.result }})."
+            exit 1
+          fi
+          if [ "${{ needs.changes.outputs.backend }}" = "true" ] || [ "${{ needs.changes.outputs.shared }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en backend, database ni paquetes o workflows compartidos."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
         run: npm ci
 
       - name: Typecheck
+        if: steps.gate.outputs.run == 'true'
         run: npm run build
 
       - name: Validate Docker Compose backend env propagation
+        if: steps.gate.outputs.run == 'true'
         working-directory: ${{ github.workspace }}
         run: python3 scripts/validate-docker-compose-backend-env.py
 
       - name: DIN-577 test database guard and fixture prefix coverage
+        if: steps.gate.outputs.run == 'true'
         run: npx tsx --import ./src/test-helpers/preload-test-env.ts --test --test-concurrency=1 src/test-helpers/test-database-guard.test.ts src/test-helpers/fixture-company-prefix-coverage.test.ts
 
       - name: Tests
+        if: steps.gate.outputs.run == 'true'
         run: npm test
 
       # Blocking audit targets runtime/production deps (matches deployed attack surface).
       # Dev-only highs without a patched npm release (e.g. picomatch GHSA-fc5q-39xc-vjpf via ESLint)
       # remain visible in the audit-artifacts job npm audit capture.
       - name: npm audit (high+, production)
+        if: steps.gate.outputs.run == 'true'
         run: npm audit --audit-level=high --omit=dev
 
   frontend-quality:
     name: frontend-quality
+    needs: changes
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
+      - name: Decidir ejecución
+        id: gate
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "El filtro de paths no terminó bien (${{ needs.changes.result }})."
+            exit 1
+          fi
+          if [ "${{ needs.changes.outputs.frontend }}" = "true" ] || [ "${{ needs.changes.outputs.shared }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en frontend ni paquetes o workflows compartidos."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
+        if: steps.gate.outputs.run == 'true'
         run: npm ci
 
       - name: Lint
+        if: steps.gate.outputs.run == 'true'
         run: npm run lint
 
       - name: Build
+        if: steps.gate.outputs.run == 'true'
         run: npm run build
 
       - name: Tests
+        if: steps.gate.outputs.run == 'true'
         run: npm test
         env:
           # happy-dom page suites are memory-heavy; unbound parallel file runs OOM in CI.
           NODE_OPTIONS: --max-old-space-size=6144
 
       - name: npm audit (high+, production)
+        if: steps.gate.outputs.run == 'true'
         run: npm audit --audit-level=high --omit=dev
 
   website-quality:
     name: website-quality
+    needs: changes
+    if: needs.changes.result == 'success' && (needs.changes.outputs.website == 'true' || needs.changes.outputs.shared == 'true')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -117,6 +220,8 @@ jobs:
 
   backend-integration:
     name: backend-integration
+    needs: changes
+    if: needs.changes.result == 'success' && (needs.changes.outputs.backend == 'true' || needs.changes.outputs.shared == 'true')
     runs-on: ubuntu-latest
     services:
       sqlserver:
@@ -216,9 +321,11 @@ jobs:
     name: audit-artifacts
     runs-on: ubuntu-latest
     needs:
+      - changes
       - backend-quality
       - frontend-quality
       - website-quality
+    if: always() && !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.audit == 'true' || needs.changes.outputs.shared == 'true') && needs.backend-quality.result == 'success' && needs.frontend-quality.result == 'success' && (needs.website-quality.result == 'success' || needs.website-quality.result == 'skipped')
     steps:
       - uses: actions/checkout@v4
 

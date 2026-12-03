@@ -27,7 +27,25 @@ const collectIntegrationTests = (dir, acc = []) => {
   return acc;
 };
 
-const files = collectIntegrationTests(srcRoot).sort();
+const discovered = collectIntegrationTests(srcRoot).sort();
+const requested = process.argv.slice(2).filter((arg) => arg !== "--" && !arg.startsWith("-"));
+let files = discovered;
+if (requested.length > 0) {
+  const normalized = requested.map((raw) => {
+    let rel = raw.replaceAll("\\", "/").replace(/^\.\//, "");
+    if (rel.startsWith("backend/")) rel = rel.slice("backend/".length);
+    return rel;
+  });
+  const unknown = normalized.filter((file) => !discovered.includes(file));
+  if (unknown.length > 0) {
+    console.error(
+      `[run-integration-tests] no son tests de integración: ${unknown.join(", ")}\n` +
+        "Sin argumentos corre la suite completa. Con argumentos, solo archivos *.integration.test.ts.",
+    );
+    process.exit(1);
+  }
+  files = normalized;
+}
 if (files.length === 0) {
   console.error("No integration test files found under src/");
   process.exit(1);

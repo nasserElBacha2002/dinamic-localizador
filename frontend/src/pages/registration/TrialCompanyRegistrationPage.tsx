@@ -20,6 +20,7 @@ import {
   submitPublicTrialRegistration,
   verifyPublicTrialRegistration,
 } from "../../api/public-trial-registration.api";
+import { trackTrialSignUp } from "../../analytics/trial-sign-up";
 import { AuthPageLogo } from "../../components/brand/AuthPageLogo";
 import { FormErrorAlert } from "../../design-system";
 import type { PublicTrialRegistrationOffer } from "../../types/public-trial-registration";
@@ -52,6 +53,19 @@ export function TrialCompanyRegistrationPage() {
   const [isBusy, setIsBusy] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const registrationRequestKeyRef = useRef(crypto.randomUUID());
+  const activatedSignUpSentRef = useRef(false);
+
+  const reportActivatedSignUp = () => {
+    if (activatedSignUpSentRef.current) {
+      return;
+    }
+    activatedSignUpSentRef.current = true;
+    try {
+      trackTrialSignUp();
+    } catch (error) {
+      console.error("No se pudo medir sign_up", error);
+    }
+  };
 
   const bootstrap = useCallback(async () => {
     setIsBusy(true);
@@ -117,6 +131,7 @@ export function TrialCompanyRegistrationPage() {
       if (result.status === "ACTIVATED") {
         setStep("done");
         setSuccessMessage("Tu cuenta ya está activa.");
+        reportActivatedSignUp();
         return;
       }
       setPendingRequestId(result.requestId);
@@ -172,6 +187,7 @@ export function TrialCompanyRegistrationPage() {
       }
       setSuccessMessage(result.message);
       setStep("done");
+      reportActivatedSignUp();
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, "No pudimos activar la prueba."));
     } finally {

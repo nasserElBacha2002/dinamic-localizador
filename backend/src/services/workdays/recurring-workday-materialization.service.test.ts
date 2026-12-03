@@ -650,4 +650,231 @@ describe("recurringWorkdayMaterializationService orchestration", () => {
       global.Date = originalDate;
     }
   });
+
+  it("cancels every future mutable workday, including multiple shifts", async () => {
+    setupUnitTestEnv();
+
+    const shifts = ["ow-morning", "ow-afternoon"].map((id) => ({
+      id,
+      companyId: COMPANY_ID,
+      operationId: OPERATION_ID,
+      workDate: "2099-01-01",
+      operationShiftId: id,
+      operationShiftVersionId: null,
+      shiftCodeSnapshot: null,
+      shiftNameSnapshot: null,
+      expectedStartAt: "2099-01-01T12:00:00.000Z",
+      expectedEndAt: "2099-01-01T21:00:00.000Z",
+      earlyToleranceMinutes: 15,
+      lateToleranceMinutes: 20,
+      scheduleVersion: 1,
+      scheduleSourceSnapshot: "CUSTOM" as const,
+      scheduleTimezoneSnapshot: TIMEZONE,
+      status: "ACTIVE" as const,
+      cancellationReason: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+
+    const cancelledIds: string[] = [];
+    mock.method(operationWorkdayRepository, "listFutureMutableByOperation", async () => shifts);
+    mock.method(employeeWorkdayRepository, "listByOperationWorkdayIds", async () => []);
+    mock.method(
+      employeeWorkdayRepository,
+      "listAttendancePresenceForEmployeeWorkdayIds",
+      async () => new Set(),
+    );
+    mock.method(operationWorkdayRepository, "cancelWorkday", async (_companyId, id) => {
+      cancelledIds.push(String(id));
+      return shifts[0]!;
+    });
+    mock.method(employeeWorkdayRepository, "cancelExpectedForWorkday", async () => 1);
+
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    const result =
+      await recurringWorkdayMaterializationService.reconcileFutureWorkdaysForCancelledOperation(
+        COMPANY_ID,
+        OPERATION_ID,
+      );
+
+    assert.deepEqual(cancelledIds, ["ow-morning", "ow-afternoon"]);
+    assert.equal(result.operationWorkdaysCancelled, 2);
+    assert.equal(result.employeeWorkdaysCancelled, 2);
+  });
+
+  it("restores a reactivated ONE_TIME operation without rematerializing a horizon", async () => {
+    setupUnitTestEnv();
+
+    const cancelledWorkday = {
+      id: "ow-future",
+      companyId: COMPANY_ID,
+      operationId: OPERATION_ID,
+      workDate: "2099-01-01",
+      operationShiftId: null,
+      operationShiftVersionId: null,
+      shiftCodeSnapshot: null,
+      shiftNameSnapshot: null,
+      expectedStartAt: "2099-01-01T12:00:00.000Z",
+      expectedEndAt: "2099-01-01T21:00:00.000Z",
+      earlyToleranceMinutes: 15,
+      lateToleranceMinutes: 20,
+      scheduleVersion: 1,
+      scheduleSourceSnapshot: "CUSTOM" as const,
+      scheduleTimezoneSnapshot: TIMEZONE,
+      status: "CANCELLED" as const,
+      cancellationReason: "OPERATION" as const,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    let employeeRestoreCalls = 0;
+    mock.method(operationWorkdayRepository, "listOperationCancelledByOperation", async () => [
+      cancelledWorkday,
+    ]);
+    mock.method(operationWorkdayRepository, "reactivateOperationCancelledWorkday", async () => ({
+      ...cancelledWorkday,
+      status: "ACTIVE" as const,
+      cancellationReason: null,
+    }));
+    mock.method(employeeWorkdayRepository, "reactivateOperationCancelledForWorkday", async () => {
+      employeeRestoreCalls += 1;
+      return 1;
+    });
+    mock.method(operationRepository, "findById", async () => ({
+      ...recurringOperation,
+      operationKind: "ONE_TIME",
+    }));
+    let horizonCalls = 0;
+    mock.method(
+      (await import("./recurring-workday-materialization.service"))
+        .recurringWorkdayMaterializationService,
+      "materializeOperationHorizon",
+      async () => {
+        horizonCalls += 1;
+        throw new Error("ONE_TIME must not rematerialize a horizon");
+      },
+    );
+
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    const result =
+      await recurringWorkdayMaterializationService.reconcileWorkdaysForReactivatedOperation(
+        COMPANY_ID,
+        OPERATION_ID,
+      );
+
+    assert.equal(horizonCalls, 0);
+    assert.equal(employeeRestoreCalls, 1);
+    assert.equal(result.operationWorkdaysCreated, 1);
+    assert.equal(result.employeeWorkdaysCreated, 1);
+  });
+
+  it("rematerializes the horizon after restoring a reactivated RECURRING operation", async () => {
+    setupUnitTestEnv();
+
+    mock.method(operationWorkdayRepository, "listOperationCancelledByOperation", async () => []);
+    mock.method(operationRepository, "findById", async () => recurringOperation);
+    let horizonCalls = 0;
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    mock.method(recurringWorkdayMaterializationService, "materializeOperationHorizon", async () => {
+      horizonCalls += 1;
+      return {
+        operationId: OPERATION_ID,
+        rangeStart: "2026-08-01",
+        rangeEnd: "2026-08-31",
+        operationWorkdaysCreated: 3,
+        operationWorkdaysUpdated: 0,
+        operationWorkdaysCancelled: 0,
+        employeeWorkdaysCreated: 4,
+        employeeWorkdaysReactivated: 0,
+        employeeWorkdaysCancelled: 0,
+        unchanged: 0,
+      };
+    });
+
+    const result =
+      await recurringWorkdayMaterializationService.reconcileWorkdaysForReactivatedOperation(
+        COMPANY_ID,
+        OPERATION_ID,
+      );
+
+    assert.equal(horizonCalls, 1);
+    assert.equal(result.operationWorkdaysCreated, 3);
+    assert.equal(result.employeeWorkdaysCreated, 4);
+  });
+
+  it("cancels started ONE_TIME workdays that have no attendance, one shift at a time", async () => {
+    setupUnitTestEnv();
+
+    const shifts = [
+      {
+        id: "ow-started",
+        expectedStartAt: "2020-01-01T12:00:00.000Z",
+      },
+      {
+        id: "ow-later",
+        expectedStartAt: "2099-01-01T12:00:00.000Z",
+      },
+    ].map((shift) => ({
+      id: shift.id,
+      companyId: COMPANY_ID,
+      operationId: OPERATION_ID,
+      workDate: "2099-01-01",
+      operationShiftId: shift.id,
+      operationShiftVersionId: null,
+      shiftCodeSnapshot: null,
+      shiftNameSnapshot: null,
+      expectedStartAt: shift.expectedStartAt,
+      expectedEndAt: "2099-01-01T21:00:00.000Z",
+      earlyToleranceMinutes: 15,
+      lateToleranceMinutes: 20,
+      scheduleVersion: 1,
+      scheduleSourceSnapshot: "CUSTOM" as const,
+      scheduleTimezoneSnapshot: TIMEZONE,
+      status: "ACTIVE" as const,
+      cancellationReason: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+
+    const cancelledIds: string[] = [];
+    mock.method(
+      operationWorkdayRepository,
+      "listActiveWithoutAttendanceByOperation",
+      async () => shifts,
+    );
+    mock.method(employeeWorkdayRepository, "listByOperationWorkdayIds", async () => []);
+    mock.method(
+      employeeWorkdayRepository,
+      "listAttendancePresenceForEmployeeWorkdayIds",
+      async () => new Set<string>(),
+    );
+    mock.method(operationWorkdayRepository, "cancelWorkday", async (_companyId, id, reason) => {
+      assert.equal(reason, "OPERATION");
+      cancelledIds.push(String(id));
+      return shifts[0]!;
+    });
+    mock.method(employeeWorkdayRepository, "cancelExpectedForWorkday", async (_c, _id, reason) => {
+      assert.equal(reason, "OPERATION");
+      return 1;
+    });
+
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    const result =
+      await recurringWorkdayMaterializationService.reconcileActiveWorkdaysForCancelledOneTimeOperation(
+        COMPANY_ID,
+        OPERATION_ID,
+      );
+
+    assert.deepEqual(cancelledIds, ["ow-started", "ow-later"]);
+    assert.equal(result.operationWorkdaysCancelled, 2);
+    assert.equal(result.employeeWorkdaysCancelled, 2);
+  });
 });

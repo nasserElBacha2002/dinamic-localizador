@@ -80,6 +80,25 @@ describe("operationService.reactivate", () => {
       operationTimezone: "America/Argentina/Buenos_Aires",
     }));
     mock.method(operationChangeEventRepository, "insert", async () => undefined);
+    const { recurringWorkdayMaterializationService } = await import(
+      "../workdays/recurring-workday-materialization.service"
+    );
+    mock.method(
+      recurringWorkdayMaterializationService,
+      "reconcileWorkdaysForReactivatedOperation",
+      async () => ({
+        operationId: OPERATION_ID,
+        rangeStart: "",
+        rangeEnd: "",
+        operationWorkdaysCreated: 0,
+        operationWorkdaysUpdated: 0,
+        operationWorkdaysCancelled: 0,
+        employeeWorkdaysCreated: 0,
+        employeeWorkdaysReactivated: 0,
+        employeeWorkdaysCancelled: 0,
+        unchanged: 0,
+      }),
+    );
     let auditAction = "";
     mock.method(auditService, "log", async (_companyId, input) => {
       auditAction = input.action;

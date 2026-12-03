@@ -934,6 +934,42 @@ export const operationWorkdayRepository = {
     return mapOperationWorkdayRow(result.recordset[0] as Record<string, unknown>);
   },
 
+  /**
+   * ACTIVE workdays of an operation with no attendance on any employee journey.
+   * Used when a ONE_TIME operation is cancelled: the event itself is void, including
+   * a shift that already started, as long as nobody has an attendance record.
+   */
+  async listActiveWithoutAttendanceByOperation(
+    companyId: string,
+    operationId: string,
+  ): Promise<OperationWorkday[]> {
+    const pool = getPool();
+    const result = await pool
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationId", sql.UniqueIdentifier, operationId)
+      .query(`
+        SELECT ow.*
+        FROM operation_workdays ow
+        WHERE ow.company_id = @companyId
+          AND ow.operation_id = @operationId
+          AND ow.status = 'ACTIVE'
+          AND NOT EXISTS (
+            SELECT 1
+            FROM employee_workdays ew
+            INNER JOIN attendance_records ar
+              ON ar.employee_workday_id = ew.id
+             AND ar.company_id = ew.company_id
+            WHERE ew.company_id = ow.company_id
+              AND ew.operation_workday_id = ow.id
+          )
+      `);
+
+    return result.recordset.map((row) =>
+      mapOperationWorkdayRow(row as Record<string, unknown>),
+    );
+  },
+
   async listFutureMutableByOperation(
     companyId: string,
     operationId: string,

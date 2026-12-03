@@ -419,6 +419,32 @@ describe("cancelled ONE_TIME workdays leave attendance reports", () => {
     assert.match(recurringSlice, /attendance_records/);
   });
 
+  it("restore ignores simulation and rejected punches the same way cancel does", () => {
+    const operationWorkdays = readFileSync(
+      join(process.cwd(), "src/repositories/operations/operation-workday.repository.ts"),
+      "utf8",
+    );
+    const employeeWorkdays = readFileSync(
+      join(process.cwd(), "src/repositories/workdays/employee-workday.repository.ts"),
+      "utf8",
+    );
+    const workdayStart = operationWorkdays.indexOf("async reactivateOperationCancelledWorkday");
+    const workdayEnd = operationWorkdays.indexOf("async listOperationCancelledByOperation");
+    const workdaySql = operationWorkdays.slice(workdayStart, workdayEnd);
+    assert.match(workdaySql, /productionAttendanceExistsForOperationWorkdaySql/);
+    assert.match(workdaySql, /cancellation_reason = N'OPERATION'/);
+    assert.equal(workdaySql.includes("FROM attendance_records"), false);
+
+    const expectationStart = employeeWorkdays.indexOf("async reactivateOperationCancelledForWorkday");
+    const expectationEnd = employeeWorkdays.indexOf(
+      "async cancelExpectedWithoutProductionAttendanceInTransaction",
+    );
+    const expectationSql = employeeWorkdays.slice(expectationStart, expectationEnd);
+    assert.match(expectationSql, /productionAttendanceExistsForEmployeeWorkdaySql/);
+    assert.match(expectationSql, /cancellation_reason = N'OPERATION'/);
+    assert.equal(expectationSql.includes("FROM attendance_records"), false);
+  });
+
   it("production attendance ignores simulation and rejected punches", () => {
     assert.match(PRODUCTION_ATTENDANCE_MATCH_SQL, /ar\.is_simulation = 0/);
     assert.match(PRODUCTION_ATTENDANCE_MATCH_SQL, /N'VALID'/);

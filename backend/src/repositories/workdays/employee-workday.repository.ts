@@ -643,7 +643,7 @@ export const employeeWorkdayRepository = {
 
   /**
    * Restores expectations cancelled by operation cancel (reason OPERATION).
-   * Does not recreate rows; skips any with attendance.
+   * Does not recreate rows. Skips expectations that already have production attendance.
    */
   async reactivateOperationCancelledForWorkday(
     companyId: string,
@@ -664,12 +664,10 @@ export const employeeWorkdayRepository = {
           AND operation_workday_id = @operationWorkdayId
           AND expectation_status = N'CANCELLED'
           AND cancellation_reason = N'OPERATION'
-          AND NOT EXISTS (
-            SELECT 1
-            FROM attendance_records ar
-            WHERE ar.company_id = @companyId
-              AND ar.employee_workday_id = employee_workdays.id
-          )
+          AND NOT ${productionAttendanceExistsForEmployeeWorkdaySql(
+            "employee_workdays.id",
+            "employee_workdays.company_id",
+          )}
       `);
 
     return result.recordset.length;

@@ -675,7 +675,8 @@ export const operationWorkdayRepository = {
 
   /**
    * Restores workdays cancelled as a direct consequence of operation cancel
-   * (cancellation_reason = OPERATION). Skips workdays that already have attendance.
+   * (cancellation_reason = OPERATION). Skips workdays that already have
+   * production attendance (VALID or PENDING_REVIEW, not simulated).
    */
   async reactivateOperationCancelledWorkday(
     companyId: string,
@@ -695,15 +696,10 @@ export const operationWorkdayRepository = {
           AND id = @operationWorkdayId
           AND status = N'CANCELLED'
           AND cancellation_reason = N'OPERATION'
-          AND NOT EXISTS (
-            SELECT 1
-            FROM employee_workdays ew
-            INNER JOIN attendance_records ar
-              ON ar.employee_workday_id = ew.id
-             AND ar.company_id = ew.company_id
-            WHERE ew.company_id = @companyId
-              AND ew.operation_workday_id = @operationWorkdayId
-          )
+          AND NOT ${productionAttendanceExistsForOperationWorkdaySql(
+            "operation_workdays.id",
+            "operation_workdays.company_id",
+          )}
       `);
 
     if (!result.recordset[0]) {

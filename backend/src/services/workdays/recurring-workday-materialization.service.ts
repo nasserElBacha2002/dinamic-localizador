@@ -1,4 +1,6 @@
+import sql from "mssql";
 import { env } from "../../config/env";
+import { getPool } from "../../database/connection";
 import { RECURRING_WORKDAY_MATERIALIZATION_LOCK_RESOURCE } from "../../constants/job-locks";
 import { AppError } from "../../errors/app-error";
 import { companyRepository } from "../../repositories/companies/company.repository";
@@ -35,6 +37,7 @@ import {
   iterateDateIsoRange,
 } from "../../utils/workdays/recurring-workday-range";
 import { withDedicatedSessionAppLock } from "../../utils/whatsapp/whatsapp-retention-lock";
+import { safeRollback } from "../../utils/safe-transaction";
 import {
   buildEmployeeWorkdayIndex,
   employeeWorkdayExpectationService,
@@ -47,8 +50,6 @@ import {
   type MultiShiftWorkdaySnapshot,
 } from "./multi-shift-workday-snapshot";
 import { reconcileShiftWorkdayInTransaction } from "../operations/operation-shift-workday-reconcile.service";
-import { getPool } from "../../database/connection";
-import sql from "mssql";
 
 type WorkdaySnapshot = {
   workDate: string;
@@ -1021,19 +1022,107 @@ export const recurringWorkdayMaterializationService = {
   },
 
   /**
-   * ONE_TIME cancel voids every still-active journey that has no attendance,
-   * including a shift that already started. Journeys with attendance stay so
-   * reports keep the check-in. Distinct shifts are cancelled one by one.
+   * ONE_TIME: cancel one ACTIVE workday.
+   * Production attendance keeps the whole workday. A JUSTIFIED expectation keeps
+   * the workday and only closes other EXPECTED rows. Otherwise the workday and
+   * its EXPECTED rows are cancelled together. The UPDATE predicates re-check
+   * attendance; a zero-row workday update does not cancel expectations.
+   */
+  async cancelOneTimeActiveWorkday(
+    companyId: string,
+    operationWorkdayId: string,
+  ): Promise<{ workdayCancelled: boolean; expectationsCancelled: number }> {
+    const transaction = new sql.Transaction(getPool());
+    await transaction.begin();
+    try {
+      const classification =
+        await operationWorkdayRepository.classifyOneTimeWorkdayForCancelInTransaction(
+          companyId,
+          transaction,
+          operationWorkdayId,
+        );
+      if (
+        !classification ||
+        classification.status !== "ACTIVE" ||
+        classification.hasProductionAttendance
+      ) {
+        await transaction.commit();
+        return { workdayCancelled: false, expectationsCancelled: 0 };
+      }
+
+      if (classification.hasJustifiedExpectation) {
+        const expectationsCancelled =
+          await employeeWorkdayRepository.cancelExpectedWithoutProductionAttendanceInTransaction(
+            companyId,
+            transaction,
+            operationWorkdayId,
+          );
+        await transaction.commit();
+        return { workdayCancelled: false, expectationsCancelled };
+      }
+
+      const cancelled =
+        await operationWorkdayRepository.cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction(
+          companyId,
+          transaction,
+          operationWorkdayId,
+        );
+      if (!cancelled) {
+        await transaction.commit();
+        return { workdayCancelled: false, expectationsCancelled: 0 };
+      }
+
+      const expectationsCancelled =
+        await employeeWorkdayRepository.cancelExpectedWithoutProductionAttendanceInTransaction(
+          companyId,
+          transaction,
+          operationWorkdayId,
+        );
+      await transaction.commit();
+      return { workdayCancelled: true, expectationsCancelled };
+    } catch (error) {
+      await safeRollback(transaction);
+      throw error;
+    }
+  },
+
+  /**
+   * ONE_TIME cancel voids active journeys with no production attendance, including
+   * a shift that already started. Distinct shifts stay separate rows.
+   * Also closes EXPECTED rows left on workdays already cancelled with OPERATION.
    */
   async reconcileActiveWorkdaysForCancelledOneTimeOperation(
     companyId: string,
     operationId: string,
   ): Promise<MaterializationResult> {
+    const counters = emptyMaterializationResult(operationId, "", "");
+    const repair = new sql.Transaction(getPool());
+    await repair.begin();
+    try {
+      counters.employeeWorkdaysCancelled +=
+        await employeeWorkdayRepository.cancelDanglingExpectedOnOperationCancelledWorkdaysInTransaction(
+          companyId,
+          repair,
+          operationId,
+        );
+      await repair.commit();
+    } catch (error) {
+      await safeRollback(repair);
+      throw error;
+    }
+
     const activeWorkdays = await operationWorkdayRepository.listActiveWithoutAttendanceByOperation(
       companyId,
       operationId,
     );
-    return this.cancelOperationWorkdays(companyId, operationId, activeWorkdays);
+    for (const workday of activeWorkdays) {
+      const outcome = await this.cancelOneTimeActiveWorkday(companyId, workday.id);
+      if (outcome.workdayCancelled) {
+        counters.operationWorkdaysCancelled += 1;
+      }
+      counters.employeeWorkdaysCancelled += outcome.expectationsCancelled;
+    }
+    return counters;
   },
 
   /**
@@ -1044,10 +1133,12 @@ export const recurringWorkdayMaterializationService = {
   async restoreOperationCancelledWorkdays(
     companyId: string,
     operationId: string,
+    transaction?: sql.Transaction,
   ): Promise<MaterializationResult> {
     const cancelledWorkdays = await operationWorkdayRepository.listOperationCancelledByOperation(
       companyId,
       operationId,
+      transaction,
     );
 
     const counters = emptyMaterializationResult(operationId, "", "");
@@ -1056,6 +1147,7 @@ export const recurringWorkdayMaterializationService = {
       const reactivated = await operationWorkdayRepository.reactivateOperationCancelledWorkday(
         companyId,
         workday.id,
+        transaction,
       );
       if (!reactivated) {
         continue;
@@ -1066,6 +1158,7 @@ export const recurringWorkdayMaterializationService = {
         await employeeWorkdayRepository.reactivateOperationCancelledForWorkday(
           companyId,
           workday.id,
+          transaction,
         );
       counters.employeeWorkdaysCreated += reactivatedEmployees;
     }

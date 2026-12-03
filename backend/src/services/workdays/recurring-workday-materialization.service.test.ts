@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import sql from "mssql";
 import { afterEach, describe, it, mock } from "node:test";
+import { setTestPool } from "../../database/connection";
 import { companyWorkScheduleRepository } from "../../repositories/companies/company-work-schedule.repository";
 import { employeeWorkdayRepository } from "../../repositories/workdays/employee-workday.repository";
 import { operationEmployeeRepository } from "../../repositories/operations/operation-employee.repository";
@@ -62,9 +64,36 @@ const operationSchedule = {
 };
 
 describe("recurringWorkdayMaterializationService orchestration", () => {
+  const restores: Array<() => void> = [];
+
   afterEach(() => {
     mock.restoreAll();
+    setTestPool(null);
+    for (const restore of restores.splice(0)) {
+      restore();
+    }
   });
+
+  const useFakeTransaction = () => {
+    setTestPool({ connected: true } as sql.ConnectionPool);
+    const OriginalTransaction = sql.Transaction;
+    class FakeTransaction {
+      async begin(): Promise<void> {
+        return undefined;
+      }
+      async commit(): Promise<void> {
+        return undefined;
+      }
+      async rollback(): Promise<void> {
+        return undefined;
+      }
+    }
+    (sql as { Transaction: typeof sql.Transaction }).Transaction =
+      FakeTransaction as unknown as typeof sql.Transaction;
+    restores.push(() => {
+      (sql as { Transaction: typeof sql.Transaction }).Transaction = OriginalTransaction;
+    });
+  };
 
   it("creates workdays on first run and reports zero created on second run", async () => {
     setupUnitTestEnv();
@@ -808,28 +837,20 @@ describe("recurringWorkdayMaterializationService orchestration", () => {
     assert.equal(result.employeeWorkdaysCreated, 4);
   });
 
-  it("cancels started ONE_TIME workdays that have no attendance, one shift at a time", async () => {
+  it("cancels each active ONE_TIME shift separately and repairs dangling expectations", async () => {
     setupUnitTestEnv();
+    useFakeTransaction();
 
-    const shifts = [
-      {
-        id: "ow-started",
-        expectedStartAt: "2020-01-01T12:00:00.000Z",
-      },
-      {
-        id: "ow-later",
-        expectedStartAt: "2099-01-01T12:00:00.000Z",
-      },
-    ].map((shift) => ({
-      id: shift.id,
+    const shifts = ["ow-started", "ow-later"].map((id) => ({
+      id,
       companyId: COMPANY_ID,
       operationId: OPERATION_ID,
       workDate: "2099-01-01",
-      operationShiftId: shift.id,
+      operationShiftId: id,
       operationShiftVersionId: null,
       shiftCodeSnapshot: null,
       shiftNameSnapshot: null,
-      expectedStartAt: shift.expectedStartAt,
+      expectedStartAt: id === "ow-started" ? "2020-01-01T12:00:00.000Z" : "2099-01-01T12:00:00.000Z",
       expectedEndAt: "2099-01-01T21:00:00.000Z",
       earlyToleranceMinutes: 15,
       lateToleranceMinutes: 20,
@@ -844,29 +865,27 @@ describe("recurringWorkdayMaterializationService orchestration", () => {
 
     const cancelledIds: string[] = [];
     mock.method(
+      employeeWorkdayRepository,
+      "cancelDanglingExpectedOnOperationCancelledWorkdaysInTransaction",
+      async () => 1,
+    );
+    mock.method(
       operationWorkdayRepository,
       "listActiveWithoutAttendanceByOperation",
       async () => shifts,
     );
-    mock.method(employeeWorkdayRepository, "listByOperationWorkdayIds", async () => []);
-    mock.method(
-      employeeWorkdayRepository,
-      "listAttendancePresenceForEmployeeWorkdayIds",
-      async () => new Set<string>(),
-    );
-    mock.method(operationWorkdayRepository, "cancelWorkday", async (_companyId, id, reason) => {
-      assert.equal(reason, "OPERATION");
-      cancelledIds.push(String(id));
-      return shifts[0]!;
-    });
-    mock.method(employeeWorkdayRepository, "cancelExpectedForWorkday", async (_c, _id, reason) => {
-      assert.equal(reason, "OPERATION");
-      return 1;
-    });
-
     const { recurringWorkdayMaterializationService } = await import(
       "./recurring-workday-materialization.service"
     );
+    mock.method(
+      recurringWorkdayMaterializationService,
+      "cancelOneTimeActiveWorkday",
+      async (_companyId, id) => {
+        cancelledIds.push(String(id));
+        return { workdayCancelled: true, expectationsCancelled: 1 };
+      },
+    );
+
     const result =
       await recurringWorkdayMaterializationService.reconcileActiveWorkdaysForCancelledOneTimeOperation(
         COMPANY_ID,
@@ -875,6 +894,168 @@ describe("recurringWorkdayMaterializationService orchestration", () => {
 
     assert.deepEqual(cancelledIds, ["ow-started", "ow-later"]);
     assert.equal(result.operationWorkdaysCancelled, 2);
-    assert.equal(result.employeeWorkdaysCancelled, 2);
+    assert.equal(result.employeeWorkdaysCancelled, 3);
+  });
+
+  it("keeps a JUSTIFIED workday active and cancels only the EXPECTED sibling", async () => {
+    setupUnitTestEnv();
+    useFakeTransaction();
+    let workdayCancelCalls = 0;
+    let expectedCancelCalls = 0;
+    mock.method(
+      operationWorkdayRepository,
+      "classifyOneTimeWorkdayForCancelInTransaction",
+      async () => ({
+        status: "ACTIVE",
+        hasProductionAttendance: false,
+        hasJustifiedExpectation: true,
+      }),
+    );
+    mock.method(
+      operationWorkdayRepository,
+      "cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction",
+      async () => {
+        workdayCancelCalls += 1;
+        return true;
+      },
+    );
+    mock.method(
+      employeeWorkdayRepository,
+      "cancelExpectedWithoutProductionAttendanceInTransaction",
+      async () => {
+        expectedCancelCalls += 1;
+        return 1;
+      },
+    );
+
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    const outcome = await recurringWorkdayMaterializationService.cancelOneTimeActiveWorkday(
+      COMPANY_ID,
+      "ow-1",
+    );
+
+    assert.equal(outcome.workdayCancelled, false);
+    assert.equal(outcome.expectationsCancelled, 1);
+    assert.equal(workdayCancelCalls, 0);
+    assert.equal(expectedCancelCalls, 1);
+  });
+
+  it("does not cancel a workday or its expectations when production attendance is present", async () => {
+    setupUnitTestEnv();
+    useFakeTransaction();
+    let workdayCancelCalls = 0;
+    let expectedCancelCalls = 0;
+    mock.method(
+      operationWorkdayRepository,
+      "classifyOneTimeWorkdayForCancelInTransaction",
+      async () => ({
+        status: "ACTIVE",
+        hasProductionAttendance: true,
+        hasJustifiedExpectation: false,
+      }),
+    );
+    mock.method(
+      operationWorkdayRepository,
+      "cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction",
+      async () => {
+        workdayCancelCalls += 1;
+        return true;
+      },
+    );
+    mock.method(
+      employeeWorkdayRepository,
+      "cancelExpectedWithoutProductionAttendanceInTransaction",
+      async () => {
+        expectedCancelCalls += 1;
+        return 1;
+      },
+    );
+
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    const outcome = await recurringWorkdayMaterializationService.cancelOneTimeActiveWorkday(
+      COMPANY_ID,
+      "ow-1",
+    );
+
+    assert.deepEqual(outcome, { workdayCancelled: false, expectationsCancelled: 0 });
+    assert.equal(workdayCancelCalls, 0);
+    assert.equal(expectedCancelCalls, 0);
+  });
+
+  it("does not cancel expectations when the workday update matches no row", async () => {
+    setupUnitTestEnv();
+    useFakeTransaction();
+    let expectedCancelCalls = 0;
+    mock.method(
+      operationWorkdayRepository,
+      "classifyOneTimeWorkdayForCancelInTransaction",
+      async () => ({
+        status: "ACTIVE",
+        hasProductionAttendance: false,
+        hasJustifiedExpectation: false,
+      }),
+    );
+    mock.method(
+      operationWorkdayRepository,
+      "cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction",
+      async () => false,
+    );
+    mock.method(
+      employeeWorkdayRepository,
+      "cancelExpectedWithoutProductionAttendanceInTransaction",
+      async () => {
+        expectedCancelCalls += 1;
+        return 1;
+      },
+    );
+
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    const outcome = await recurringWorkdayMaterializationService.cancelOneTimeActiveWorkday(
+      COMPANY_ID,
+      "ow-1",
+    );
+
+    assert.deepEqual(outcome, { workdayCancelled: false, expectationsCancelled: 0 });
+    assert.equal(expectedCancelCalls, 0);
+  });
+
+  it("cancels the workday and EXPECTED rows when there is no production attendance or JUSTIFIED", async () => {
+    setupUnitTestEnv();
+    useFakeTransaction();
+    mock.method(
+      operationWorkdayRepository,
+      "classifyOneTimeWorkdayForCancelInTransaction",
+      async () => ({
+        status: "ACTIVE",
+        hasProductionAttendance: false,
+        hasJustifiedExpectation: false,
+      }),
+    );
+    mock.method(
+      operationWorkdayRepository,
+      "cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction",
+      async () => true,
+    );
+    mock.method(
+      employeeWorkdayRepository,
+      "cancelExpectedWithoutProductionAttendanceInTransaction",
+      async () => 2,
+    );
+
+    const { recurringWorkdayMaterializationService } = await import(
+      "./recurring-workday-materialization.service"
+    );
+    const outcome = await recurringWorkdayMaterializationService.cancelOneTimeActiveWorkday(
+      COMPANY_ID,
+      "ow-1",
+    );
+
+    assert.deepEqual(outcome, { workdayCancelled: true, expectationsCancelled: 2 });
   });
 });

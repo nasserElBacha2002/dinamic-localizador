@@ -5,6 +5,10 @@ import type { EmployeeWorkday, EmployeeWorkdayScheduleContext } from "../../type
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 import { toDateOnlyString } from "../../utils/row-mappers";
 import type { JustifyDelta, RelinkDelta, RestoreDelta } from "../../utils/absence/resolve-workday-absence-deltas";
+import {
+  productionAttendanceExistsForEmployeeWorkdaySql,
+  productionAttendanceExistsForOperationWorkdaySql,
+} from "../../utils/workdays/production-attendance-sql";
 
 const BATCH_CHUNK_SIZE = 40;
 
@@ -644,10 +648,10 @@ export const employeeWorkdayRepository = {
   async reactivateOperationCancelledForWorkday(
     companyId: string,
     operationWorkdayId: string,
+    transaction?: sql.Transaction,
   ): Promise<number> {
-    const pool = getPool();
-    const result = await pool
-      .request()
+    const request = transaction ? new sql.Request(transaction) : getPool().request();
+    const result = await request
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
       .query(`
@@ -665,6 +669,79 @@ export const employeeWorkdayRepository = {
             FROM attendance_records ar
             WHERE ar.company_id = @companyId
               AND ar.employee_workday_id = employee_workdays.id
+          )
+      `);
+
+    return result.recordset.length;
+  },
+
+  /**
+   * Cancels EXPECTED rows on one workday when the workday still has no production
+   * attendance at all. A VALID or PENDING_REVIEW punch on any expectation blocks
+   * the whole update. JUSTIFIED rows are not touched.
+   */
+  async cancelExpectedWithoutProductionAttendanceInTransaction(
+    companyId: string,
+    transaction: sql.Transaction,
+    operationWorkdayId: string,
+  ): Promise<number> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
+      .query(`
+        UPDATE employee_workdays
+        SET expectation_status = N'CANCELLED',
+            cancellation_reason = N'OPERATION',
+            updated_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.id
+        WHERE company_id = @companyId
+          AND operation_workday_id = @operationWorkdayId
+          AND expectation_status = N'EXPECTED'
+          AND NOT ${productionAttendanceExistsForOperationWorkdaySql(
+            "employee_workdays.operation_workday_id",
+            "employee_workdays.company_id",
+          )}
+          AND NOT ${productionAttendanceExistsForEmployeeWorkdaySql(
+            "employee_workdays.id",
+            "employee_workdays.company_id",
+          )}
+      `);
+
+    return result.recordset.length;
+  },
+
+  /**
+   * Closes EXPECTED rows left on workdays already cancelled with reason OPERATION.
+   * Does not touch JUSTIFIED. A production punch keeps that expectation open.
+   */
+  async cancelDanglingExpectedOnOperationCancelledWorkdaysInTransaction(
+    companyId: string,
+    transaction: sql.Transaction,
+    operationId: string,
+  ): Promise<number> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationId", sql.UniqueIdentifier, operationId)
+      .query(`
+        UPDATE employee_workdays
+        SET expectation_status = N'CANCELLED',
+            cancellation_reason = N'OPERATION',
+            updated_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.id
+        WHERE company_id = @companyId
+          AND expectation_status = N'EXPECTED'
+          AND NOT ${productionAttendanceExistsForEmployeeWorkdaySql(
+            "employee_workdays.id",
+            "employee_workdays.company_id",
+          )}
+          AND EXISTS (
+            SELECT 1
+            FROM operation_workdays ow
+            WHERE ow.id = employee_workdays.operation_workday_id
+              AND ow.company_id = employee_workdays.company_id
+              AND ow.operation_id = @operationId
+              AND ow.status = N'CANCELLED'
+              AND ow.cancellation_reason = N'OPERATION'
           )
       `);
 

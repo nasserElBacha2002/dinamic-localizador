@@ -8,6 +8,7 @@ import { AppError } from "../../errors/app-error";
 import { operationRepository } from "../../repositories/operations/operation.repository";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import { EFFECTIVE_STATE_SQL } from "../../utils/workdays/employee-workday-statistics-projection";
+import { PRODUCTION_ATTENDANCE_MATCH_SQL } from "../../utils/workdays/production-attendance-sql";
 
 const COMPANY_ID = "company-1";
 const OPERATION_ID = "operation-1";
@@ -272,6 +273,8 @@ describe("ONE_TIME cancel closes workdays without attendance", () => {
     );
 
     let restoreCalls = 0;
+    let restoreSawTransaction = false;
+    let horizonCalls = 0;
     mock.method(operationRepository, "findById", async () => ({
       ...scheduledOperation,
       status: "CANCELLED" as const,
@@ -284,9 +287,18 @@ describe("ONE_TIME cancel closes workdays without attendance", () => {
     mock.method(operationChangeEventRepository, "insert", async () => undefined);
     mock.method(
       recurringWorkdayMaterializationService,
+      "restoreOperationCancelledWorkdays",
+      async (_companyId, _operationId, transaction) => {
+        restoreCalls += 1;
+        restoreSawTransaction = Boolean(transaction);
+        return emptyMaterialization;
+      },
+    );
+    mock.method(
+      recurringWorkdayMaterializationService,
       "reconcileWorkdaysForReactivatedOperation",
       async () => {
-        restoreCalls += 1;
+        horizonCalls += 1;
         return emptyMaterialization;
       },
     );
@@ -294,6 +306,69 @@ describe("ONE_TIME cancel closes workdays without attendance", () => {
     const result = await operationService.reactivate(COMPANY_ID, OPERATION_ID, "user-1");
     assert.equal(result.status, "SCHEDULED");
     assert.equal(restoreCalls, 1);
+    assert.equal(restoreSawTransaction, true);
+    assert.equal(horizonCalls, 0);
+  });
+
+  it("rolls back ONE_TIME reactivation when workday restore fails", async () => {
+    setupUnitTestEnv();
+    setTestPool({ connected: true } as sql.ConnectionPool);
+    const OriginalTransaction = sql.Transaction;
+    let commitCalls = 0;
+    let rollbackCalls = 0;
+    class FakeTransaction {
+      async begin(): Promise<void> {
+        return undefined;
+      }
+      async commit(): Promise<void> {
+        commitCalls += 1;
+      }
+      async rollback(): Promise<void> {
+        rollbackCalls += 1;
+      }
+    }
+    (sql as { Transaction: typeof sql.Transaction }).Transaction =
+      FakeTransaction as unknown as typeof sql.Transaction;
+    restores.push(() => {
+      (sql as { Transaction: typeof sql.Transaction }).Transaction = OriginalTransaction;
+    });
+
+    const { operationService } = await import("./operation.service");
+    const { auditService } = await import("../audit.service");
+    const { companySettingsRepository } = await import(
+      "../../repositories/companies/company-settings.repository"
+    );
+    const { operationChangeEventRepository } = await import(
+      "../../repositories/operations/operation-change-event.repository"
+    );
+    const { recurringWorkdayMaterializationService } = await import(
+      "../workdays/recurring-workday-materialization.service"
+    );
+
+    mock.method(operationRepository, "findById", async () => ({
+      ...scheduledOperation,
+      status: "CANCELLED" as const,
+    }));
+    mock.method(operationRepository, "reactivateFromCancelled", async () => scheduledOperation);
+    mock.method(auditService, "log", async () => undefined);
+    mock.method(companySettingsRepository, "findByCompanyId", async () => ({
+      operationTimezone: "America/Argentina/Buenos_Aires",
+    }));
+    mock.method(operationChangeEventRepository, "insert", async () => undefined);
+    mock.method(
+      recurringWorkdayMaterializationService,
+      "restoreOperationCancelledWorkdays",
+      async () => {
+        throw new Error("restore failed");
+      },
+    );
+
+    await assert.rejects(
+      () => operationService.reactivate(COMPANY_ID, OPERATION_ID, "user-1"),
+      (error: unknown) => error instanceof Error && error.message === "restore failed",
+    );
+    assert.equal(commitCalls, 0);
+    assert.equal(rollbackCalls, 1);
   });
 });
 
@@ -319,20 +394,35 @@ describe("cancelled ONE_TIME workdays leave attendance reports", () => {
     );
   });
 
-  it("ONE_TIME cancellation selects every active workday without attendance", () => {
+  it("ONE_TIME cancellation selects active workdays without production attendance", () => {
     const source = readFileSync(
       join(process.cwd(), "src/repositories/operations/operation-workday.repository.ts"),
       "utf8",
     );
     const oneTimeStart = source.indexOf("async listActiveWithoutAttendanceByOperation");
-    const recurringStart = source.indexOf("async listFutureMutableByOperation");
-    const oneTimeSlice = source.slice(oneTimeStart, recurringStart);
+    const nextStart = source.indexOf("async classifyOneTimeWorkdayForCancelInTransaction");
+    const oneTimeSlice = source.slice(oneTimeStart, nextStart);
     assert.match(oneTimeSlice, /ow\.status = 'ACTIVE'/);
-    assert.match(oneTimeSlice, /attendance_records/);
+    assert.match(oneTimeSlice, /productionAttendanceExistsForOperationWorkdaySql/);
     assert.equal(oneTimeSlice.includes("expected_start_at"), false);
 
-    const recurringSlice = source.slice(recurringStart, recurringStart + 900);
+    const updateStart = source.indexOf(
+      "async cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction",
+    );
+    const updateSlice = source.slice(updateStart, updateStart + 1200);
+    assert.match(updateSlice, /productionAttendanceExistsForOperationWorkdaySql/);
+    assert.match(updateSlice, /justifiedExpectationExistsForOperationWorkdaySql/);
+
+    const recurringStart = source.indexOf("async listFutureMutableByOperation");
+    const recurringSlice = source.slice(recurringStart, recurringStart + 1100);
     assert.match(recurringSlice, /expected_start_at > @referenceAt/);
     assert.match(recurringSlice, /attendance_records/);
+  });
+
+  it("production attendance ignores simulation and rejected punches", () => {
+    assert.match(PRODUCTION_ATTENDANCE_MATCH_SQL, /ar\.is_simulation = 0/);
+    assert.match(PRODUCTION_ATTENDANCE_MATCH_SQL, /N'VALID'/);
+    assert.match(PRODUCTION_ATTENDANCE_MATCH_SQL, /N'PENDING_REVIEW'/);
+    assert.equal(PRODUCTION_ATTENDANCE_MATCH_SQL.includes("REJECTED"), false);
   });
 });

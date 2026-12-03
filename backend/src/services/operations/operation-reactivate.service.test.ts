@@ -85,7 +85,7 @@ describe("operationService.reactivate", () => {
     );
     mock.method(
       recurringWorkdayMaterializationService,
-      "reconcileWorkdaysForReactivatedOperation",
+      "restoreOperationCancelledWorkdays",
       async () => ({
         operationId: OPERATION_ID,
         rangeStart: "",

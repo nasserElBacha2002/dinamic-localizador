@@ -1137,6 +1137,14 @@ export const operationService = {
         );
       }
 
+      if ((reactivated.operationKind ?? "ONE_TIME") !== "RECURRING") {
+        await recurringWorkdayMaterializationService.restoreOperationCancelledWorkdays(
+          companyId,
+          id,
+          transaction,
+        );
+      }
+
       await transaction.commit();
     } catch (error) {
       await safeRollback(transaction);
@@ -1153,19 +1161,18 @@ export const operationService = {
       throw error;
     }
 
-    const reactivatedKind = reactivated.operationKind ?? "ONE_TIME";
-    await recurringWorkdaySyncService.runOperationSync(
-      companyId,
-      id,
-      () =>
-        recurringWorkdayMaterializationService.reconcileWorkdaysForReactivatedOperation(
-          companyId,
-          id,
-        ),
-      reactivatedKind === "RECURRING"
-        ? "recurring operation reactivate"
-        : "one-time operation reactivate",
-    );
+    if ((reactivated.operationKind ?? "ONE_TIME") === "RECURRING") {
+      await recurringWorkdaySyncService.runOperationSync(
+        companyId,
+        id,
+        () =>
+          recurringWorkdayMaterializationService.reconcileWorkdaysForReactivatedOperation(
+            companyId,
+            id,
+          ),
+        "recurring operation reactivate",
+      );
+    }
 
     return syncLifecycleStatus(companyId, reactivated);
   },

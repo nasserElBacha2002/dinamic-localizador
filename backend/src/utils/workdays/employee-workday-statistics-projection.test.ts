@@ -148,6 +148,9 @@ describe("employee-workday-statistics-projection contract", () => {
     );
 
     assert.match(CONFIRMATION_STATUS_SQL, /WHEN ew\.unavailable_at IS NOT NULL THEN N'UNAVAILABLE'/);
+    assert.match(CONFIRMATION_STATUS_SQL, /WHEN ew\.confirmed_at IS NOT NULL THEN N'CONFIRMED'/);
+    assert.match(CONFIRMATION_STATUS_SQL, /operation_kind = N'RECURRING'/);
+    assert.match(CONFIRMATION_STATUS_SQL, /THEN N'PENDING'/);
     assert.match(CONFIRMATION_STATUS_SQL, /ELSE oa\.confirmation_status/);
   });
 });

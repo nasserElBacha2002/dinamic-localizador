@@ -85,10 +85,24 @@ export const OPEN_ATTENDANCE_WORKDAY_SQL = `
   END
 `;
 
-/** A workday-level unavailability report overrides the assignment-level confirmation. */
+/**
+ * Occurrence confirmation wins over the assignment.
+ * RECURRING ignores operation_assignments.confirmed_at / confirmation_status:
+ * that row covers every later workday. ONE_TIME keeps the assignment status
+ * when the workday has no occurrence marker.
+ * Aliases required by every caller: ew, ow, oa.
+ */
 export const CONFIRMATION_STATUS_SQL = `
   CASE
     WHEN ew.unavailable_at IS NOT NULL THEN N'UNAVAILABLE'
+    WHEN ew.confirmed_at IS NOT NULL THEN N'CONFIRMED'
+    WHEN EXISTS (
+      SELECT 1
+      FROM scheduled_operations occurrence_operation
+      WHERE occurrence_operation.id = ow.operation_id
+        AND occurrence_operation.company_id = ew.company_id
+        AND occurrence_operation.operation_kind = N'RECURRING'
+    ) THEN N'PENDING'
     ELSE oa.confirmation_status
   END
 `;
@@ -238,7 +252,7 @@ export const buildEmployeeWorkdayStatisticsCte = (additionalWhereClause = ""): s
       ew.operation_workday_id,
       ew.expectation_status,
       ew.absence_request_id,
-      oa.confirmation_status,
+      (${CONFIRMATION_STATUS_SQL}) AS confirmation_status,
       e.name AS employee_name,
       e.phone_number,
       e.employee_type,

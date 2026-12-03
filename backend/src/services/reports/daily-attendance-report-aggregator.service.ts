@@ -61,8 +61,9 @@ const toDate = (value: Date | string | null | undefined): Date | null => {
  *
  * Canonical sources:
  * - JUSTIFIED: employee_workdays.expectation_status (absence reconciliation / UI / WhatsApp)
- * - UNAVAILABLE / PENDING confirmation: CONFIRMATION_STATUS_SQL (employee_workdays.unavailable_at,
- *   then operation_assignments.confirmation_status)
+ * - UNAVAILABLE / CONFIRMED / PENDING confirmation: CONFIRMATION_STATUS_SQL
+ *   (employee_workdays.unavailable_at, then employee_workdays.confirmed_at,
+ *   then PENDING for RECURRING, else operation_assignments.confirmation_status)
  * - Attendance: CANONICAL_PRODUCTION_ATTENDANCE_APPLY (VALID preferred over PENDING_REVIEW)
  *
  * Denominator: expectation not CANCELLED. Cancelled operation_workdays excluded.

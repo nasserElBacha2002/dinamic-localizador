@@ -130,6 +130,8 @@ export interface BotSessionContext {
     scheduleVersion: number;
     /** ISO scheduledStart — business validity end (exclusive). */
     validUntil?: string;
+    /** RECURRING occurrence. Absent on ONE_TIME assignment sessions. */
+    employeeWorkdayId?: string | null;
   };
   absenceDraft?: {
     requestId?: string;

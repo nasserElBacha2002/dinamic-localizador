@@ -237,7 +237,17 @@ export const operationAttendanceRepository = {
           ew.expectation_status,
           ew.absence_request_id,
           (${CONFIRMATION_STATUS_SQL}) AS confirmation_status,
-          oa.confirmed_at,
+          CASE
+            WHEN ew.confirmed_at IS NOT NULL THEN ew.confirmed_at
+            WHEN EXISTS (
+              SELECT 1
+              FROM scheduled_operations occurrence_operation
+              WHERE occurrence_operation.id = ow.operation_id
+                AND occurrence_operation.company_id = ew.company_id
+                AND occurrence_operation.operation_kind = N'RECURRING'
+            ) THEN NULL
+            ELSE oa.confirmed_at
+          END AS confirmed_at,
           COALESCE(ew.unavailable_at, oa.unavailable_at) AS unavailable_at,
           ew.id AS employee_workday_id,
           ar.id AS attendance_id,

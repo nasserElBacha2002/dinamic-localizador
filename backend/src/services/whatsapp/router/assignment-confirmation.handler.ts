@@ -73,6 +73,7 @@ export const handleActiveAssignmentSelectionSession = async (
       ctx.companyId,
       ctx.employeeId!,
       selected.operationId,
+      selected.employeeWorkdayId,
     );
     if (result.kind === "ok") {
       await completeSelectionSession(ctx.companyId, session);
@@ -177,8 +178,13 @@ export const handleConfirmAttendanceIntent = async (
 
   return handleAssignmentSelectionFlow(ctx, handlers, assignments, {
     emptyMessage: employeeWorkdayService.noConfirmableMessage,
-    applyToAssignment: async (companyId, employeeId, operationId) => {
-      const result = await employeeWorkdayService.confirmAssignment(companyId, employeeId, operationId);
+    applyToAssignment: async (companyId, employeeId, operationId, employeeWorkdayId) => {
+      const result = await employeeWorkdayService.confirmAssignment(
+        companyId,
+        employeeId,
+        operationId,
+        employeeWorkdayId,
+      );
       return { message: result.message };
     },
     createSelectionSession: async (selectionOptions) => {

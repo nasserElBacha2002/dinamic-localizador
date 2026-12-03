@@ -61,7 +61,86 @@ const WORKDAY_SCHEDULE_SELECT = `
   i.service_id
 `;
 
+export type OccurrenceConfirmationState = "CONFIRMED" | "UNAVAILABLE" | "PENDING" | "NOT_EXPECTED";
+
+export type OccurrenceConfirmOutcome =
+  | "confirmed"
+  | "already_confirmed"
+  | "unavailable"
+  | "not_eligible";
+
 export const employeeWorkdayRepository = {
+  /**
+   * Occurrence confirmation / unavailability. Null when the workday does not exist.
+   * Does not read operation_assignments.confirmed_at.
+   */
+  async readOccurrenceConfirmation(
+    companyId: string,
+    employeeWorkdayId: string,
+  ): Promise<OccurrenceConfirmationState | null> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("employeeWorkdayId", sql.UniqueIdentifier, employeeWorkdayId)
+      .query(`
+        SELECT confirmed_at, unavailable_at, expectation_status
+        FROM employee_workdays
+        WHERE company_id = @companyId
+          AND id = @employeeWorkdayId
+      `);
+    const row = result.recordset[0] as
+      | { confirmed_at: Date | null; unavailable_at: Date | null; expectation_status: string }
+      | undefined;
+    if (!row) {
+      return null;
+    }
+    if (String(row.expectation_status) !== "EXPECTED") {
+      return "NOT_EXPECTED";
+    }
+    if (row.unavailable_at) {
+      return "UNAVAILABLE";
+    }
+    if (row.confirmed_at) {
+      return "CONFIRMED";
+    }
+    return "PENDING";
+  },
+
+  /**
+   * CAS: PENDING → CONFIRMED on this workday only.
+   * A concurrent unavailable write wins and is reported; the assignment row is not updated.
+   */
+  async markOccurrenceConfirmed(
+    companyId: string,
+    employeeWorkdayId: string,
+  ): Promise<OccurrenceConfirmOutcome> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("employeeWorkdayId", sql.UniqueIdentifier, employeeWorkdayId)
+      .query(`
+        UPDATE employee_workdays
+        SET confirmed_at = SYSUTCDATETIME(), updated_at = SYSUTCDATETIME()
+        WHERE company_id = @companyId
+          AND id = @employeeWorkdayId
+          AND expectation_status = N'EXPECTED'
+          AND confirmed_at IS NULL
+          AND unavailable_at IS NULL
+      `);
+    if ((result.rowsAffected[0] ?? 0) === 1) {
+      return "confirmed";
+    }
+
+    const state = await this.readOccurrenceConfirmation(companyId, employeeWorkdayId);
+    if (state === "CONFIRMED") {
+      return "already_confirmed";
+    }
+    if (state === "UNAVAILABLE") {
+      return "unavailable";
+    }
+    return "not_eligible";
+  },
+
   /** Occurrence-level no-show marker; does not mutate the base assignment. */
   async markUnavailable(companyId: string, employeeWorkdayId: string): Promise<boolean> {
     const result = await getPool()
@@ -75,6 +154,7 @@ export const employeeWorkdayRepository = {
           AND id = @employeeWorkdayId
           AND expectation_status = N'EXPECTED'
           AND unavailable_at IS NULL
+          AND confirmed_at IS NULL
       `);
     return (result.rowsAffected[0] ?? 0) === 1;
   },

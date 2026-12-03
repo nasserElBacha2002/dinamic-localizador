@@ -1,4 +1,6 @@
+import sql from "mssql";
 import { env } from "../../config/env";
+import { getPool } from "../../database/connection";
 import { RECURRING_WORKDAY_MATERIALIZATION_LOCK_RESOURCE } from "../../constants/job-locks";
 import { AppError } from "../../errors/app-error";
 import { companyRepository } from "../../repositories/companies/company.repository";
@@ -35,6 +37,7 @@ import {
   iterateDateIsoRange,
 } from "../../utils/workdays/recurring-workday-range";
 import { withDedicatedSessionAppLock } from "../../utils/whatsapp/whatsapp-retention-lock";
+import { safeRollback } from "../../utils/safe-transaction";
 import {
   buildEmployeeWorkdayIndex,
   employeeWorkdayExpectationService,
@@ -47,8 +50,6 @@ import {
   type MultiShiftWorkdaySnapshot,
 } from "./multi-shift-workday-snapshot";
 import { reconcileShiftWorkdayInTransaction } from "../operations/operation-shift-workday-reconcile.service";
-import { getPool } from "../../database/connection";
-import sql from "mssql";
 
 type WorkdaySnapshot = {
   workDate: string;
@@ -972,25 +973,19 @@ export const recurringWorkdayMaterializationService = {
     return this.materializeOperationHorizon(companyId, operationId);
   },
 
-  async reconcileFutureWorkdaysForCancelledOperation(
+  async cancelOperationWorkdays(
     companyId: string,
     operationId: string,
+    workdays: OperationWorkday[],
   ): Promise<MaterializationResult> {
-    const referenceAt = new Date();
-    const futureWorkdays = await operationWorkdayRepository.listFutureMutableByOperation(
-      companyId,
-      operationId,
-      referenceAt,
-    );
-
     const counters = emptyMaterializationResult(operationId, "", "");
-    if (futureWorkdays.length === 0) {
+    if (workdays.length === 0) {
       return counters;
     }
 
     const employeeWorkdays = await employeeWorkdayRepository.listByOperationWorkdayIds(
       companyId,
-      futureWorkdays.map((workday) => workday.id),
+      workdays.map((workday) => workday.id),
     );
     const attendanceEmployeeWorkdayIds =
       await employeeWorkdayRepository.listAttendancePresenceForEmployeeWorkdayIds(
@@ -998,7 +993,7 @@ export const recurringWorkdayMaterializationService = {
         employeeWorkdays.map((workday) => workday.id),
       );
 
-    for (const workday of futureWorkdays) {
+    for (const workday of workdays) {
       await operationWorkdayRepository.cancelWorkday(companyId, workday.id, "OPERATION");
       counters.operationWorkdaysCancelled += 1;
       const cancelledEmployees = await employeeWorkdayRepository.cancelExpectedForWorkday(
@@ -1013,18 +1008,137 @@ export const recurringWorkdayMaterializationService = {
     return counters;
   },
 
-  /**
-   * Restores workdays/expectations cancelled by operation cancel (reason OPERATION),
-   * then rematerializes the horizon so assignments realign. Does not recreate history
-   * or restart cancelled jobs.
-   */
-  async reconcileWorkdaysForReactivatedOperation(
+  async reconcileFutureWorkdaysForCancelledOperation(
     companyId: string,
     operationId: string,
+  ): Promise<MaterializationResult> {
+    const referenceAt = new Date();
+    const futureWorkdays = await operationWorkdayRepository.listFutureMutableByOperation(
+      companyId,
+      operationId,
+      referenceAt,
+    );
+    return this.cancelOperationWorkdays(companyId, operationId, futureWorkdays);
+  },
+
+  /**
+   * ONE_TIME: cancel one ACTIVE workday.
+   * Production attendance keeps the whole workday. A JUSTIFIED expectation keeps
+   * the workday and only closes other EXPECTED rows. Otherwise the workday and
+   * its EXPECTED rows are cancelled together. The UPDATE predicates re-check
+   * attendance; a zero-row workday update does not cancel expectations.
+   */
+  async cancelOneTimeActiveWorkday(
+    companyId: string,
+    operationWorkdayId: string,
+  ): Promise<{ workdayCancelled: boolean; expectationsCancelled: number }> {
+    const transaction = new sql.Transaction(getPool());
+    await transaction.begin();
+    try {
+      const classification =
+        await operationWorkdayRepository.classifyOneTimeWorkdayForCancelInTransaction(
+          companyId,
+          transaction,
+          operationWorkdayId,
+        );
+      if (
+        !classification ||
+        classification.status !== "ACTIVE" ||
+        classification.hasProductionAttendance
+      ) {
+        await transaction.commit();
+        return { workdayCancelled: false, expectationsCancelled: 0 };
+      }
+
+      if (classification.hasJustifiedExpectation) {
+        const expectationsCancelled =
+          await employeeWorkdayRepository.cancelExpectedWithoutProductionAttendanceInTransaction(
+            companyId,
+            transaction,
+            operationWorkdayId,
+          );
+        await transaction.commit();
+        return { workdayCancelled: false, expectationsCancelled };
+      }
+
+      const cancelled =
+        await operationWorkdayRepository.cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction(
+          companyId,
+          transaction,
+          operationWorkdayId,
+        );
+      if (!cancelled) {
+        await transaction.commit();
+        return { workdayCancelled: false, expectationsCancelled: 0 };
+      }
+
+      const expectationsCancelled =
+        await employeeWorkdayRepository.cancelExpectedWithoutProductionAttendanceInTransaction(
+          companyId,
+          transaction,
+          operationWorkdayId,
+        );
+      await transaction.commit();
+      return { workdayCancelled: true, expectationsCancelled };
+    } catch (error) {
+      await safeRollback(transaction);
+      throw error;
+    }
+  },
+
+  /**
+   * ONE_TIME cancel voids active journeys with no production attendance, including
+   * a shift that already started. Distinct shifts stay separate rows.
+   * Also closes EXPECTED rows left on workdays already cancelled with OPERATION.
+   */
+  async reconcileActiveWorkdaysForCancelledOneTimeOperation(
+    companyId: string,
+    operationId: string,
+  ): Promise<MaterializationResult> {
+    const counters = emptyMaterializationResult(operationId, "", "");
+    const repair = new sql.Transaction(getPool());
+    await repair.begin();
+    try {
+      counters.employeeWorkdaysCancelled +=
+        await employeeWorkdayRepository.cancelDanglingExpectedOnOperationCancelledWorkdaysInTransaction(
+          companyId,
+          repair,
+          operationId,
+        );
+      await repair.commit();
+    } catch (error) {
+      await safeRollback(repair);
+      throw error;
+    }
+
+    const activeWorkdays = await operationWorkdayRepository.listActiveWithoutAttendanceByOperation(
+      companyId,
+      operationId,
+    );
+    for (const workday of activeWorkdays) {
+      const outcome = await this.cancelOneTimeActiveWorkday(companyId, workday.id);
+      if (outcome.workdayCancelled) {
+        counters.operationWorkdaysCancelled += 1;
+      }
+      counters.employeeWorkdaysCancelled += outcome.expectationsCancelled;
+    }
+    return counters;
+  },
+
+  /**
+   * Restores workdays and expectations cancelled by operation cancel (reason OPERATION).
+   * Does not rematerialize a horizon and does not recreate rows that were never cancelled
+   * with that reason. Skips workdays or expectations that already have attendance.
+   */
+  async restoreOperationCancelledWorkdays(
+    companyId: string,
+    operationId: string,
+    transaction?: sql.Transaction,
   ): Promise<MaterializationResult> {
     const cancelledWorkdays = await operationWorkdayRepository.listOperationCancelledByOperation(
       companyId,
       operationId,
+      transaction,
     );
 
     const counters = emptyMaterializationResult(operationId, "", "");
@@ -1033,6 +1147,7 @@ export const recurringWorkdayMaterializationService = {
       const reactivated = await operationWorkdayRepository.reactivateOperationCancelledWorkday(
         companyId,
         workday.id,
+        transaction,
       );
       if (!reactivated) {
         continue;
@@ -1043,17 +1158,38 @@ export const recurringWorkdayMaterializationService = {
         await employeeWorkdayRepository.reactivateOperationCancelledForWorkday(
           companyId,
           workday.id,
+          transaction,
         );
       counters.employeeWorkdaysCreated += reactivatedEmployees;
+    }
+
+    return counters;
+  },
+
+  /**
+   * Restores workdays/expectations cancelled by operation cancel (reason OPERATION).
+   * RECURRING operations then rematerialize the horizon so assignments realign.
+   * ONE_TIME stops after the restore: horizon materialization rejects non-recurring
+   * operations and would leave the reactivation half-applied. Does not recreate
+   * history or restart cancelled jobs.
+   */
+  async reconcileWorkdaysForReactivatedOperation(
+    companyId: string,
+    operationId: string,
+  ): Promise<MaterializationResult> {
+    const restored = await this.restoreOperationCancelledWorkdays(companyId, operationId);
+    const operation = await operationRepository.findById(companyId, operationId);
+    if (!operation || (operation.operationKind ?? "ONE_TIME") !== "RECURRING") {
+      return restored;
     }
 
     const materializeResult = await this.materializeOperationHorizon(companyId, operationId);
     return {
       ...materializeResult,
       operationWorkdaysCreated:
-        materializeResult.operationWorkdaysCreated + counters.operationWorkdaysCreated,
+        materializeResult.operationWorkdaysCreated + restored.operationWorkdaysCreated,
       employeeWorkdaysCreated:
-        materializeResult.employeeWorkdaysCreated + counters.employeeWorkdaysCreated,
+        materializeResult.employeeWorkdaysCreated + restored.employeeWorkdaysCreated,
     };
   },
 

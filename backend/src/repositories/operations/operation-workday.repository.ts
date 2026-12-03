@@ -5,6 +5,13 @@ import type { OperationWorkday } from "../../types/workday";
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 import { toDateOnlyString } from "../../utils/row-mappers";
 import { assertWorkdayWriteAllowed } from "./operation-schedule-mode.repository";
+import {
+  justifiedExpectationExistsForOperationWorkdaySql,
+  productionAttendanceExistsForOperationWorkdaySql,
+} from "../../utils/workdays/production-attendance-sql";
+
+const requestFrom = (transaction?: sql.Transaction) =>
+  transaction ? new sql.Request(transaction) : getPool().request();
 
 const toIsoString = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -668,15 +675,15 @@ export const operationWorkdayRepository = {
 
   /**
    * Restores workdays cancelled as a direct consequence of operation cancel
-   * (cancellation_reason = OPERATION). Skips workdays that already have attendance.
+   * (cancellation_reason = OPERATION). Skips workdays that already have
+   * production attendance (VALID or PENDING_REVIEW, not simulated).
    */
   async reactivateOperationCancelledWorkday(
     companyId: string,
     operationWorkdayId: string,
+    transaction?: sql.Transaction,
   ): Promise<OperationWorkday | null> {
-    const pool = getPool();
-    const result = await pool
-      .request()
+    const result = await requestFrom(transaction)
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
       .query(`
@@ -689,15 +696,10 @@ export const operationWorkdayRepository = {
           AND id = @operationWorkdayId
           AND status = N'CANCELLED'
           AND cancellation_reason = N'OPERATION'
-          AND NOT EXISTS (
-            SELECT 1
-            FROM employee_workdays ew
-            INNER JOIN attendance_records ar
-              ON ar.employee_workday_id = ew.id
-             AND ar.company_id = ew.company_id
-            WHERE ew.company_id = @companyId
-              AND ew.operation_workday_id = @operationWorkdayId
-          )
+          AND NOT ${productionAttendanceExistsForOperationWorkdaySql(
+            "operation_workdays.id",
+            "operation_workdays.company_id",
+          )}
       `);
 
     if (!result.recordset[0]) {
@@ -710,10 +712,9 @@ export const operationWorkdayRepository = {
   async listOperationCancelledByOperation(
     companyId: string,
     operationId: string,
+    transaction?: sql.Transaction,
   ): Promise<OperationWorkday[]> {
-    const pool = getPool();
-    const result = await pool
-      .request()
+    const result = await requestFrom(transaction)
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("operationId", sql.UniqueIdentifier, operationId)
       .query(`
@@ -932,6 +933,117 @@ export const operationWorkdayRepository = {
     }
 
     return mapOperationWorkdayRow(result.recordset[0] as Record<string, unknown>);
+  },
+
+  /**
+   * ACTIVE workdays with no production attendance (VALID or PENDING_REVIEW, not simulated).
+   * ONE_TIME cancel uses this list, including a shift that already started.
+   * JUSTIFIED expectations do not exclude the row; the cancel transaction decides them.
+   */
+  async listActiveWithoutAttendanceByOperation(
+    companyId: string,
+    operationId: string,
+  ): Promise<OperationWorkday[]> {
+    const pool = getPool();
+    const result = await pool
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationId", sql.UniqueIdentifier, operationId)
+      .query(`
+        SELECT ow.*
+        FROM operation_workdays ow
+        WHERE ow.company_id = @companyId
+          AND ow.operation_id = @operationId
+          AND ow.status = 'ACTIVE'
+          AND NOT ${productionAttendanceExistsForOperationWorkdaySql("ow.id", "ow.company_id")}
+      `);
+
+    return result.recordset.map((row) =>
+      mapOperationWorkdayRow(row as Record<string, unknown>),
+    );
+  },
+
+  async classifyOneTimeWorkdayForCancelInTransaction(
+    companyId: string,
+    transaction: sql.Transaction,
+    operationWorkdayId: string,
+  ): Promise<{
+    status: string;
+    hasProductionAttendance: boolean;
+    hasJustifiedExpectation: boolean;
+  } | null> {
+    await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
+      .query(`
+        SELECT ew.id
+        FROM employee_workdays ew WITH (UPDLOCK, HOLDLOCK)
+        WHERE ew.company_id = @companyId
+          AND ew.operation_workday_id = @operationWorkdayId
+      `);
+
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
+      .query(`
+        SELECT
+          ow.status,
+          CASE
+            WHEN ${productionAttendanceExistsForOperationWorkdaySql("ow.id", "ow.company_id")}
+              THEN 1 ELSE 0
+          END AS has_production_attendance,
+          CASE
+            WHEN ${justifiedExpectationExistsForOperationWorkdaySql("ow.id", "ow.company_id")}
+              THEN 1 ELSE 0
+          END AS has_justified
+        FROM operation_workdays ow WITH (UPDLOCK, HOLDLOCK)
+        WHERE ow.company_id = @companyId
+          AND ow.id = @operationWorkdayId
+      `);
+
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    if (!row) {
+      return null;
+    }
+    return {
+      status: String(row.status),
+      hasProductionAttendance: Number(row.has_production_attendance) === 1,
+      hasJustifiedExpectation: Number(row.has_justified) === 1,
+    };
+  },
+
+  /**
+   * Cancels an ACTIVE workday only when it still has no production attendance
+   * and no JUSTIFIED expectation. Returns false when the UPDATE matches nothing.
+   */
+  async cancelActiveWorkdayWithoutProductionAttendanceOrJustifiedInTransaction(
+    companyId: string,
+    transaction: sql.Transaction,
+    operationWorkdayId: string,
+  ): Promise<boolean> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
+      .query(`
+        UPDATE operation_workdays
+        SET status = N'CANCELLED',
+            cancellation_reason = N'OPERATION',
+            updated_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.id
+        WHERE company_id = @companyId
+          AND id = @operationWorkdayId
+          AND status = N'ACTIVE'
+          AND NOT ${productionAttendanceExistsForOperationWorkdaySql(
+            "operation_workdays.id",
+            "operation_workdays.company_id",
+          )}
+          AND NOT ${justifiedExpectationExistsForOperationWorkdaySql(
+            "operation_workdays.id",
+            "operation_workdays.company_id",
+          )}
+      `);
+
+    return Boolean(result.recordset[0]);
   },
 
   async listFutureMutableByOperation(

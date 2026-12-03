@@ -10,7 +10,7 @@ import type {
 import { classifyDailyAttendanceReportRow } from "../../utils/reports/daily-attendance-report-classify";
 import { CANONICAL_PRODUCTION_ATTENDANCE_APPLY } from "../../utils/statistics/statistics-canonical-attendance";
 import {
-  CONFIRMATION_STATUS_SQL,
+  buildConfirmationStatusSql,
   EFFECTIVE_STATE_SQL,
   WORKED_MINUTES_SQL,
   OVERTIME_MINUTES_SQL,
@@ -97,7 +97,7 @@ export const dailyAttendanceReportAggregator = {
           ew.id AS employee_workday_id,
           e.name AS employee_name,
           ew.expectation_status,
-          (${CONFIRMATION_STATUS_SQL}) AS confirmation_status,
+          (${buildConfirmationStatusSql("i.operation_kind")}) AS confirmation_status,
           ar.received_at,
           ar.checkout_at,
           ar.punctuality_status,

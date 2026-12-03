@@ -152,5 +152,7 @@ describe("employee-workday-statistics-projection contract", () => {
     assert.match(CONFIRMATION_STATUS_SQL, /operation_kind = N'RECURRING'/);
     assert.match(CONFIRMATION_STATUS_SQL, /THEN N'PENDING'/);
     assert.match(CONFIRMATION_STATUS_SQL, /ELSE oa\.confirmation_status/);
+    assert.match(CONFIRMATION_STATUS_SQL, /o\.operation_kind = N'RECURRING'/);
+    assert.doesNotMatch(CONFIRMATION_STATUS_SQL, /SELECT/);
   });
 });

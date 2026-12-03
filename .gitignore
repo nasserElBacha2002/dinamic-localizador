@@ -20,8 +20,9 @@ frontend/.env
 # Local AI agent instructions (do not publish)
 AGENTS.md
 **/AGENTS.md
-# Versioned backend folder convention.
+# Versioned instructions: convención de backend y guía de tests.
 !backend/AGENTS.md
+!/AGENTS.md
 
 # DIN-465 audit artefacts (logs, raw diffs; keep markdown matrices only)
 audit/DIN-465/**/*.log

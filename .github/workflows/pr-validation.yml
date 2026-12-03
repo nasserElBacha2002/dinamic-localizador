@@ -11,14 +11,63 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # docker-validation es un check requerido en develop. Siempre publica éxito o fallo.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docker: ${{ steps.filter.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            docker:
+              - 'docker-compose.yml'
+              - 'docker-compose.prod.yml'
+              - '.env.example'
+              - 'backend/Dockerfile'
+              - 'backend/.env.example'
+              - 'frontend/Dockerfile'
+              - 'frontend/Dockerfile.dev'
+              - 'frontend/nginx.conf'
+              - 'frontend/.env.example'
+              - 'website/Dockerfile'
+              - 'website/nginx.conf'
+              - 'website/.env.example'
+              - '.github/workflows/**'
+
   docker-validation:
     name: docker-validation
+    needs: changes
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     steps:
+      - name: Decidir ejecución
+        id: gate
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "El filtro de paths no terminó bien (${{ needs.changes.result }})."
+            exit 1
+          fi
+          if [ "${{ needs.changes.outputs.docker }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en Compose, Dockerfiles, nginx de imagen ni workflows."
+          fi
+
       - name: Checkout
+        if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v4
 
       - name: Validate Docker Compose config
+        if: steps.gate.outputs.run == 'true'
         run: |
           cp .env.example .env
 

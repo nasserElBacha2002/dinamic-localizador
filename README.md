@@ -507,6 +507,10 @@ npm run dev
 Comandos útiles adicionales:
 
 ```bash
+npm test
+npm run test:unit
+npm run test:integration
+npm run test:all
 npm run build
 npm run lint
 npm run migrate
@@ -661,16 +665,44 @@ feature/* → PR contra develop → CI (lint/build/tests) → merge → deploy S
 
 Documentación completa: [docs/github-actions.md](docs/github-actions.md)
 
-Validación local antes de abrir PR:
+## Tests
+
+Durante la iteración, en la raíz del repo:
 
 ```bash
-cd backend && npm ci && npm run build && npm test
-cd ../frontend && npm ci && npm run lint && npm run build && npm test
-cp .env.example .env
-# Completar secretos vacíos si hace falta (ver .github/workflows/pr-validation.yml)
-docker compose --env-file .env -f docker-compose.yml -f docker-compose.prod.yml config
-rm -f .env
+npm test
 ```
+
+Ese comando mira los archivos cambiados respecto del ancestro más cercano entre `main` y `develop`, más el working tree, y corre solo los tests unitarios del área tocada. No corre la integración SQL. El detalle, incluido cómo correr un archivo, está en [AGENTS.md](AGENTS.md).
+
+| Script | Qué corre |
+|--------|-----------|
+| `npm test` | Unitarios del área tocada. Comando por defecto al iterar. |
+| `npm run test:unit` | Unitarios completos de backend, frontend y website. |
+| `npm run test:integration` | Integración SQL completa del backend (`*.integration.test.ts`). |
+| `npm run test:all` | `test:unit` y después `test:integration`. |
+
+`test:all` y `test:integration` son para CI o justo antes del merge. En cada paquete, `npm test` sin argumentos sigue siendo la suite completa de ese paquete: CI la usa así.
+
+Un archivo, desde el paquete (no hay Vitest; el runner es el de Node):
+
+```bash
+cd backend && npm test -- src/services/attendance/manual-attendance.service.test.ts
+cd backend && npx tsx --import ./src/test-helpers/preload-test-env.ts --test --test-concurrency=1 --test-force-exit src/services/attendance/manual-attendance.service.test.ts
+cd frontend && npm test -- src/pages/SomePage.test.tsx
+cd website && npm test -- src/pages/LandingPage.test.tsx
+cd backend && npm run test:integration -- src/services/attendance/manual-attendance.integration.test.ts
+```
+
+La última línea pide `TEST_DB_*` y una instancia SQL desechable. Sin argumentos, `test:integration` corre los 173 archivos de integración.
+
+Validación local al iterar: `npm test` en la raíz, o el archivo del área. La suite completa la corre el CI del PR. Justo antes del merge, si hace falta repetirla en local:
+
+```bash
+npm run test:all
+```
+
+Si el cambio toca Compose, la comprobación de config sigue siendo la del workflow `pr-validation` (`docker compose ... config`). No forma parte de `npm test`.
 
 ### Producción Docker (puertos, healthchecks, restart)
 

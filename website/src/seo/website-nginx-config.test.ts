@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { OPERATIONS_APP_PUBLIC_ORIGIN } from "../config/operations-app-url";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const repoRoot = join(websiteRoot, "..");
@@ -34,6 +35,11 @@ describe("website nginx.conf", () => {
     assert.match(conf, /X-Robots-Tag "noindex, nofollow"/);
     assert.match(conf, /location \/video\/ \{\s*\n\s*try_files \$uri =404;/);
     assert.match(conf, /location \/ \{\s*\n\s*return 404;/);
+    assert.ok(
+      conf.includes(
+        `location ~ "^/registro(?:/|$)" {\n        return 301 ${OPERATIONS_APP_PUBLIC_ORIGIN}$request_uri;`,
+      ),
+    );
     assert.match(notFound, /<meta name="robots" content="noindex, nofollow"\s*\/>/);
     assert.doesNotMatch(notFound, /rel="canonical"/);
   });

@@ -42,12 +42,36 @@ afterEach(() => {
 
 describe("home landing SEO (DIN-471)", () => {
   it("prerender incluye H1, PDR, FAQ y reglas CSS sin ocultar el fallback sin JS", () => {
-    const html = buildHomePrerenderHtml();
+    const previousUrl = process.env.VITE_OPERATIONS_APP_URL;
+    const globalEnv = globalThis as { __VITE_OPERATIONS_APP_URL__?: string };
+    const previousGlobal = globalEnv.__VITE_OPERATIONS_APP_URL__;
+    delete process.env.VITE_OPERATIONS_APP_URL;
+    delete globalEnv.__VITE_OPERATIONS_APP_URL__;
+    let html: string;
+    try {
+      html = buildHomePrerenderHtml();
+    } finally {
+      if (previousUrl === undefined) {
+        delete process.env.VITE_OPERATIONS_APP_URL;
+      } else {
+        process.env.VITE_OPERATIONS_APP_URL = previousUrl;
+      }
+      if (previousGlobal === undefined) {
+        delete globalEnv.__VITE_OPERATIONS_APP_URL__;
+      } else {
+        globalEnv.__VITE_OPERATIONS_APP_URL__ = previousGlobal;
+      }
+    }
     const head = buildHomeHeadSnippets();
     const wrapped = `<!doctype html><html><head>${head}</head><body>${html}<div id="root"></div></body></html>`;
     const articleText = extractHomePrerenderArticleText(wrapped);
     validateHomeEditorialText(articleText, "prerender modular");
     assert.match(html, new RegExp(`<h1>${escapeRegex(HERO_CONTENT.title)}</h1>`));
+    assert.match(
+      html,
+      /<a href="https:\/\/app\.dinamicoperations\.com\/registro\/prueba-gratis">Probá gratis 15 días<\/a>/,
+    );
+    assert.doesNotMatch(html, /href="\/registro/);
     for (const item of LANDING_FAQ.items) {
       assert.match(html, new RegExp(escapeRegex(item.question)));
       const plain = landingFaqAnswerPlainText(item);
@@ -65,6 +89,11 @@ describe("home landing SEO (DIN-471)", () => {
     }
     const built = readFileSync(distIndex, "utf8");
     assert.match(built, /id="home-seo-prerender"/);
+    assert.match(
+      built,
+      /<a href="https:\/\/app\.dinamicoperations\.com\/registro\/prueba-gratis">Probá gratis 15 días<\/a>/,
+    );
+    assert.doesNotMatch(built, /href="\/registro/);
     assert.match(built, new RegExp(escapeRegex(LANDING_SEO.title)));
     assert.match(built, /rel="canonical" href="https:\/\/dinamicoperations\.com\/"/);
     assertHomeJsonLdInHtml(built);

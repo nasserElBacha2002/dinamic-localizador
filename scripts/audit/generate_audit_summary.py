@@ -500,17 +500,18 @@ def parse_security_env(raw: Path) -> dict:
     return result
 
 
-def parse_security_secrets(raw: Path) -> dict:
-    path = raw / "security-secrets-audit.md"
+def parse_security_gitleaks(raw: Path) -> dict:
+    path = raw / "security-gitleaks.json"
     result = {"findings_count": 0, "has_findings": False}
     if not path.exists():
         return result
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if "Potential hardcoded secrets detected" in text:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return result
+    if isinstance(data, list) and data:
         result["has_findings"] = True
-        match = re.search(r"Total findings:\s*\*\*(\d+)\*\*", text)
-        if match:
-            result["findings_count"] = int(match.group(1))
+        result["findings_count"] = len(data)
     return result
 
 
@@ -631,14 +632,14 @@ def accepted_exceptions_section(exceptions: list[dict]) -> list[str]:
     return lines
 
 
-def security_findings_section(secrets: dict, env_info: dict, checks: list[dict]) -> list[str]:
+def security_findings_section(gitleaks: dict, env_info: dict, checks: list[dict]) -> list[str]:
     lines = ["## Security findings", ""]
-    if secrets.get("has_findings"):
+    if gitleaks.get("has_findings"):
         lines.append(
-            f"- Potential hardcoded secrets: **{secrets.get('findings_count', '?')}** (blocking)"
+            f"- Gitleaks potential leaks: **{gitleaks.get('findings_count', '?')}** (blocking)"
         )
     else:
-        lines.append("- Hardcoded secrets: none detected")
+        lines.append("- Gitleaks: no leaks in tracked working tree")
     if env_info.get("missing_count", 0):
         lines.append(
             f"- Undocumented env vars: **{env_info['missing_count']}** "
@@ -711,7 +712,7 @@ def render_markdown(status: dict, artifacts: list[str], diff: dict | None) -> st
     raw = audit_raw()
     sql_class = parse_sql_classification(raw)
     domain_sql = parse_domain_sql(raw)
-    secrets = parse_security_secrets(raw)
+    gitleaks = parse_security_gitleaks(raw)
     env_info = parse_security_env(raw)
     accepted = status.get("accepted_exceptions", build_accepted_exceptions(sql_class))
     non_blocking = status.get("non_blocking_findings", [])
@@ -733,7 +734,7 @@ def render_markdown(status: dict, artifacts: list[str], diff: dict | None) -> st
     lines.extend(blocking_checks_section(status.get("checks", [])))
     lines.extend(non_blocking_section(status.get("checks", []), non_blocking))
     lines.extend(accepted_exceptions_section(accepted))
-    lines.extend(security_findings_section(secrets, env_info, status.get("checks", [])))
+    lines.extend(security_findings_section(gitleaks, env_info, status.get("checks", [])))
     lines.extend(architecture_findings_section(sql_class, domain_sql, status.get("checks", [])))
     lines.extend(npm_audit_section(status.get("checks", [])))
     lines.extend(next_actions_section(status.get("checks", [])))

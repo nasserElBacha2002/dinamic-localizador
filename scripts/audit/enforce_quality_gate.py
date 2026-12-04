@@ -33,10 +33,17 @@ def load_status() -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+_SECURITY_SAST_CHECKS = frozenset({"security-gitleaks", "security-sast"})
+
+
 def is_blocking_check(check: dict) -> bool:
-    if check.get("status") != "fail":
-        return False
     if check.get("blocking") is not True:
+        return False
+    status = check.get("status")
+    name = check.get("check", "")
+    if status not in {"fail", "error", "not_installed"}:
+        return False
+    if status == "not_installed" and name not in _SECURITY_SAST_CHECKS:
         return False
     failure_type = check.get("failure_type", "unknown")
     return failure_type not in ENVIRONMENT_EXEMPT

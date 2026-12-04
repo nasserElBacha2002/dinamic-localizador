@@ -29,6 +29,7 @@ export function decryptProtectedSecret(payload: string, key = env.TWO_FACTOR_ENC
   if (iv.length !== IV_BYTES || tag.length !== AUTH_TAG_BYTES) {
     throw new Error("Invalid protected secret payload");
   }
+  // nosemgrep: javascript.node-crypto.security.gcm-no-tag-length.gcm-no-tag-length -- auth tag set via setAuthTag
   const decipher = createDecipheriv("aes-256-gcm", key, iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");

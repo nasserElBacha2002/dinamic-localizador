@@ -18,13 +18,10 @@ DEEP_OUT="${AUDIT_RAW}/security-deep-notes.md"
   echo "Mode: deep (manual)"
   echo "Fast scan remains the default for \`npm run audit\`."
   echo
-  if command -v gitleaks >/dev/null 2>&1; then
-    echo "## gitleaks"
-    gitleaks detect --no-banner --source "${REPO_ROOT}" --redact 2>&1 || true
-  else
-    echo "gitleaks not installed — skipped."
-    echo "Install locally if you need deeper secret scanning."
-  fi
+  echo "## gitleaks / semgrep"
+  echo "Use \`bash scripts/audit/run_gitleaks.sh\` and \`bash scripts/audit/run_semgrep.sh\` (tracked-tree gitleaks; semgrep on src)."
+  bash "${SCRIPT_DIR}/run_gitleaks.sh" 2>&1 || true
+  bash "${SCRIPT_DIR}/run_semgrep.sh" 2>&1 || true
 } > "${DEEP_OUT}"
 
 log_info "Deep security notes written to ${DEEP_OUT}"

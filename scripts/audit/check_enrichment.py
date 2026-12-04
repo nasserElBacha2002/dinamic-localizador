@@ -25,7 +25,8 @@ CHECK_EVIDENCE: dict[str, str] = {
     "backend-duplication": "audit/raw/backend-duplication.txt",
     "frontend-dead-code": "audit/raw/frontend-dead-code.txt",
     "backend-dead-code": "audit/raw/backend-dead-code.txt",
-    "security-secrets": "audit/raw/security-secrets-audit.md",
+    "security-gitleaks": "audit/raw/security-gitleaks.json",
+    "security-sast": "audit/raw/security-sast-semgrep.json",
     "security-env": "audit/raw/security-env-audit.md",
     "backend-architecture": "audit/raw/backend-architecture-audit.md",
     "backend-domain-rules": "audit/raw/backend-domain-rules-audit.md",
@@ -37,7 +38,8 @@ CHECK_EVIDENCE_FILES: dict[str, list[str]] = {
         "audit/raw/security-docker-audit.md",
         "audit/raw/security-env-audit.md",
         "audit/raw/security-npm-audit.txt",
-        "audit/raw/security-secrets-audit.md",
+        "audit/raw/security-gitleaks.json",
+        "audit/raw/security-sast-semgrep.json",
     ],
 }
 
@@ -226,7 +228,7 @@ def enrich_check(check: dict, repo_root: Path) -> dict:
 
     if name == "security-audit":
         failure_type = "unknown"
-        root_cause = message or "Security audit artifacts generated (docker, env, npm, secrets)."
+        root_cause = message or "Security audit artifacts generated (docker, env, npm, gitleaks, semgrep)."
         action_hint = "Review all security evidence files for configuration and exposure risks."
         severity = check.get("severity", "info")
         if severity not in SEVERITY_ORDER:
@@ -270,21 +272,56 @@ def enrich_check(check: dict, repo_root: Path) -> dict:
         severity = npm_audit_severity(counts) if counts else severity
         action_hint = audit_info.get("recommendation", "Review npm audit output.")
         blocking = counts.get("critical", 0) > 0 or counts.get("high", 0) > 0
-    elif name == "security-secrets":
-        if status == "fail":
+    elif name == "security-gitleaks":
+        if status == "pass":
+            failure_type = "unknown"
+            root_cause = message or "Gitleaks completed with 0 leaks."
+            action_hint = "No action required."
+            severity = "none"
+            blocking = False
+        elif status == "fail":
             failure_type = "security_issue"
-            root_cause = message or "Potential hardcoded secrets detected."
-            if "Potential hardcoded secrets detected" in evidence_text:
-                count_match = re.search(r"Total findings:\s*\*\*(\d+)\*\*", evidence_text)
-                if count_match:
-                    root_cause = f"Potential hardcoded secrets detected ({count_match.group(1)} finding(s))."
-            action_hint = "Remove secrets from source; use environment variables."
+            root_cause = message or "Gitleaks reported potential leaks."
+            action_hint = "Remove secrets from source; use environment variables and .env.example placeholders."
             severity = "critical"
             blocking = True
+        elif status == "not_installed":
+            failure_type = "tool_failure"
+            root_cause = message or "Gitleaks not executed."
+            action_hint = "Install gitleaks or run in CI where it is pinned."
+            severity = "high"
+            blocking = True
         else:
+            failure_type = "tool_failure"
+            root_cause = message or "Gitleaks scan incomplete."
+            action_hint = "Review security-gitleaks.txt and re-run run_gitleaks.sh."
+            severity = "high"
+            blocking = True
+    elif name == "security-sast":
+        if status == "pass":
             failure_type = "unknown"
-            root_cause = "No hardcoded secrets detected in scanned paths."
+            root_cause = message or "Semgrep scan completed with 0 findings."
             action_hint = "No action required."
+            severity = "none"
+            blocking = False
+        elif status == "fail":
+            failure_type = "security_issue"
+            root_cause = message or "Semgrep reported security findings."
+            action_hint = "Review security-sast-semgrep.json and remediate."
+            severity = "high"
+            blocking = True
+        elif status == "not_installed":
+            failure_type = "tool_failure"
+            root_cause = message or "Semgrep not executed."
+            action_hint = "Install semgrep (pip install semgrep==1.97.0) or rely on CI."
+            severity = "high"
+            blocking = True
+        else:
+            failure_type = "tool_failure"
+            root_cause = message or "Semgrep scan incomplete."
+            action_hint = "Review security-sast-semgrep.txt."
+            severity = "high"
+            blocking = True
     elif name == "security-env":
         missing_vars: list[str] = []
         if evidence_text:
@@ -458,10 +495,22 @@ def enrich_check(check: dict, repo_root: Path) -> dict:
     return enriched
 
 
+_SECURITY_SAST_CHECKS = frozenset({"security-gitleaks", "security-sast"})
+
+
+def _counts_as_blocking(check: dict) -> bool:
+    if check.get("blocking") is not True:
+        return False
+    status = check.get("status")
+    if status not in {"fail", "error", "not_installed"}:
+        return False
+    if status == "not_installed" and check.get("check") not in _SECURITY_SAST_CHECKS:
+        return False
+    return True
+
+
 def compute_blocking_status(checks: list[dict]) -> tuple[str, int]:
-    blocking_checks = [
-        c for c in checks if c.get("status") == "fail" and c.get("blocking") is True
-    ]
+    blocking_checks = [c for c in checks if _counts_as_blocking(c)]
     return ("fail" if blocking_checks else "pass", len(blocking_checks))
 
 

@@ -1,0 +1,55 @@
+# Gitleaks — dinamic-localizador (tracked working tree; see scripts/audit/run_gitleaks.sh).
+# Use [[allowlists]] only — [allowlist] is rejected by gitleaks >= 8.30.
+
+title = "dinamic-localizador"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Build artifacts, dependencies, local env, and audit machine outputs"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)\.venv/''',
+  '''(^|/)venv/''',
+  '''(^|/)dist/''',
+  '''(^|/)coverage/''',
+  '''(^|/)audit/raw/''',
+  '''(^|/)audit-evidence/''',
+  '''(^|/)delivery/''',
+  '''(^|/)review/''',
+  '''(^|/)audit/DIN-''',
+  '''(^|/)presentation-production/''',
+  '''\.env$''',
+  '''\.env\..*$''',
+  '''package-lock\.json$''',
+]
+
+[[allowlists]]
+description = "Tests, examples, and CI workflow placeholders"
+paths = [
+  '''(^|/)backend/src/test-helpers/''',
+  '''(^|/)backend/src/.+\.test\.ts$''',
+  '''(^|/)frontend/src/.+\.test\.tsx?$''',
+  '''(^|/)website/src/.+\.test\.tsx?$''',
+  '''\.env\.example$''',
+  '''(^|/)scripts/audit/tests/''',
+]
+
+[[allowlists]]
+description = "Synthetic tokens and CI-only placeholders"
+regexTarget = "match"
+regexes = [
+  '''ci-[a-z0-9-]+''',
+  '''ci-test-''',
+  '''ci-jwt-secret-min-[0-9]+-chars''',
+  '''ci-test-twilio-auth-token''',
+  '''AC_CI_[A-Z0-9_]+''',
+  '''TestPassword123!''',
+  '''AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=''',
+  '''HX_CI_''',
+  '''AC_CI_''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjMifQ\.signaturepart''',
+  '''example\.com''',
+  '''localhost''',
+]

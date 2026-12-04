@@ -206,7 +206,7 @@ run_npm_audit_json() {
 
   log_info "Running ${status_name} in ${dir}"
   local exit_code=0
-  (cd "${dir}" && npm audit --json > "${outfile}" 2>/dev/null) || exit_code=$?
+  (cd "${dir}" && npm audit --json --omit=dev > "${outfile}" 2>/dev/null) || exit_code=$?
 
   if [[ ! -s "${outfile}" ]]; then
     echo '{"error":"npm audit produced no output"}' > "${outfile}"

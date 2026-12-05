@@ -108,7 +108,11 @@ export const MARKETING_BLOG_UPDATABLE_DRAFT_WORKFLOW_STATUSES = [
 export const assertMarketingBlogDraftUpdatable = (
   workflowStatus: MarketingBlogWorkflowStatus,
 ): void => {
-  if (!MARKETING_BLOG_UPDATABLE_DRAFT_WORKFLOW_STATUSES.includes(workflowStatus)) {
+  if (
+    !(MARKETING_BLOG_UPDATABLE_DRAFT_WORKFLOW_STATUSES as readonly MarketingBlogWorkflowStatus[]).includes(
+      workflowStatus,
+    )
+  ) {
     throw new AppError(
       409,
       "MARKETING_BLOG_INVALID_TRANSITION",

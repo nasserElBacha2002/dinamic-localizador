@@ -638,8 +638,8 @@ describeDatabaseIntegration("migration 188 marketing blog persistence", () => {
       .request()
       .input("credentialId", sql.UniqueIdentifier, credentialId)
       .query(`
-        INSERT INTO dbo.marketing_blog_integration_credentials (id, name, key_prefix)
-        VALUES (@credentialId, N'test', N'tst')
+        INSERT INTO dbo.marketing_blog_integration_credentials (id, name, key_prefix, integration_identity_id)
+        VALUES (@credentialId, N'test', N'tst', @credentialId)
       `);
 
     for (const [id, articleSlug, actorUser] of [

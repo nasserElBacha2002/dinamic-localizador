@@ -122,6 +122,15 @@ const envSchema = z
     MARKETING_DEMO_RATE_LIMIT_MAX_PER_EMAIL: z.coerce.number().int().positive().default(3),
     /** Window to reject duplicate lead fingerprints (same person/company payload). */
     MARKETING_DEMO_DEDUP_WINDOW_MINUTES: z.coerce.number().int().positive().default(30),
+    /** Human user id allowed to approve/publish marketing blog revisions (DIN-590). */
+    MARKETING_BLOG_PUBLISHER_USER_ID: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().uuid().optional(),
+    ),
+    /** When true, bot API key auth is active and pepper is required in production. */
+    MARKETING_BLOG_INTEGRATION_API_ENABLED: z.stringbool().default(false),
+    /** Pepper for hashing marketing blog integration API keys (independent secret when bot API enabled). */
+    MARKETING_BLOG_CREDENTIAL_PEPPER: z.string().min(16).optional(),
     /** Enables simulated checkout for public company registration (never active in production). */
     PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
     /** Optional actor for public registration provisioning (otherwise first active platform admin). */
@@ -668,6 +677,22 @@ export const env = {
     (parsed.data.NODE_ENV === "production"
       ? parsed.data.JWT_SECRET
       : "dev-only-2fa-challenge-secret"),
+  MARKETING_BLOG_INTEGRATION_API_ENABLED: parsed.data.MARKETING_BLOG_INTEGRATION_API_ENABLED,
+  MARKETING_BLOG_CREDENTIAL_PEPPER: (() => {
+    const explicit = parsed.data.MARKETING_BLOG_CREDENTIAL_PEPPER?.trim();
+    if (explicit) {
+      return explicit;
+    }
+    if (
+      parsed.data.NODE_ENV === "production" &&
+      parsed.data.MARKETING_BLOG_INTEGRATION_API_ENABLED
+    ) {
+      throw new Error(
+        "MARKETING_BLOG_CREDENTIAL_PEPPER is required when MARKETING_BLOG_INTEGRATION_API_ENABLED is true in production.",
+      );
+    }
+    return `dev-marketing-blog-pepper-${parsed.data.JWT_SECRET.slice(0, 24)}`;
+  })(),
   corsOrigins: parseCorsOrigins(
     parsed.data.NODE_ENV,
     parsed.data.FRONTEND_URL,

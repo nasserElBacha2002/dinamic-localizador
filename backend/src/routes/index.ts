@@ -54,6 +54,7 @@ import {
 } from "../middleware/require-company-module";
 import { clientRouter } from "./client.routes";
 import { marketingDemoRouter } from "./marketing-demo.routes";
+import { marketingBlogRouter } from "./marketing-blog.routes";
 import { publicCommercialRouter } from "./public-commercial.routes";
 
 export const apiRouter = Router();
@@ -62,6 +63,7 @@ apiRouter.use("/", healthRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/invitations", publicInvitationRouter);
 apiRouter.use("/marketing", marketingDemoRouter);
+apiRouter.use("/platform/marketing/blog", marketingBlogRouter);
 apiRouter.use("/public/commercial", publicCommercialRouter);
 apiRouter.use("/webhooks/twilio", twilioRouter);
 

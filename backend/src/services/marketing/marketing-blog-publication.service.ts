@@ -8,6 +8,22 @@ import {
   type MarketingBlogRevisionContentInput,
 } from "../../repositories/marketing/marketing-blog-revision.repository";
 import type { MarketingBlogArticle, MarketingBlogRevision } from "../../types/marketing-blog";
+import type { MarketingBlogActor, MarketingBlogHumanActor } from "../../types/marketing-blog-actor";
+import {
+  marketingBlogActorToAuthorFields,
+  marketingBlogActorToAuditFields,
+  marketingBlogActorToCreatorFields,
+} from "../../utils/marketing/marketing-blog-actor-audit";
+import {
+  marketingBlogIdempotencyRepository,
+  type MarketingBlogDraftCreateIdempotencyRecord,
+} from "../../repositories/marketing/marketing-blog-idempotency.repository";
+import { computeMarketingBlogDraftCreateDigest } from "../../utils/marketing/marketing-blog-draft-create-digest";
+import {
+  MarketingBlogIdempotentReplaySignal,
+  isMarketingBlogIdempotentReplaySignal,
+} from "../../utils/marketing/marketing-blog-idempotent-replay";
+import { marketingBlogAuthzService } from "./marketing-blog-authz.service";
 import {
   assertMarketingBlogArticleAllowsEditorial,
   assertMarketingBlogAllowsNewDraftAfterLive,
@@ -18,11 +34,10 @@ import {
   assertMarketingBlogDraftUpdatable,
   assertMarketingBlogWorkflowTransition,
 } from "../../utils/marketing/marketing-blog-workflow";
+import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 import { rollbackTransactionSafely } from "../../utils/sql-transaction";
 
-export type MarketingBlogActor = {
-  userId: string;
-};
+export type { MarketingBlogActor, MarketingBlogHumanActor } from "../../types/marketing-blog-actor";
 
 const runInTransaction = async <T>(
   operation: string,
@@ -63,20 +78,32 @@ const insertAudit = async (
     articleId: string;
     revisionId?: string | null;
     action: string;
-    actorUserId: string;
+    actor: MarketingBlogActor;
   },
 ): Promise<void> => {
-  assertMarketingBlogRevisionScopedAuditAction(input);
+  const auditActor = marketingBlogActorToAuditFields(input.actor);
+  assertMarketingBlogRevisionScopedAuditAction({
+    action: input.action,
+    revisionId: input.revisionId ?? null,
+  });
   await marketingBlogActionLogRepository.insert(
     {
       articleId: input.articleId,
       revisionId: input.revisionId ?? null,
       action: input.action,
-      actorUserId: input.actorUserId,
+      actorUserId: auditActor.actorUserId,
+      actorCredentialId: auditActor.actorCredentialId,
       result: "SUCCESS",
     },
     transaction,
   );
+};
+
+const assertHumanActor = (actor: MarketingBlogActor): MarketingBlogHumanActor => {
+  if (actor.kind !== "user") {
+    throw new AppError(403, "FORBIDDEN", "Solo usuarios humanos pueden realizar esta operación.");
+  }
+  return actor;
 };
 
 const lockInspectableRevision = async (
@@ -108,10 +135,10 @@ const publishApprovedRevisionInTransaction = async (
   input: {
     article: MarketingBlogArticle;
     revision: MarketingBlogRevision;
-    approverUserId: string;
+    approver: MarketingBlogHumanActor;
   },
 ): Promise<MarketingBlogArticle> => {
-  const { article, revision, approverUserId } = input;
+  const { article, revision, approver } = input;
   if (revision.workflowStatus !== "APPROVED") {
     throw new AppError(
       409,
@@ -141,7 +168,7 @@ const publishApprovedRevisionInTransaction = async (
     articleId: article.id,
     revisionId: revision.id,
     action: "ARTICLE_PUBLISHED",
-    actorUserId: approverUserId,
+    actor: approver,
   });
   const published = await marketingBlogArticleRepository.findById(article.id, transaction);
   if (!published) {
@@ -150,39 +177,127 @@ const publishApprovedRevisionInTransaction = async (
   return published;
 };
 
+const loadIdempotentDraftCreate = async (
+  record: MarketingBlogDraftCreateIdempotencyRecord,
+  requestDigest: string,
+): Promise<{ article: MarketingBlogArticle; revision: MarketingBlogRevision }> => {
+  if (record.requestDigest !== requestDigest) {
+    throw new AppError(
+      409,
+      "MARKETING_BLOG_IDEMPOTENCY_CONFLICT",
+      "La clave de idempotencia ya se usó con otro payload.",
+    );
+  }
+  const article = await marketingBlogArticleRepository.findById(record.articleId);
+  const revision = await marketingBlogRevisionRepository.findById(record.revisionId);
+  if (!article || !revision || revision.articleId !== article.id) {
+    throw new AppError(404, "MARKETING_BLOG_NOT_FOUND", "Borrador idempotente no encontrado.");
+  }
+  return { article, revision };
+};
+
 export const marketingBlogPublicationService = {
   async createDraftArticle(input: {
     slug: string;
     content: MarketingBlogRevisionContentInput;
     actor: MarketingBlogActor;
+    idempotencyKey?: string;
   }): Promise<{ article: MarketingBlogArticle; revision: MarketingBlogRevision }> {
-    return runInTransaction("marketing-blog-create-draft", async (transaction) => {
-      const article = await marketingBlogArticleRepository.insert(
-        {
-          slug: input.slug,
-          createdByUserId: input.actor.userId,
-        },
-        transaction,
-      );
-      const revision = await marketingBlogRevisionRepository.createWithNextNumberInTransaction(
-        transaction,
-        {
+  const requestDigest = computeMarketingBlogDraftCreateDigest(input.slug, input.content);
+  const idempotencyKey = input.idempotencyKey?.trim();
+
+  if (idempotencyKey) {
+    const existing = await marketingBlogIdempotencyRepository.findDraftCreateRecord({
+      idempotencyKey,
+      actor: input.actor,
+    });
+    if (existing) {
+      return loadIdempotentDraftCreate(existing, requestDigest);
+    }
+  }
+
+    const createInTransaction = async () =>
+      runInTransaction("marketing-blog-create-draft", async (transaction) => {
+      if (idempotencyKey) {
+        const existingInTx = await marketingBlogIdempotencyRepository.findDraftCreateRecord(
+          { idempotencyKey, actor: input.actor },
+          transaction,
+        );
+        if (existingInTx) {
+          throw new MarketingBlogIdempotentReplaySignal();
+        }
+      }
+
+      try {
+        const creator = marketingBlogActorToCreatorFields(input.actor);
+        const author = marketingBlogActorToAuthorFields(input.actor);
+        const article = await marketingBlogArticleRepository.insert(
+          {
+            slug: input.slug,
+            createdByUserId: creator.createdByUserId,
+            createdByCredentialId: creator.createdByCredentialId,
+            createdByIntegrationIdentityId: creator.createdByIntegrationIdentityId,
+          },
+          transaction,
+        );
+        const revision = await marketingBlogRevisionRepository.createWithNextNumberInTransaction(
+          transaction,
+          {
+            articleId: article.id,
+            content: input.content,
+            authorUserId: author.authorUserId,
+            authorCredentialId: author.authorCredentialId,
+            workflowStatus: "DRAFT",
+          },
+        );
+        await marketingBlogArticleRepository.setPendingRevision(transaction, article.id, revision.id);
+        if (idempotencyKey) {
+          const recordResult = await marketingBlogIdempotencyRepository.recordDraftCreate(
+            transaction,
+            {
+              idempotencyKey,
+              actor: input.actor,
+              articleId: article.id,
+              revisionId: revision.id,
+              requestDigest,
+            },
+          );
+          if (recordResult === "duplicate") {
+            throw new MarketingBlogIdempotentReplaySignal();
+          }
+        }
+        await insertAudit(transaction, {
           articleId: article.id,
-          content: input.content,
-          authorUserId: input.actor.userId,
-          workflowStatus: "DRAFT",
-        },
-      );
-      await marketingBlogArticleRepository.setPendingRevision(transaction, article.id, revision.id);
-      await insertAudit(transaction, {
-        articleId: article.id,
-        revisionId: revision.id,
-        action: "ARTICLE_DRAFT_CREATED",
-        actorUserId: input.actor.userId,
-      });
-      const hydrated = await marketingBlogArticleRepository.findById(article.id, transaction);
-      return { article: hydrated ?? article, revision };
-    }).catch(mapRepoError);
+          revisionId: revision.id,
+          action: "ARTICLE_DRAFT_CREATED",
+          actor: input.actor,
+        });
+        return { article, revision };
+      } catch (error) {
+        if (
+          idempotencyKey &&
+          (isMarketingBlogIdempotentReplaySignal(error) || isDuplicateKeyError(error))
+        ) {
+          throw new MarketingBlogIdempotentReplaySignal();
+        }
+        throw error;
+      }
+    });
+
+    try {
+      return await createInTransaction();
+    } catch (error) {
+      if (isMarketingBlogIdempotentReplaySignal(error) && idempotencyKey) {
+        const raced = await marketingBlogIdempotencyRepository.findDraftCreateRecord({
+          idempotencyKey,
+          actor: input.actor,
+        });
+        if (raced) {
+          return loadIdempotentDraftCreate(raced, requestDigest);
+        }
+      }
+      return mapRepoError(error);
+    }
   },
 
   async updateDraft(input: {
@@ -209,6 +324,11 @@ export const marketingBlogPublicationService = {
       assertMarketingBlogArticleAllowsEditorial(article);
       assertMarketingBlogPendingRevision(article, input.revisionId);
       assertMarketingBlogDraftUpdatable(revisionPeek.workflowStatus);
+      await marketingBlogAuthzService.assertCanMutatePendingRevision(
+        input.actor,
+        article,
+        revisionPeek,
+      );
 
       const revision = await marketingBlogRevisionRepository.updatePrivateRevisionInTransaction(
         transaction,
@@ -221,7 +341,7 @@ export const marketingBlogPublicationService = {
         articleId: revision.articleId,
         revisionId: revision.id,
         action: "REVISION_DRAFT_UPDATED",
-        actorUserId: input.actor.userId,
+        actor: input.actor,
       });
       return revision;
     };
@@ -246,12 +366,14 @@ export const marketingBlogPublicationService = {
         throw new AppError(404, "MARKETING_BLOG_NOT_FOUND", "Artículo no encontrado.");
       }
       assertMarketingBlogAllowsNewDraftAfterLive(article);
+      const author = marketingBlogActorToAuthorFields(input.actor);
       const revision = await marketingBlogRevisionRepository.createWithNextNumberInTransaction(
         transaction,
         {
           articleId: article.id,
           content: input.content,
-          authorUserId: input.actor.userId,
+          authorUserId: author.authorUserId,
+          authorCredentialId: author.authorCredentialId,
           workflowStatus: "DRAFT",
         },
       );
@@ -260,7 +382,7 @@ export const marketingBlogPublicationService = {
         articleId: article.id,
         revisionId: revision.id,
         action: "REVISION_DRAFT_STARTED",
-        actorUserId: input.actor.userId,
+        actor: input.actor,
       });
       return revision;
     }).catch(mapRepoError);
@@ -273,11 +395,16 @@ export const marketingBlogPublicationService = {
     actor: MarketingBlogActor;
   }): Promise<MarketingBlogRevision> {
     return runInTransaction("marketing-blog-submit-review", async (transaction) => {
-      const { revision } = await lockInspectableRevision(
+      const { article, revision } = await lockInspectableRevision(
         transaction,
         input.articleId,
         input.revisionId,
         input.expectedContentSha256,
+      );
+      await marketingBlogAuthzService.assertCanMutatePendingRevision(
+        input.actor,
+        article,
+        revision,
       );
       assertMarketingBlogWorkflowTransition(
         revision.workflowStatus,
@@ -292,7 +419,7 @@ export const marketingBlogPublicationService = {
         articleId: input.articleId,
         revisionId: input.revisionId,
         action: "REVISION_SUBMITTED",
-        actorUserId: input.actor.userId,
+        actor: input.actor,
       });
       return updated;
     }).catch(mapRepoError);
@@ -306,6 +433,7 @@ export const marketingBlogPublicationService = {
     note: string;
   }): Promise<MarketingBlogRevision> {
     return runInTransaction("marketing-blog-request-changes", async (transaction) => {
+      const reviewer = assertHumanActor(input.reviewer);
       const { revision } = await lockInspectableRevision(
         transaction,
         input.articleId,
@@ -318,7 +446,7 @@ export const marketingBlogPublicationService = {
         {
           articleId: input.articleId,
           revisionId: input.revisionId,
-          reviewerUserId: input.reviewer.userId,
+          reviewerUserId: reviewer.userId,
           note: input.note,
         },
       );
@@ -326,60 +454,9 @@ export const marketingBlogPublicationService = {
         articleId: input.articleId,
         revisionId: input.revisionId,
         action: "REVISION_CHANGES_REQUESTED",
-        actorUserId: input.reviewer.userId,
+        actor: reviewer,
       });
       return updated;
-    }).catch(mapRepoError);
-  },
-
-  async approveRevision(input: {
-    articleId: string;
-    revisionId: string;
-    expectedContentSha256: string;
-    approver: MarketingBlogActor;
-  }): Promise<MarketingBlogRevision> {
-    return runInTransaction("marketing-blog-approve-revision", async (transaction) => {
-      const { revision } = await lockInspectableRevision(
-        transaction,
-        input.articleId,
-        input.revisionId,
-        input.expectedContentSha256,
-      );
-      assertMarketingBlogWorkflowTransition(revision.workflowStatus, ["PENDING_REVIEW"], "APPROVED");
-      const updated = await marketingBlogRevisionRepository.markApprovedInTransaction(transaction, {
-        articleId: input.articleId,
-        revisionId: input.revisionId,
-        expectedContentSha256: input.expectedContentSha256,
-        approverUserId: input.approver.userId,
-      });
-      await insertAudit(transaction, {
-        articleId: input.articleId,
-        revisionId: input.revisionId,
-        action: "REVISION_APPROVED",
-        actorUserId: input.approver.userId,
-      });
-      return updated;
-    }).catch(mapRepoError);
-  },
-
-  async publishRevision(input: {
-    articleId: string;
-    revisionId: string;
-    expectedContentSha256: string;
-    approver: MarketingBlogActor;
-  }): Promise<MarketingBlogArticle> {
-    return runInTransaction("marketing-blog-publish-revision", async (transaction) => {
-      const { article, revision } = await lockInspectableRevision(
-        transaction,
-        input.articleId,
-        input.revisionId,
-        input.expectedContentSha256,
-      );
-      return publishApprovedRevisionInTransaction(transaction, {
-        article,
-        revision,
-        approverUserId: input.approver.userId,
-      });
     }).catch(mapRepoError);
   },
 
@@ -387,7 +464,7 @@ export const marketingBlogPublicationService = {
     articleId: string;
     revisionId: string;
     expectedContentSha256: string;
-    approver: MarketingBlogActor;
+    approver: MarketingBlogHumanActor;
   }): Promise<MarketingBlogArticle> {
     return runInTransaction("marketing-blog-approve-and-publish", async (transaction) => {
       const { article, revision } = await lockInspectableRevision(
@@ -416,7 +493,7 @@ export const marketingBlogPublicationService = {
           articleId: input.articleId,
           revisionId: input.revisionId,
           action: "REVISION_APPROVED",
-          actorUserId: input.approver.userId,
+          actor: input.approver,
         });
       } else {
         assertMarketingBlogWorkflowTransition(revision.workflowStatus, ["APPROVED"], "APPROVED");
@@ -424,7 +501,7 @@ export const marketingBlogPublicationService = {
       return publishApprovedRevisionInTransaction(transaction, {
         article,
         revision: approvedRevision,
-        approverUserId: input.approver.userId,
+        approver: input.approver,
       });
     }).catch(mapRepoError);
   },
@@ -434,6 +511,7 @@ export const marketingBlogPublicationService = {
     actor: MarketingBlogActor;
   }): Promise<MarketingBlogArticle> {
     return runInTransaction("marketing-blog-unpublish", async (transaction) => {
+      const actor = assertHumanActor(input.actor);
       const article = await marketingBlogArticleRepository.findByIdForUpdate(
         transaction,
         input.articleId,
@@ -454,15 +532,11 @@ export const marketingBlogPublicationService = {
           "Solo se pueden despublicar artículos publicados.",
         );
       }
-      await marketingBlogActionLogRepository.insert(
-        {
-          articleId: article.id,
-          action: "ARTICLE_UNPUBLISHED",
-          actorUserId: input.actor.userId,
-          result: "SUCCESS",
-        },
-        transaction,
-      );
+      await insertAudit(transaction, {
+        articleId: article.id,
+        action: "ARTICLE_UNPUBLISHED",
+        actor,
+      });
       const updated = await marketingBlogArticleRepository.findById(article.id, transaction);
       if (!updated) {
         throw new AppError(404, "MARKETING_BLOG_NOT_FOUND", "Artículo no encontrado.");
@@ -476,6 +550,7 @@ export const marketingBlogPublicationService = {
     actor: MarketingBlogActor;
   }): Promise<MarketingBlogArticle> {
     return runInTransaction("marketing-blog-archive", async (transaction) => {
+      const actor = assertHumanActor(input.actor);
       const article = await marketingBlogArticleRepository.findByIdForUpdate(
         transaction,
         input.articleId,
@@ -498,15 +573,11 @@ export const marketingBlogPublicationService = {
           "No se puede archivar el artículo en su estado actual.",
         );
       }
-      await marketingBlogActionLogRepository.insert(
-        {
-          articleId: article.id,
-          action: "ARTICLE_ARCHIVED",
-          actorUserId: input.actor.userId,
-          result: "SUCCESS",
-        },
-        transaction,
-      );
+      await insertAudit(transaction, {
+        articleId: article.id,
+        action: "ARTICLE_ARCHIVED",
+        actor,
+      });
       const updated = await marketingBlogArticleRepository.findById(article.id, transaction);
       if (!updated) {
         throw new AppError(404, "MARKETING_BLOG_NOT_FOUND", "Artículo no encontrado.");

@@ -25,6 +25,9 @@ const mapRow = (row: Record<string, unknown>): MarketingBlogArticle => ({
   slugLocked: Boolean(row.slug_locked),
   createdByUserId: row.created_by_user_id ? String(row.created_by_user_id) : null,
   createdByCredentialId: row.created_by_credential_id ? String(row.created_by_credential_id) : null,
+  createdByIntegrationIdentityId: row.created_by_integration_identity_id
+    ? String(row.created_by_integration_identity_id)
+    : null,
   createdAt: toIso(row.created_at as Date | string),
   updatedAt: toIso(row.updated_at as Date | string),
 });
@@ -34,6 +37,7 @@ export type MarketingBlogArticleInsert = {
   slug: string;
   createdByUserId?: string | null;
   createdByCredentialId?: string | null;
+  createdByIntegrationIdentityId?: string | null;
 };
 
 export const marketingBlogArticleRepository = {
@@ -42,8 +46,15 @@ export const marketingBlogArticleRepository = {
   async insert(input: MarketingBlogArticleInsert, transaction?: sql.Transaction): Promise<MarketingBlogArticle> {
     const createdByUserId = input.createdByUserId ?? null;
     const createdByCredentialId = input.createdByCredentialId ?? null;
+    const createdByIntegrationIdentityId = input.createdByIntegrationIdentityId ?? null;
     if ((createdByUserId && createdByCredentialId) || (!createdByUserId && !createdByCredentialId)) {
       throw new Error("Marketing blog article requires exactly one creator.");
+    }
+    if (createdByCredentialId && !createdByIntegrationIdentityId) {
+      throw new Error("Marketing blog bot articles require integration identity.");
+    }
+    if (createdByUserId && createdByIntegrationIdentityId) {
+      throw new Error("Marketing blog human articles cannot set integration identity.");
     }
 
     const id = input.id ?? randomUUID();
@@ -53,9 +64,18 @@ export const marketingBlogArticleRepository = {
       .input("slug", sql.NVarChar(120), input.slug)
       .input("createdByUserId", sql.UniqueIdentifier, createdByUserId)
       .input("createdByCredentialId", sql.UniqueIdentifier, createdByCredentialId)
+      .input(
+        "createdByIntegrationIdentityId",
+        sql.UniqueIdentifier,
+        createdByIntegrationIdentityId,
+      )
       .query(`
-        INSERT INTO dbo.marketing_blog_articles (id, slug, created_by_user_id, created_by_credential_id)
-        VALUES (@id, @slug, @createdByUserId, @createdByCredentialId)
+        INSERT INTO dbo.marketing_blog_articles (
+          id, slug, created_by_user_id, created_by_credential_id, created_by_integration_identity_id
+        )
+        VALUES (
+          @id, @slug, @createdByUserId, @createdByCredentialId, @createdByIntegrationIdentityId
+        )
       `);
     const created = await marketingBlogArticleRepository.findById(id, transaction);
     if (!created) {
@@ -138,6 +158,76 @@ export const marketingBlogArticleRepository = {
         WHERE (@publicationStatus IS NULL OR publication_status = @publicationStatus)
           AND (@slugPrefix IS NULL OR slug LIKE @slugPrefix)
         ORDER BY updated_at DESC, created_at DESC, id ASC
+        OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+      `);
+
+    return {
+      total,
+      items: result.recordset.map((row) => mapRow(row as Record<string, unknown>)),
+    };
+  },
+
+  async listForIntegrationIdentity(options: {
+    integrationIdentityId: string;
+    slugPrefix?: string;
+    limit: number;
+    offset: number;
+  }): Promise<{ items: MarketingBlogArticle[]; total: number }> {
+    const pool = getPool();
+    const slugPrefix = options.slugPrefix?.trim() ? `${options.slugPrefix.trim()}%` : null;
+
+    const countResult = await pool
+      .request()
+      .input("integrationIdentityId", sql.UniqueIdentifier, options.integrationIdentityId)
+      .input("slugPrefix", sql.NVarChar(120), slugPrefix)
+      .query(`
+        SELECT COUNT(1) AS total
+        FROM dbo.marketing_blog_articles AS a
+        WHERE (
+            a.created_by_integration_identity_id = @integrationIdentityId
+            AND (
+              a.pending_revision_id IS NULL
+              OR EXISTS (
+                SELECT 1
+                FROM dbo.marketing_blog_article_revisions AS r
+                INNER JOIN dbo.marketing_blog_integration_credentials AS c
+                  ON c.id = r.author_credential_id
+                WHERE r.id = a.pending_revision_id
+                  AND c.integration_identity_id = @integrationIdentityId
+              )
+            )
+          )
+          AND (@slugPrefix IS NULL OR a.slug LIKE @slugPrefix)
+      `);
+
+    const total = Number(countResult.recordset[0]?.total ?? 0);
+    const { limit, offset } = normalizeMarketingBlogPagination(options);
+
+    const result = await pool
+      .request()
+      .input("integrationIdentityId", sql.UniqueIdentifier, options.integrationIdentityId)
+      .input("slugPrefix", sql.NVarChar(120), slugPrefix)
+      .input("limit", sql.Int, limit)
+      .input("offset", sql.Int, offset)
+      .query(`
+        SELECT a.*
+        FROM dbo.marketing_blog_articles AS a
+        WHERE (
+            a.created_by_integration_identity_id = @integrationIdentityId
+            AND (
+              a.pending_revision_id IS NULL
+              OR EXISTS (
+                SELECT 1
+                FROM dbo.marketing_blog_article_revisions AS r
+                INNER JOIN dbo.marketing_blog_integration_credentials AS c
+                  ON c.id = r.author_credential_id
+                WHERE r.id = a.pending_revision_id
+                  AND c.integration_identity_id = @integrationIdentityId
+              )
+            )
+          )
+          AND (@slugPrefix IS NULL OR a.slug LIKE @slugPrefix)
+        ORDER BY a.updated_at DESC, a.created_at DESC, a.id ASC
         OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
       `);
 

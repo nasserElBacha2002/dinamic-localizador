@@ -17,6 +17,7 @@ import { MARKETING_BLOG_MAX_OFFSET } from "../../utils/marketing/marketing-blog-
 import { marketingBlogActionLogRepository } from "../../repositories/marketing/marketing-blog-action-log.repository";
 import { marketingBlogArticleRepository } from "../../repositories/marketing/marketing-blog-article.repository";
 import { marketingBlogRevisionRepository } from "../../repositories/marketing/marketing-blog-revision.repository";
+import { marketingBlogHumanActor } from "../../types/marketing-blog-actor";
 import { marketingBlogPublicationService } from "./marketing-blog-publication.service";
 
 const resolveAnyActiveUserId = async (pool: sql.ConnectionPool): Promise<string> => {
@@ -49,7 +50,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `pub-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -65,14 +66,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       actor,
     });
 
-    await marketingBlogPublicationService.approveRevision({
-      articleId: article.id,
-      revisionId: revision.id,
-      expectedContentSha256: digest,
-      approver: actor,
-    });
-
-    const published = await marketingBlogPublicationService.publishRevision({
+    const published = await marketingBlogPublicationService.approveAndPublishRevision({
       articleId: article.id,
       revisionId: revision.id,
       expectedContentSha256: digest,
@@ -95,7 +89,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `conc-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -119,7 +113,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       transaction: tx,
     });
 
-    const approveAttempt = marketingBlogPublicationService.approveRevision({
+    const approveAttempt = marketingBlogPublicationService.approveAndPublishRevision({
       articleId: article.id,
       revisionId: revision.id,
       expectedContentSha256: digest,
@@ -139,7 +133,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `dates-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -154,13 +148,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       expectedContentSha256: digest,
       actor,
     });
-    await marketingBlogPublicationService.approveRevision({
-      articleId: article.id,
-      revisionId: revision.id,
-      expectedContentSha256: digest,
-      approver: actor,
-    });
-    const firstPublish = await marketingBlogPublicationService.publishRevision({
+    const firstPublish = await marketingBlogPublicationService.approveAndPublishRevision({
       articleId: article.id,
       revisionId: revision.id,
       expectedContentSha256: digest,
@@ -181,13 +169,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       expectedContentSha256: digest,
       actor,
     });
-    await marketingBlogPublicationService.approveRevision({
-      articleId: article.id,
-      revisionId: draft2.id,
-      expectedContentSha256: digest,
-      approver: actor,
-    });
-    const secondPublish = await marketingBlogPublicationService.publishRevision({
+    const secondPublish = await marketingBlogPublicationService.approveAndPublishRevision({
       articleId: article.id,
       revisionId: draft2.id,
       expectedContentSha256: digest,
@@ -206,7 +188,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `pending-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -220,13 +202,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       expectedContentSha256: digest,
       actor,
     });
-    await marketingBlogPublicationService.approveRevision({
-      articleId: article.id,
-      revisionId: revision.id,
-      expectedContentSha256: digest,
-      approver: actor,
-    });
-    await marketingBlogPublicationService.publishRevision({
+    await marketingBlogPublicationService.approveAndPublishRevision({
       articleId: article.id,
       revisionId: revision.id,
       expectedContentSha256: digest,
@@ -252,7 +228,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `rollback-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -266,13 +242,6 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       expectedContentSha256: digest,
       actor,
     });
-    await marketingBlogPublicationService.approveRevision({
-      articleId: article.id,
-      revisionId: revision.id,
-      expectedContentSha256: digest,
-      approver: actor,
-    });
-
     const originalInsert = marketingBlogActionLogRepository.insert.bind(
       marketingBlogActionLogRepository,
     );
@@ -285,7 +254,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     try {
       await assert.rejects(
         () =>
-          marketingBlogPublicationService.publishRevision({
+          marketingBlogPublicationService.approveAndPublishRevision({
             articleId: article.id,
             revisionId: revision.id,
             expectedContentSha256: digest,
@@ -314,6 +283,83 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     assert.equal(Number(count.recordset[0]?.total ?? 0), 0);
   });
 
+  it("rolls back approveAndPublish after approval when publication fails (F35)", async () => {
+    const pool = getPool();
+    const userId = await resolveAnyActiveUserId(pool);
+    const slug = `f35-${randomUUID().slice(0, 8)}`;
+    const actor = marketingBlogHumanActor(userId);
+
+    const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: content("public-body"),
+      actor,
+    });
+    const digest = revision.contentSha256;
+    await marketingBlogPublicationService.submitForReview({
+      articleId: article.id,
+      revisionId: revision.id,
+      expectedContentSha256: digest,
+      actor,
+    });
+    await marketingBlogPublicationService.approveAndPublishRevision({
+      articleId: article.id,
+      revisionId: revision.id,
+      expectedContentSha256: digest,
+      approver: actor,
+    });
+    const pending = await marketingBlogPublicationService.startNewDraftAfterPublished({
+      articleId: article.id,
+      content: content("pending-fail"),
+      actor,
+    });
+    await marketingBlogPublicationService.submitForReview({
+      articleId: article.id,
+      revisionId: pending.id,
+      expectedContentSha256: pending.contentSha256,
+      actor,
+    });
+    const publicBefore = await marketingBlogRevisionRepository.findPublishedApprovedBySlug(slug);
+    const originalInsert = marketingBlogActionLogRepository.insert.bind(
+      marketingBlogActionLogRepository,
+    );
+    marketingBlogActionLogRepository.insert = async (input, transaction) => {
+      if (input.action === "ARTICLE_PUBLISHED") {
+        throw new Error("forced publish failure");
+      }
+      return originalInsert(input, transaction);
+    };
+    try {
+      await assert.rejects(
+        () =>
+          marketingBlogPublicationService.approveAndPublishRevision({
+            articleId: article.id,
+            revisionId: pending.id,
+            expectedContentSha256: pending.contentSha256,
+            approver: actor,
+          }),
+        /forced publish failure/,
+      );
+    } finally {
+      marketingBlogActionLogRepository.insert = originalInsert;
+    }
+    const reloadedPending = await marketingBlogRevisionRepository.findById(pending.id);
+    assert.equal(reloadedPending?.workflowStatus, "PENDING_REVIEW");
+    const publicAfter = await marketingBlogRevisionRepository.findPublishedApprovedBySlug(slug);
+    assert.equal(publicAfter?.bodyMarkdown, publicBefore?.bodyMarkdown);
+    const publishedCount = await pool
+      .request()
+      .input("articleId", sql.UniqueIdentifier, article.id)
+      .input("pendingId", sql.UniqueIdentifier, pending.id)
+      .query(`
+        SELECT COUNT(1) AS total
+        FROM dbo.marketing_blog_action_logs
+        WHERE article_id = @articleId
+          AND action = N'ARTICLE_PUBLISHED'
+          AND revision_id = @pendingId
+      `);
+    assert.equal(Number(publishedCount.recordset[0]?.total ?? 0), 0);
+  });
+
   it("clamps pagination offset to SQL Server range and result size (F20)", async () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
@@ -333,7 +379,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `atomic-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -367,7 +413,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `flow-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -420,7 +466,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `retry-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const { article } = await marketingBlogPublicationService.createDraftArticle({
       slug,
@@ -475,7 +521,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `arch-ed-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
       content: content("archived"),
@@ -501,7 +547,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `pend-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
       content: content("live"),
@@ -544,7 +590,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `race-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
 
     const setup = async () => {
       const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
@@ -574,7 +620,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
           actor,
           transaction: holdTx,
         });
-        const approveAttempt = marketingBlogPublicationService.approveRevision({
+        const approveAttempt = marketingBlogPublicationService.approveAndPublishRevision({
           articleId: article.id,
           revisionId: revision.id,
           expectedContentSha256: digest,
@@ -593,35 +639,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
 
     const approveCompletesBeforeStaleEdit = async () => {
       const { article, revision, digest } = await setup();
-      const dedicated = await createDedicatedDatabaseConnection();
-      try {
-        await marketingBlogPublicationService.approveRevision({
-          articleId: article.id,
-          revisionId: revision.id,
-          expectedContentSha256: digest,
-          approver: actor,
-        });
-        await assert.rejects(
-          () =>
-            marketingBlogPublicationService.updateDraft({
-              revisionId: revision.id,
-              content: content("too-late-edit"),
-              actor,
-            }),
-          (error: unknown) => {
-            assert.ok(error instanceof AppError);
-            assert.equal(error.code, "MARKETING_BLOG_INVALID_TRANSITION");
-            return true;
-          },
-        );
-      } finally {
-        await dedicated.close();
-      }
-    };
-
-    const doubleApprove = async () => {
-      const { article, revision, digest } = await setup();
-      await marketingBlogPublicationService.approveRevision({
+      await marketingBlogPublicationService.approveAndPublishRevision({
         articleId: article.id,
         revisionId: revision.id,
         expectedContentSha256: digest,
@@ -629,23 +647,48 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       });
       await assert.rejects(
         () =>
-          marketingBlogPublicationService.approveRevision({
-            articleId: article.id,
+          marketingBlogPublicationService.updateDraft({
             revisionId: revision.id,
-            expectedContentSha256: digest,
-            approver: actor,
+            content: content("too-late-edit"),
+            actor,
           }),
         (error: unknown) => {
           assert.ok(error instanceof AppError);
+          assert.ok(
+            error.code === "MARKETING_BLOG_INVALID_TRANSITION" ||
+              error.code === "MARKETING_BLOG_OBSOLETE_REVISION",
+          );
           return true;
         },
       );
+    };
+
+    const doubleApprove = async () => {
+      const { article, revision, digest } = await setup();
+      const results = await Promise.allSettled([
+        marketingBlogPublicationService.approveAndPublishRevision({
+          articleId: article.id,
+          revisionId: revision.id,
+          expectedContentSha256: digest,
+          approver: actor,
+        }),
+        marketingBlogPublicationService.approveAndPublishRevision({
+          articleId: article.id,
+          revisionId: revision.id,
+          expectedContentSha256: digest,
+          approver: actor,
+        }),
+      ]);
+      const fulfilled = results.filter((row) => row.status === "fulfilled");
+      const rejected = results.filter((row) => row.status === "rejected");
+      assert.equal(fulfilled.length, 1);
+      assert.equal(rejected.length, 1);
       const approvedLogs = await marketingBlogActionLogRepository.listByArticle(article.id, {
         limit: 10,
         offset: 0,
       });
       assert.equal(
-        approvedLogs.items.filter((row) => row.action === "REVISION_APPROVED").length,
+        approvedLogs.items.filter((row) => row.action === "ARTICLE_PUBLISHED").length,
         1,
       );
     };
@@ -686,7 +729,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const pool = getPool();
     const userId = await resolveAnyActiveUserId(pool);
     const slug = `audit-${randomUUID().slice(0, 8)}`;
-    const actor = { userId };
+    const actor = marketingBlogHumanActor(userId);
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
       slug,
       content: content("audit"),

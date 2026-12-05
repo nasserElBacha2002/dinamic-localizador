@@ -30,6 +30,7 @@ export type MarketingBlogArticle = {
   slugLocked: boolean;
   createdByUserId: string | null;
   createdByCredentialId: string | null;
+  createdByIntegrationIdentityId: string | null;
   createdAt: string;
   updatedAt: string;
 };

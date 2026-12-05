@@ -16,6 +16,7 @@ import {
   getDuplicateKeyConstraint,
   isDuplicateKeyError,
 } from "../../utils/sql-server-errors";
+import { rollbackTransactionSafely } from "../../utils/sql-transaction";
 import { marketingBlogArticleRepository } from "./marketing-blog-article.repository";
 
 const toIso = (value: Date | string): string =>
@@ -366,7 +367,15 @@ export const marketingBlogRevisionRepository = {
         await tx.commit();
         return created;
       } catch (error) {
-        await tx.rollback();
+        try {
+          await tx.rollback();
+        } catch {
+          return rollbackTransactionSafely(
+            tx,
+            { operation: "marketing-blog-create-revision" },
+            error,
+          );
+        }
         if (
           isDuplicateKeyError(error) &&
           getDuplicateKeyConstraint(error)?.includes("UQ_marketing_blog_article_revisions_number")
@@ -403,8 +412,11 @@ export const marketingBlogRevisionRepository = {
       await ownedTransaction.commit();
       return updated;
     } catch (error) {
-      await ownedTransaction.rollback();
-      throw error;
+      return rollbackTransactionSafely(
+        ownedTransaction,
+        { operation: "marketing-blog-update-private-revision" },
+        error,
+      );
     }
   },
 

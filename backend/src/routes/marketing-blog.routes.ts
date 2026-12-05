@@ -8,8 +8,11 @@ import {
 import { validate } from "../middleware/validate";
 import {
   createMarketingBlogCredentialSchema,
+  rotateMarketingBlogCredentialSchema,
   createMarketingBlogDraftSchema,
   listMarketingBlogArticlesQuerySchema,
+  listMarketingBlogArticleTimelineQuerySchema,
+  listMarketingBlogRevisionsQuerySchema,
   marketingBlogArticleIdParamsSchema,
   marketingBlogCredentialIdParamsSchema,
   marketingBlogInspectRevisionSchema,
@@ -23,6 +26,8 @@ export const marketingBlogRouter = Router();
 
 marketingBlogRouter.use(authenticateMarketingBlog);
 marketingBlogRouter.use(requireMarketingBlogActor);
+
+marketingBlogRouter.get("/capabilities", asyncHandler(marketingBlogController.getCapabilities));
 
 marketingBlogRouter.get(
   "/articles",
@@ -90,8 +95,16 @@ marketingBlogRouter.post(
 );
 
 marketingBlogRouter.get(
+  "/articles/:articleId/revisions",
+  validate(marketingBlogArticleIdParamsSchema, "params"),
+  validate(listMarketingBlogRevisionsQuerySchema, "query"),
+  asyncHandler(marketingBlogController.listRevisions),
+);
+
+marketingBlogRouter.get(
   "/articles/:articleId/action-logs",
   validate(marketingBlogArticleIdParamsSchema, "params"),
+  validate(listMarketingBlogArticleTimelineQuerySchema, "query"),
   asyncHandler(marketingBlogController.listActionLogs),
 );
 
@@ -112,6 +125,6 @@ marketingBlogRouter.post(
 marketingBlogRouter.post(
   "/integration-credentials/:credentialId/rotate",
   validate(marketingBlogCredentialIdParamsSchema, "params"),
-  validate(createMarketingBlogCredentialSchema.pick({ expiresAt: true }).partial()),
+  validate(rotateMarketingBlogCredentialSchema),
   asyncHandler(marketingBlogController.rotateCredential),
 );

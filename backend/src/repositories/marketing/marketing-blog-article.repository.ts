@@ -5,6 +5,7 @@ import type {
   MarketingBlogArticle,
   MarketingBlogPublicationStatus,
 } from "../../types/marketing-blog";
+import { marketingBlogBotArticleAccessSql } from "../../utils/marketing/marketing-blog-bot-access-sql";
 import { normalizeMarketingBlogPagination } from "../../utils/marketing/marketing-blog-pagination";
 
 const toIso = (value: Date | string): string =>
@@ -183,20 +184,7 @@ export const marketingBlogArticleRepository = {
       .query(`
         SELECT COUNT(1) AS total
         FROM dbo.marketing_blog_articles AS a
-        WHERE (
-            a.created_by_integration_identity_id = @integrationIdentityId
-            AND (
-              a.pending_revision_id IS NULL
-              OR EXISTS (
-                SELECT 1
-                FROM dbo.marketing_blog_article_revisions AS r
-                INNER JOIN dbo.marketing_blog_integration_credentials AS c
-                  ON c.id = r.author_credential_id
-                WHERE r.id = a.pending_revision_id
-                  AND c.integration_identity_id = @integrationIdentityId
-              )
-            )
-          )
+        WHERE (${marketingBlogBotArticleAccessSql})
           AND (@slugPrefix IS NULL OR a.slug LIKE @slugPrefix)
       `);
 
@@ -212,20 +200,7 @@ export const marketingBlogArticleRepository = {
       .query(`
         SELECT a.*
         FROM dbo.marketing_blog_articles AS a
-        WHERE (
-            a.created_by_integration_identity_id = @integrationIdentityId
-            AND (
-              a.pending_revision_id IS NULL
-              OR EXISTS (
-                SELECT 1
-                FROM dbo.marketing_blog_article_revisions AS r
-                INNER JOIN dbo.marketing_blog_integration_credentials AS c
-                  ON c.id = r.author_credential_id
-                WHERE r.id = a.pending_revision_id
-                  AND c.integration_identity_id = @integrationIdentityId
-              )
-            )
-          )
+        WHERE (${marketingBlogBotArticleAccessSql})
           AND (@slugPrefix IS NULL OR a.slug LIKE @slugPrefix)
         ORDER BY a.updated_at DESC, a.created_at DESC, a.id ASC
         OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY

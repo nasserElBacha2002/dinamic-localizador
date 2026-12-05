@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { MarketingBlogArticle, MarketingBlogRevision } from "../../../types/marketing-blog";
+import {
+  blockReasonForInspectedEditorial,
+  canRunInspectedEditorialAction,
+  createInspectedSnapshotFromRevision,
+  deriveFormStateFromArticleDetail,
+  livePendingMatchesInspected,
+  revisionToMarketingBlogContent,
+  shouldMarkRemoteConflictWhileDirty,
+} from "./marketing-blog-editor-form";
+import {
+  canApproveAndPublish,
+  canSaveDraft,
+  canSubmitToReview,
+} from "./marketing-blog-ui";
+
+const sha = (n: number) => String(n).repeat(64);
+
+const revision = (overrides: Partial<MarketingBlogRevision> = {}): MarketingBlogRevision => ({
+  id: "rev-1",
+  articleId: "art-1",
+  revisionNumber: 1,
+  workflowStatus: "DRAFT",
+  title: "Título",
+  summary: null,
+  bodyMarkdown: "cuerpo",
+  heroImageObjectKey: null,
+  heroImageAlt: null,
+  metaTitle: null,
+  metaDescription: null,
+  contentSha256: sha(1),
+  authorUserId: null,
+  authorCredentialId: null,
+  submittedAt: null,
+  changesRequestedAt: null,
+  changesRequestedByUserId: null,
+  changesRequestNote: null,
+  approvedAt: null,
+  approvedByUserId: null,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+  ...overrides,
+});
+
+const article = (status: MarketingBlogArticle["publicationStatus"] = "DRAFT"): MarketingBlogArticle =>
+  ({
+    id: "art-1",
+    slug: "slug",
+    publicationStatus: status,
+    pendingRevisionId: "rev-1",
+    publishedRevisionId: null,
+  }) as MarketingBlogArticle;
+
+describe("marketing blog editor form sync", () => {
+  it("derives baseline and inspected snapshot from pending revision", () => {
+    const pending = revision();
+    const state = deriveFormStateFromArticleDetail({
+      article: article(),
+      pendingRevision: pending,
+      publishedRevision: null,
+    });
+    assert.equal(state.baselineSha, sha(1));
+    assert.deepEqual(state.content, revisionToMarketingBlogContent(pending));
+    assert.equal(state.inspected?.revisionId, "rev-1");
+  });
+
+  it("marks remote conflict when dirty and server sha diverges", () => {
+    assert.equal(shouldMarkRemoteConflictWhileDirty(sha(2), sha(1), true), true);
+    assert.equal(shouldMarkRemoteConflictWhileDirty(sha(1), sha(1), true), false);
+    assert.equal(shouldMarkRemoteConflictWhileDirty(sha(2), sha(1), false), false);
+  });
+
+  it("blocks editorial actions on conflict, dirty form, or live mismatch", () => {
+    const inspected = createInspectedSnapshotFromRevision(revision());
+    const live = revision({ contentSha256: sha(2) });
+
+    assert.equal(
+      blockReasonForInspectedEditorial({
+        remoteConflict: true,
+        isDirty: false,
+        inspected,
+        livePending: revision(),
+      })?.includes("conflicto"),
+      true,
+    );
+    assert.equal(
+      canRunInspectedEditorialAction({
+        remoteConflict: false,
+        isDirty: true,
+        inspected,
+        livePending: revision(),
+      }),
+      false,
+    );
+    assert.equal(livePendingMatchesInspected(live, inspected), false);
+    assert.equal(
+      canRunInspectedEditorialAction({
+        remoteConflict: false,
+        isDirty: false,
+        inspected,
+        livePending: live,
+      }),
+      false,
+    );
+    assert.equal(
+      canRunInspectedEditorialAction({
+        remoteConflict: false,
+        isDirty: false,
+        inspected,
+        livePending: revision(),
+      }),
+      true,
+    );
+  });
+
+  it("allows approve with inspected hash when clean and in review (no prior PATCH)", () => {
+    const pending = revision({ workflowStatus: "PENDING_REVIEW", contentSha256: sha(9) });
+    const editorialBase = {
+      isDirty: false,
+      isMutationPending: false,
+      remoteConflict: false,
+      inspectedMatchesLive: true,
+      article: article("DRAFT"),
+      inspectedWorkflowStatus: pending.workflowStatus,
+    };
+    assert.equal(canSubmitToReview(editorialBase), false);
+    assert.equal(
+      canApproveAndPublish({ ...editorialBase, isPublisher: true }),
+      true,
+    );
+  });
+
+  it("disables draft save for archived articles and approved-only workflow", () => {
+    assert.equal(
+      canSaveDraft({
+        isNew: false,
+        pendingRevision: revision({ workflowStatus: "APPROVED" }),
+        isMutationPending: false,
+        article: article("PUBLISHED"),
+      }),
+      false,
+    );
+    assert.equal(
+      canSaveDraft({
+        isNew: false,
+        pendingRevision: revision(),
+        isMutationPending: false,
+        article: article("ARCHIVED"),
+      }),
+      false,
+    );
+  });
+});

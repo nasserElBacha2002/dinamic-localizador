@@ -251,6 +251,13 @@ export const marketingBlogPublicationService = {
           },
         );
         await marketingBlogArticleRepository.setPendingRevision(transaction, article.id, revision.id);
+        const articleWithPending = await marketingBlogArticleRepository.findById(
+          article.id,
+          transaction,
+        );
+        if (!articleWithPending) {
+          throw new AppError(404, "MARKETING_BLOG_NOT_FOUND", "Artículo no encontrado.");
+        }
         if (idempotencyKey) {
           const recordResult = await marketingBlogIdempotencyRepository.recordDraftCreate(
             transaction,
@@ -272,7 +279,7 @@ export const marketingBlogPublicationService = {
           action: "ARTICLE_DRAFT_CREATED",
           actor: input.actor,
         });
-        return { article, revision };
+        return { article: articleWithPending, revision };
       } catch (error) {
         if (
           idempotencyKey &&
@@ -303,6 +310,7 @@ export const marketingBlogPublicationService = {
   async updateDraft(input: {
     revisionId: string;
     content: MarketingBlogRevisionContentInput;
+    expectedContentSha256: string;
     actor: MarketingBlogActor;
     transaction?: sql.Transaction;
   }): Promise<MarketingBlogRevision> {
@@ -335,6 +343,7 @@ export const marketingBlogPublicationService = {
         {
           revisionId: input.revisionId,
           content: input.content,
+          expectedContentSha256: input.expectedContentSha256,
         },
       );
       await insertAudit(transaction, {

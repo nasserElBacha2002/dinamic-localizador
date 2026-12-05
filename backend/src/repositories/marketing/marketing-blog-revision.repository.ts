@@ -92,6 +92,7 @@ export type MarketingBlogRevisionInsert = {
 export type MarketingBlogPrivateRevisionUpdate = {
   revisionId: string;
   content: MarketingBlogRevisionContentInput;
+  expectedContentSha256: string;
 };
 
 const computeContentSha256 = (content: MarketingBlogRevisionContentInput): string =>
@@ -219,11 +220,17 @@ const updatePrivateRevisionInTransaction = async (
     throw new Error("Published or approved revisions cannot be edited.");
   }
 
+  const expectedDigest = input.expectedContentSha256.trim().toLowerCase();
+  if (revision.contentSha256 !== expectedDigest) {
+    throw new Error("content hash mismatch STALE");
+  }
+
   const digest = computeContentSha256(input.content);
   const updateResult = await new sql.Request(transaction)
     .input("revisionId", sql.UniqueIdentifier, input.revisionId)
     .input("articleId", sql.UniqueIdentifier, revision.articleId)
     .input("publishedRevisionId", sql.UniqueIdentifier, article.publishedRevisionId)
+    .input("expectedDigest", sql.Char(64), expectedDigest)
     .input("title", sql.NVarChar(300), input.content.title)
     .input("summary", sql.NVarChar(1000), input.content.summary)
     .input("bodyMarkdown", sql.NVarChar(sql.MAX), input.content.bodyMarkdown)
@@ -248,10 +255,11 @@ const updatePrivateRevisionInTransaction = async (
         AND article_id = @articleId
         AND workflow_status IN (N'DRAFT', N'PENDING_REVIEW', N'CHANGES_REQUESTED')
         AND (@publishedRevisionId IS NULL OR id <> @publishedRevisionId)
+        AND content_sha256 = @expectedDigest
     `);
 
   if (updateResult.rowsAffected[0] !== 1) {
-    throw new Error("Published or approved revisions cannot be edited.");
+    throw new Error("content hash mismatch STALE");
   }
 
   const updated = await marketingBlogRevisionRepository.findById(input.revisionId, transaction);

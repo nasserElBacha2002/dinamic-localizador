@@ -20,6 +20,8 @@ import { marketingBlogIntegrationCredentialRepository } from "../repositories/ma
 import { marketingBlogIntegrationCredentialService } from "../services/marketing/marketing-blog-integration-credential.service";
 import { generateMarketingBlogIntegrationApiKey } from "../utils/marketing/marketing-blog-credential-crypto";
 import { getPool } from "../database/connection";
+import { marketingBlogArticleRepository } from "../repositories/marketing/marketing-blog-article.repository";
+import { marketingBlogRevisionRepository } from "../repositories/marketing/marketing-blog-revision.repository";
 import sql from "mssql";
 import { hashPassword, normalizeEmail } from "../utils/password";
 
@@ -178,6 +180,9 @@ describeDatabaseIntegration("marketing blog routes", () => {
     assert.equal(created.status, 201);
     const articleId = String((created.body.data as { article: { id: string } }).article.id);
     const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const createdDigest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
     const updated = await blogRequest(
       baseUrl,
       `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/draft`,
@@ -185,6 +190,7 @@ describeDatabaseIntegration("marketing blog routes", () => {
         method: "PATCH",
         apiKey: botApiKey,
         body: {
+          expectedContentSha256: createdDigest,
           content: {
             title: "T",
             summary: null,
@@ -474,6 +480,9 @@ describeDatabaseIntegration("marketing blog routes", () => {
     assert.equal(created.status, 201);
     const articleId = String((created.body.data as { article: { id: string } }).article.id);
     const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const idorDigest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
 
     const deniedGet = await blogRequest(
       baseUrl,
@@ -489,6 +498,7 @@ describeDatabaseIntegration("marketing blog routes", () => {
         method: "PATCH",
         apiKey: botBApiKey,
         body: {
+          expectedContentSha256: idorDigest,
           content: {
             title: "T",
             summary: null,
@@ -746,6 +756,9 @@ describeDatabaseIntegration("marketing blog routes", () => {
     assert.equal(created.status, 201);
     const articleId = String((created.body.data as { article: { id: string } }).article.id);
     const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const createdDigest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
 
     const rotate = await blogRequest(
       baseUrl,
@@ -762,6 +775,7 @@ describeDatabaseIntegration("marketing blog routes", () => {
         method: "PATCH",
         apiKey: botApiKey,
         body: {
+          expectedContentSha256: createdDigest,
           content: {
             title: "T",
             summary: null,
@@ -783,6 +797,7 @@ describeDatabaseIntegration("marketing blog routes", () => {
         method: "PATCH",
         apiKey: newApiKey,
         body: {
+          expectedContentSha256: createdDigest,
           content: {
             title: "T",
             summary: null,
@@ -799,6 +814,382 @@ describeDatabaseIntegration("marketing blog routes", () => {
     const revision = (updated.body.data as { revision: { bodyMarkdown: string } }).revision;
     assert.equal(revision.bodyMarkdown, "after-rotate");
     botApiKey = newApiKey;
+  });
+
+  it("F69 — bot creator cannot edit or submit after human opened a new draft on published article", async () => {
+    const slug = `f69-${randomUUID().slice(0, 8)}`;
+    const created = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      body: {
+        slug,
+        content: {
+          title: "T",
+          summary: null,
+          bodyMarkdown: "bot-published",
+          heroImageObjectKey: null,
+          heroImageAlt: null,
+          metaTitle: null,
+          metaDescription: null,
+        },
+      },
+    });
+    assert.equal(created.status, 201);
+    const articleId = String((created.body.data as { article: { id: string } }).article.id);
+    const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const digest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
+    await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/submit-review`,
+      { method: "POST", apiKey: botApiKey, body: { expectedContentSha256: digest } },
+    );
+    await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/approve-publish`,
+      { method: "POST", token: publisherToken, body: { expectedContentSha256: digest } },
+    );
+    const humanDraft = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/drafts`,
+      {
+        method: "POST",
+        token: platformToken,
+        body: {
+          content: {
+            title: "T",
+            summary: null,
+            bodyMarkdown: "human-draft",
+            heroImageObjectKey: null,
+            heroImageAlt: null,
+            metaTitle: null,
+            metaDescription: null,
+          },
+        },
+      },
+    );
+    assert.equal(humanDraft.status, 201);
+    const humanRevision = humanDraft.body.data as { id: string; contentSha256: string };
+    const humanRevisionId = String(humanRevision.id);
+    const humanDigest = String(humanRevision.contentSha256);
+    const deniedPatch = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${humanRevisionId}/draft`,
+      {
+        method: "PATCH",
+        apiKey: botApiKey,
+        body: {
+          expectedContentSha256: humanDigest,
+          content: {
+            title: "T",
+            summary: null,
+            bodyMarkdown: "bot-hijack",
+            heroImageObjectKey: null,
+            heroImageAlt: null,
+            metaTitle: null,
+            metaDescription: null,
+          },
+        },
+      },
+    );
+    assert.equal(deniedPatch.status, 403);
+    const deniedSubmit = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${humanRevisionId}/submit-review`,
+      { method: "POST", apiKey: botApiKey, body: { expectedContentSha256: humanDigest } },
+    );
+    assert.equal(deniedSubmit.status, 403);
+  });
+
+  it("F80 — idempotent replay omits private markdown for unauthorized historical revision", async () => {
+    const idempotencyKey = `f80-${randomUUID()}`;
+    const slug = `f80-${randomUUID().slice(0, 8)}`;
+    const body = {
+      slug,
+      content: {
+        title: "T",
+        summary: null,
+        bodyMarkdown: "secret-bot-body",
+        heroImageObjectKey: null,
+        heroImageAlt: null,
+        metaTitle: null,
+        metaDescription: null,
+      },
+    };
+    const created = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      idempotencyKey,
+      body,
+    });
+    const articleId = String((created.body.data as { article: { id: string } }).article.id);
+    const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const digest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
+    await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/submit-review`,
+      { method: "POST", apiKey: botApiKey, body: { expectedContentSha256: digest } },
+    );
+    await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/approve-publish`,
+      { method: "POST", token: publisherToken, body: { expectedContentSha256: digest } },
+    );
+    const humanDraft = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/drafts`,
+      {
+        method: "POST",
+        token: platformToken,
+        body: {
+          content: {
+            title: "T",
+            summary: null,
+            bodyMarkdown: "human-private-body",
+            heroImageObjectKey: null,
+            heroImageAlt: null,
+            metaTitle: null,
+            metaDescription: null,
+          },
+        },
+      },
+    );
+    assert.equal(humanDraft.status, 201);
+    const replay = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      idempotencyKey,
+      body,
+    });
+    assert.equal(replay.status, 201);
+    const replayRevision = (replay.body.data as { revision: Record<string, unknown> }).revision;
+    assert.equal(replayRevision.id, revisionId);
+    assert.equal(replayRevision.contentSha256, digest);
+    assert.equal("bodyMarkdown" in replayRevision, false);
+    assert.equal("title" in replayRevision, false);
+
+    const humanRevisionId = String((humanDraft.body.data as { id: string }).id);
+    const humanPendingDigest = String((humanDraft.body.data as { contentSha256: string }).contentSha256);
+    const deniedGet = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}`,
+      { apiKey: botApiKey },
+    );
+    assert.equal(deniedGet.status, 403);
+    const deniedPatch = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${humanRevisionId}/draft`,
+      {
+        method: "PATCH",
+        apiKey: botApiKey,
+        body: {
+          expectedContentSha256: humanPendingDigest,
+          content: {
+            title: "T",
+            summary: null,
+            bodyMarkdown: "leak",
+            heroImageObjectKey: null,
+            heroImageAlt: null,
+            metaTitle: null,
+            metaDescription: null,
+          },
+        },
+      },
+    );
+    assert.equal(deniedPatch.status, 403);
+
+    const humanDigest = humanPendingDigest;
+    await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${humanRevisionId}/submit-review`,
+      { method: "POST", token: platformToken, body: { expectedContentSha256: humanDigest } },
+    );
+    await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${humanRevisionId}/approve-publish`,
+      { method: "POST", token: publisherToken, body: { expectedContentSha256: humanDigest } },
+    );
+
+    const replayAfterSecondPublish = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      idempotencyKey,
+      body,
+    });
+    assert.equal(replayAfterSecondPublish.status, 201);
+    const replayAfterSecondRevision = (
+      replayAfterSecondPublish.body.data as { revision: Record<string, unknown> }
+    ).revision;
+    assert.equal(replayAfterSecondRevision.id, revisionId);
+    assert.equal(replayAfterSecondRevision.contentSha256, digest);
+    assert.equal("bodyMarkdown" in replayAfterSecondRevision, false);
+    assert.equal("title" in replayAfterSecondRevision, false);
+  });
+
+  it("F74 — bot create POST pendingRevisionId matches GET and database", async () => {
+    const slug = `f74-${randomUUID().slice(0, 8)}`;
+    const created = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      body: {
+        slug,
+        content: {
+          title: "T",
+          summary: null,
+          bodyMarkdown: "f74",
+          heroImageObjectKey: null,
+          heroImageAlt: null,
+          metaTitle: null,
+          metaDescription: null,
+        },
+      },
+    });
+    assert.equal(created.status, 201);
+    const data = created.body.data as {
+      article: { id: string; pendingRevisionId: string | null };
+      revision: { id: string };
+    };
+    assert.equal(data.article.pendingRevisionId, data.revision.id);
+    const fromDb = await marketingBlogArticleRepository.findById(data.article.id);
+    assert.equal(fromDb?.pendingRevisionId, data.revision.id);
+    const got = await blogRequest(baseUrl, `/api/platform/marketing/blog/articles/${data.article.id}`, {
+      apiKey: botApiKey,
+    });
+    assert.equal(got.status, 200);
+    const gotArticle = (got.body.data as { article: { pendingRevisionId: string | null } }).article;
+    assert.equal(gotArticle.pendingRevisionId, data.revision.id);
+  });
+
+  it("F66 — idempotent bot create hides stale pending after publish over HTTP", async () => {
+    const idempotencyKey = `http-idem-${randomUUID()}`;
+    const slug = `idem-http-${randomUUID().slice(0, 8)}`;
+    const body = {
+      slug,
+      content: {
+        title: "T",
+        summary: null,
+        bodyMarkdown: "idem-http",
+        heroImageObjectKey: null,
+        heroImageAlt: null,
+        metaTitle: null,
+        metaDescription: null,
+      },
+    };
+    const created = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      idempotencyKey,
+      body,
+    });
+    assert.equal(created.status, 201);
+    const articleId = String((created.body.data as { article: { id: string } }).article.id);
+    const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const digest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
+    await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/submit-review`,
+      { method: "POST", apiKey: botApiKey, body: { expectedContentSha256: digest } },
+    );
+    const approve = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/approve-publish`,
+      { method: "POST", token: publisherToken, body: { expectedContentSha256: digest } },
+    );
+    assert.equal(approve.status, 200);
+    const fromDbPublished = await marketingBlogArticleRepository.findById(articleId);
+    assert.equal(fromDbPublished?.publicationStatus, "PUBLISHED");
+    assert.equal(fromDbPublished?.publishedRevisionId, revisionId);
+    assert.equal(fromDbPublished?.pendingRevisionId, null);
+
+    const newDraft = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/drafts`,
+      {
+        method: "POST",
+        apiKey: botApiKey,
+        body: {
+          content: {
+            title: "T",
+            summary: null,
+            bodyMarkdown: "after-publish",
+            heroImageObjectKey: null,
+            heroImageAlt: null,
+            metaTitle: null,
+            metaDescription: null,
+          },
+        },
+      },
+    );
+    assert.equal(newDraft.status, 201);
+    const newRevisionId = String((newDraft.body.data as { revision: { id: string } }).revision.id);
+
+    const replay = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      idempotencyKey,
+      body,
+    });
+    assert.equal(replay.status, 201);
+    const replayData = replay.body.data as {
+      article: { pendingRevisionId: string | null; publishedRevisionId: string | null };
+      revision: { id: string };
+    };
+    assert.equal(replayData.article.pendingRevisionId, newRevisionId);
+    assert.equal(replayData.article.publishedRevisionId, revisionId);
+    assert.equal(replayData.revision.id, revisionId);
+    assert.equal(replayData.revision.contentSha256, digest);
+  });
+
+  it("F70 — rejects unknown nested content fields on draft update", async () => {
+    const slug = `strict-nested-${randomUUID().slice(0, 8)}`;
+    const created = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      apiKey: botApiKey,
+      body: {
+        slug,
+        content: {
+          title: "T",
+          summary: null,
+          bodyMarkdown: "x",
+          heroImageObjectKey: null,
+          heroImageAlt: null,
+          metaTitle: null,
+          metaDescription: null,
+        },
+      },
+    });
+    const articleId = String((created.body.data as { article: { id: string } }).article.id);
+    const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const strictDigest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
+    const invalid = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/draft`,
+      {
+        method: "PATCH",
+        apiKey: botApiKey,
+        body: {
+          expectedContentSha256: strictDigest,
+          content: {
+            title: "T",
+            summary: null,
+            bodyMarkdown: "x",
+            heroImageObjectKey: null,
+            heroImageAlt: null,
+            metaTitle: null,
+            metaDescription: null,
+            authorUserId: platformAdminId,
+          },
+        },
+      },
+    );
+    assert.equal(invalid.status, 400);
   });
 
   it("F61 — rejects unknown payload fields on draft create", async () => {
@@ -820,5 +1211,115 @@ describeDatabaseIntegration("marketing blog routes", () => {
       },
     });
     assert.equal(invalid.status, 400);
+  });
+
+  it("phase 4 — capabilities reflects publisher flag for human gestor", async () => {
+    const publisherCaps = await blogRequest(
+      baseUrl,
+      "/api/platform/marketing/blog/capabilities",
+      { token: publisherToken },
+    );
+    assert.equal(publisherCaps.status, 200);
+    const publisherData = publisherCaps.body.data as { isPublisher: boolean };
+    assert.equal(publisherData.isPublisher, true);
+
+    const nonPublisherCaps = await blogRequest(
+      baseUrl,
+      "/api/platform/marketing/blog/capabilities",
+      { token: nonPublisherAdminToken },
+    );
+    assert.equal(nonPublisherCaps.status, 200);
+    const nonPublisherData = nonPublisherCaps.body.data as { isPublisher: boolean };
+    assert.equal(nonPublisherData.isPublisher, false);
+  });
+
+  it("F83 — stale draft PATCH is rejected without persisting changes", async () => {
+    const slug = `stale-patch-${randomUUID().slice(0, 8)}`;
+    const created = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      token: platformToken,
+      body: {
+        slug,
+        content: {
+          title: "T",
+          summary: null,
+          bodyMarkdown: "v1",
+          heroImageObjectKey: null,
+          heroImageAlt: null,
+          metaTitle: null,
+          metaDescription: null,
+        },
+      },
+    });
+    assert.equal(created.status, 201);
+    const articleId = String((created.body.data as { article: { id: string } }).article.id);
+    const revisionId = String((created.body.data as { revision: { id: string } }).revision.id);
+    const digest = String(
+      (created.body.data as { revision: { contentSha256: string } }).revision.contentSha256,
+    );
+    const stale = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles/${articleId}/revisions/${revisionId}/draft`,
+      {
+        method: "PATCH",
+        token: platformToken,
+        body: {
+          expectedContentSha256: "f".repeat(64),
+          content: {
+            title: "T",
+            summary: null,
+            bodyMarkdown: "should-not-save",
+            heroImageObjectKey: null,
+            heroImageAlt: null,
+            metaTitle: null,
+            metaDescription: null,
+          },
+        },
+      },
+    );
+    assert.equal(stale.status, 409);
+    const fromDb = await marketingBlogRevisionRepository.findById(revisionId);
+    assert.equal(fromDb?.bodyMarkdown, "v1");
+  });
+
+  it("phase 4 — human list filters by publicationStatus", async () => {
+    const slug = `filter-pub-${randomUUID().slice(0, 8)}`;
+    const created = await blogRequest(baseUrl, "/api/platform/marketing/blog/articles", {
+      method: "POST",
+      token: platformToken,
+      body: {
+        slug,
+        content: {
+          title: "Filtro",
+          summary: null,
+          bodyMarkdown: "cuerpo",
+          heroImageObjectKey: null,
+          heroImageAlt: null,
+          metaTitle: null,
+          metaDescription: null,
+        },
+      },
+    });
+    assert.equal(created.status, 201);
+    const listedDraft = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles?publicationStatus=DRAFT&slugPrefix=${encodeURIComponent(slug)}`,
+      { token: platformToken },
+    );
+    assert.equal(listedDraft.status, 200);
+    const draftData = listedDraft.body.data as { items: { slug: string }[]; total: number };
+    assert.ok(draftData.items.some((item) => item.slug === slug));
+
+    const listedPublished = await blogRequest(
+      baseUrl,
+      `/api/platform/marketing/blog/articles?publicationStatus=PUBLISHED&slugPrefix=${encodeURIComponent(slug)}`,
+      { token: platformToken },
+    );
+    assert.equal(listedPublished.status, 200);
+    const publishedData = listedPublished.body.data as { items: { slug: string }[]; total: number };
+    assert.equal(
+      publishedData.items.some((item) => item.slug === slug),
+      false,
+    );
   });
 });

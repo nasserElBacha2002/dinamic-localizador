@@ -9,9 +9,26 @@ import {
 } from "../../utils/marketing/marketing-blog-credential-crypto";
 import { marketingBlogHumanActor } from "../../types/marketing-blog-actor";
 import { rollbackTransactionSafely } from "../../utils/sql-transaction";
+import { assertMarketingBlogIntegrationApiEnabled } from "../../utils/marketing/marketing-blog-integration-api";
 import { marketingBlogAuthzService } from "./marketing-blog-authz.service";
 
+const resolveCredentialStatus = (row: {
+  active: boolean;
+  revokedAt: string | null;
+  expiresAt: string | null;
+}): "ACTIVE" | "EXPIRED" | "REVOKED" => {
+  if (!row.active || row.revokedAt) {
+    return "REVOKED";
+  }
+  if (row.expiresAt && new Date(row.expiresAt).getTime() <= Date.now()) {
+    return "EXPIRED";
+  }
+  return "ACTIVE";
+};
+
 export const marketingBlogIntegrationCredentialService = {
+  resolveStatus: resolveCredentialStatus,
+
   async list(actorUserId: string) {
     await marketingBlogAuthzService.assertHumanPlatformEditor(marketingBlogHumanActor(actorUserId));
     const rows = await marketingBlogIntegrationCredentialRepository.list();
@@ -25,6 +42,7 @@ export const marketingBlogIntegrationCredentialService = {
       revokedAt: row.revokedAt,
       expiresAt: row.expiresAt,
       rotatedFromCredentialId: row.rotatedFromCredentialId,
+      status: resolveCredentialStatus(row),
     }));
   },
 
@@ -36,6 +54,7 @@ export const marketingBlogIntegrationCredentialService = {
     await marketingBlogAuthzService.assertHumanPlatformEditor(
       marketingBlogHumanActor(input.actorUserId),
     );
+    assertMarketingBlogIntegrationApiEnabled();
     const generated = generateMarketingBlogIntegrationApiKey();
     const credential = await marketingBlogIntegrationCredentialRepository.insert({
       name: input.name.trim(),
@@ -72,6 +91,7 @@ export const marketingBlogIntegrationCredentialService = {
     await marketingBlogAuthzService.assertHumanPlatformEditor(
       marketingBlogHumanActor(input.actorUserId),
     );
+    assertMarketingBlogIntegrationApiEnabled();
 
     const generated = generateMarketingBlogIntegrationApiKey();
     const pool = getPool();
@@ -103,7 +123,14 @@ export const marketingBlogIntegrationCredentialService = {
           keyPrefix: generated.keyPrefix,
           keyHash: generated.keyHash,
           createdByUserId: input.actorUserId,
-          expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+          expiresAt:
+            input.expiresAt === undefined
+              ? previous.expiresAt
+                ? new Date(previous.expiresAt)
+                : null
+              : input.expiresAt
+                ? new Date(input.expiresAt)
+                : null,
           rotatedFromCredentialId: previous.id,
           integrationIdentityId: previous.integrationIdentityId,
         },
@@ -125,6 +152,7 @@ export const marketingBlogIntegrationCredentialService = {
   async authenticateRawApiKey(
     rawKey: string,
   ): Promise<{ credentialId: string; integrationIdentityId: string }> {
+    assertMarketingBlogIntegrationApiEnabled();
     const parsed = parseMarketingBlogIntegrationApiKey(rawKey);
     if (!parsed) {
       throw new AppError(401, "UNAUTHORIZED", "Credencial de integración inválida.");

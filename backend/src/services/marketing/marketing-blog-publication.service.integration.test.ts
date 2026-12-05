@@ -109,6 +109,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     await marketingBlogPublicationService.updateDraft({
       revisionId: revision.id,
       content: content("edited-while-locked"),
+      expectedContentSha256: digest,
       actor,
       transaction: tx,
     });
@@ -217,6 +218,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     await marketingBlogPublicationService.updateDraft({
       revisionId: pending.id,
       content: content("pending-body-edited"),
+      expectedContentSha256: pending.contentSha256,
       actor,
     });
 
@@ -439,6 +441,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     const edited = await marketingBlogPublicationService.updateDraft({
       revisionId: revision.id,
       content: content("flow-fixed"),
+      expectedContentSha256: revision.contentSha256,
       actor,
     });
     digest = edited.contentSha256;
@@ -508,6 +511,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
         marketingBlogPublicationService.updateDraft({
           revisionId: randomUUID(),
           content: content("nope"),
+          expectedContentSha256: "0".repeat(64),
           actor,
         }),
       (error: unknown) => {
@@ -533,6 +537,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
         marketingBlogPublicationService.updateDraft({
           revisionId: revision.id,
           content: content("blocked"),
+          expectedContentSha256: revision.contentSha256,
           actor,
         }),
       (error: unknown) => {
@@ -617,6 +622,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
         await marketingBlogPublicationService.updateDraft({
           revisionId: revision.id,
           content: content("held-edit"),
+          expectedContentSha256: digest,
           actor,
           transaction: holdTx,
         });
@@ -650,6 +656,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
           marketingBlogPublicationService.updateDraft({
             revisionId: revision.id,
             content: content("too-late-edit"),
+            expectedContentSha256: digest,
             actor,
           }),
         (error: unknown) => {
@@ -719,10 +726,90 @@ describeDatabaseIntegration("marketing blog publication service", () => {
       assert.equal(rejected.length, 1);
     };
 
+    const approveAcquiresLockBeforeEdit = async () => {
+      const { article, revision, digest } = await setup();
+      const dedicated = await createDedicatedDatabaseConnection();
+      try {
+        const holdTx = new sql.Transaction(dedicated);
+        await holdTx.begin();
+        await new sql.Request(holdTx)
+          .input("articleId", sql.UniqueIdentifier, article.id)
+          .query(`
+            SELECT TOP 1 id
+            FROM dbo.marketing_blog_articles WITH (UPDLOCK, ROWLOCK)
+            WHERE id = @articleId
+          `);
+        const approvePromise = marketingBlogPublicationService.approveAndPublishRevision({
+          articleId: article.id,
+          revisionId: revision.id,
+          expectedContentSha256: digest,
+          approver: actor,
+        });
+        const editPromise = marketingBlogPublicationService.updateDraft({
+          revisionId: revision.id,
+          content: content("race-edit-during-approve"),
+          expectedContentSha256: digest,
+          actor,
+        });
+        await holdTx.commit();
+        await approvePromise;
+        await assert.rejects(editPromise, (error: unknown) => {
+          assert.ok(error instanceof AppError);
+          assert.ok(
+            error.code === "MARKETING_BLOG_STALE_REVISION" ||
+              error.code === "MARKETING_BLOG_OBSOLETE_REVISION" ||
+              error.code === "MARKETING_BLOG_INVALID_TRANSITION",
+          );
+          return true;
+        });
+      } finally {
+        await dedicated.close();
+      }
+    };
+
     await editHoldsApproveOnDedicatedConnection();
+    await approveAcquiresLockBeforeEdit();
     await approveCompletesBeforeStaleEdit();
     await doubleApprove();
     await concurrentDrafts();
+  });
+
+  it("F83 — stale draft PATCH does not append success audit entry", async () => {
+    const pool = getPool();
+    const userId = await resolveAnyActiveUserId(pool);
+    const slug = `stale-audit-${randomUUID().slice(0, 8)}`;
+    const actor = marketingBlogHumanActor(userId);
+    const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: content("stale-audit"),
+      actor,
+    });
+    const before = await marketingBlogActionLogRepository.listByArticle(article.id, {
+      limit: 50,
+      offset: 0,
+    });
+    await assert.rejects(
+      () =>
+        marketingBlogPublicationService.updateDraft({
+          revisionId: revision.id,
+          content: content("nope"),
+          expectedContentSha256: "0".repeat(64),
+          actor,
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.code, "MARKETING_BLOG_STALE_REVISION");
+        return true;
+      },
+    );
+    const after = await marketingBlogActionLogRepository.listByArticle(article.id, {
+      limit: 50,
+      offset: 0,
+    });
+    assert.equal(
+      after.items.filter((row) => row.result === "SUCCESS" && row.action === "REVISION_DRAFT_UPDATED").length,
+      before.items.filter((row) => row.result === "SUCCESS" && row.action === "REVISION_DRAFT_UPDATED").length,
+    );
   });
 
   it("audit entries reference revisions without storing version snapshots (F30)", async () => {
@@ -738,6 +825,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
     await marketingBlogPublicationService.updateDraft({
       revisionId: revision.id,
       content: content("audit-v2"),
+      expectedContentSha256: revision.contentSha256,
       actor,
     });
     const logs = await marketingBlogActionLogRepository.listByArticle(article.id, {

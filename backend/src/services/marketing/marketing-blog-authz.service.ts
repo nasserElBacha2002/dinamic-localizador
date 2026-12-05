@@ -69,6 +69,13 @@ const botCanAccessArticle = async (
 };
 
 export const marketingBlogAuthzService = {
+  async canBotAccessArticle(
+    actor: Extract<MarketingBlogActor, { kind: "credential" }>,
+    article: MarketingBlogArticle,
+  ): Promise<boolean> {
+    return botCanAccessArticle(actor, article);
+  },
+
   isPublisher(userId: string): boolean {
     const configured = (
       process.env.MARKETING_BLOG_PUBLISHER_USER_ID?.trim() ||
@@ -143,11 +150,11 @@ export const marketingBlogAuthzService = {
     }
     if (actor.kind === "user") {
       await marketingBlogAuthzService.assertHumanPlatformEditor(actor);
-    } else {
-      await marketingBlogAuthzService.assertBotActor(actor);
-      if (!(await botCanAccessArticle(actor, article))) {
-        throw new AppError(403, "FORBIDDEN", "No tiene acceso a este borrador.");
-      }
+      return;
+    }
+    await marketingBlogAuthzService.assertBotActor(actor);
+    if (!(await botCanAccessArticle(actor, article))) {
+      throw new AppError(403, "FORBIDDEN", "No tiene acceso a este borrador.");
     }
     if (!(await revisionAuthoredByActor(revision, actor))) {
       throw new AppError(403, "FORBIDDEN", "No puede modificar revisiones de otro actor.");
@@ -209,8 +216,11 @@ export const marketingBlogAuthzService = {
       try {
         await marketingBlogAuthzService.assertBotCanViewRevision(actor, article, revision);
         return revision;
-      } catch {
-        return null;
+      } catch (error) {
+        if (error instanceof AppError && error.statusCode === 403) {
+          return null;
+        }
+        throw error;
       }
     };
 

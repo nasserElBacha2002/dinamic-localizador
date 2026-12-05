@@ -169,11 +169,8 @@ describe("consent mode de la app", () => {
     assert.equal(document.cookie.includes("_ga"), false);
     assert.equal(document.cookie.includes("_gcl_"), false);
     assert.equal(document.cookie.includes("dop_session=keep"), true);
-    const preferences = document.getElementById("dop-cookie-preferences");
-    assert.equal(preferences?.hidden, false);
-    preferences?.click();
-    assert.equal(document.getElementById("dop-cookie-banner")?.hidden, false);
-    assert.equal(document.getElementById("dop-cookie-preferences")?.hidden, true);
+    assert.equal(document.getElementById("dop-cookie-preferences"), null);
+    assert.equal(document.getElementById("dop-cookie-banner")?.hidden, true);
   });
 
   it("el shell inyecta el snippet una sola vez y arranca el consentimiento antes de la app", () => {

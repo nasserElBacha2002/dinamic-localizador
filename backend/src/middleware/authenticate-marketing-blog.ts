@@ -3,6 +3,7 @@ import { AppError } from "../errors/app-error";
 import { authService, isSessionValid } from "../services/identity/auth.service";
 import { userRepository } from "../repositories/identity/user.repository";
 import { marketingBlogIntegrationCredentialService } from "../services/marketing/marketing-blog-integration-credential.service";
+import { assertMarketingBlogIntegrationApiEnabled } from "../utils/marketing/marketing-blog-integration-api";
 import {
   marketingBlogCredentialActor,
   marketingBlogHumanActor,
@@ -45,6 +46,7 @@ export const authenticateMarketingBlog = (
     try {
       const integrationKey = readIntegrationKey(req);
       if (integrationKey) {
+        assertMarketingBlogIntegrationApiEnabled();
         const auth = await marketingBlogIntegrationCredentialService.authenticateRawApiKey(
           integrationKey,
         );

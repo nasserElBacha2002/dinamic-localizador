@@ -1,0 +1,686 @@
+import {
+  Alert,
+  Button,
+  Card,
+  Grid,
+  Group,
+  Stack,
+  Tabs,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useCallback, useMemo, useState } from "react";
+import { Link as RouterLink, useNavigate, useParams } from "react-router";
+import { ErrorState, LoadingState, PageHeader, PaginationControls } from "../../../design-system";
+import { useAuth } from "../../../hooks/useAuth";
+import {
+  useMarketingBlogActionLogs,
+  useMarketingBlogArticle,
+  useMarketingBlogCapabilities,
+  useMarketingBlogMutations,
+  useMarketingBlogRevisions,
+} from "../../../hooks/useMarketingBlog";
+import type { MarketingBlogContentInput } from "../../../types/marketing-blog";
+import { getApiErrorCode, getApiErrorMessage } from "../../../utils/errors";
+import { formatDateTime } from "../../../utils/dates";
+import { renderSanitizedMarkdownPreview } from "../../../utils/sanitize-markdown-preview";
+import {
+  actionLogResultLabel,
+  blockReasonIfDirty,
+  canApproveAndPublish,
+  canArchiveArticle,
+  canRequestEditorialChanges,
+  canSaveDraft,
+  canShowPublisherActions,
+  canStartDraftFromPublished,
+  canSubmitToReview,
+  canUnpublishArticle,
+  isStaleRevisionError,
+  workflowStatusLabel,
+} from "./marketing-blog-ui";
+import {
+  MARKETING_BLOG_RELOAD_CONFIRM_MESSAGE,
+  blockReasonForInspectedEditorial,
+  deriveFormStateFromArticleDetail,
+  emptyMarketingBlogContent,
+  hasUnsavedDraftChanges,
+  isMarketingBlogFormFieldsDisabled,
+  livePendingMatchesInspected,
+  type MarketingBlogInspectedSnapshot,
+  shouldMarkRemoteConflictWhileDirty,
+  canRunInspectedEditorialAction,
+} from "./marketing-blog-editor-form";
+
+const HISTORY_PAGE_SIZE = 10;
+const REVISIONS_PAGE_SIZE = 8;
+
+export function MarketingBlogArticleEditorPage() {
+  const { articleId } = useParams<{ articleId: string }>();
+  const isNew = articleId === "new";
+  const { user } = useAuth();
+  const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
+  const detail = useMarketingBlogArticle(isNew ? undefined : articleId, isPlatformAdmin);
+
+  if (!isPlatformAdmin) {
+    return <ErrorState message="Solo un superadministrador de plataforma puede gestionar el blog." />;
+  }
+
+  if (!isNew && detail.isLoading) {
+    return <LoadingState message="Cargando artículo..." />;
+  }
+
+  if (!isNew && detail.isError) {
+    return <ErrorState message={getApiErrorMessage(detail.error)} />;
+  }
+
+  return (
+    <MarketingBlogArticleEditorWorkspace
+      key={articleId ?? "new"}
+      articleId={articleId}
+      isNew={isNew}
+      detail={detail}
+      isPlatformAdmin={isPlatformAdmin}
+    />
+  );
+}
+
+type WorkspaceProps = {
+  articleId: string | undefined;
+  isNew: boolean;
+  detail: ReturnType<typeof useMarketingBlogArticle>;
+  isPlatformAdmin: boolean;
+};
+
+function MarketingBlogArticleEditorWorkspace({
+  articleId,
+  isNew,
+  detail,
+  isPlatformAdmin,
+}: WorkspaceProps) {
+  const navigate = useNavigate();
+  const caps = useMarketingBlogCapabilities(isPlatformAdmin);
+  const [logsOffset, setLogsOffset] = useState(0);
+  const [revisionsOffset, setRevisionsOffset] = useState(0);
+  const logs = useMarketingBlogActionLogs(
+    isNew ? undefined : articleId,
+    { limit: HISTORY_PAGE_SIZE, offset: logsOffset },
+    isPlatformAdmin,
+  );
+  const revisions = useMarketingBlogRevisions(
+    isNew ? undefined : articleId,
+    { limit: REVISIONS_PAGE_SIZE, offset: revisionsOffset },
+    isPlatformAdmin,
+  );
+  const mutations = useMarketingBlogMutations();
+
+  const [slug, setSlug] = useState("");
+  const [dirtyContent, setDirtyContent] = useState<MarketingBlogContentInput | null>(null);
+  const [forceRemoteConflict, setForceRemoteConflict] = useState(false);
+  const [changesNote, setChangesNote] = useState("");
+  const [frozenInspected, setFrozenInspected] = useState<MarketingBlogInspectedSnapshot | null>(null);
+
+  const pendingRevision = detail.data?.pendingRevision ?? null;
+  const publishedRevision = detail.data?.publishedRevision ?? null;
+  const article = detail.data?.article;
+
+  const serverForm = useMemo(
+    () => (detail.data ? deriveFormStateFromArticleDetail(detail.data) : null),
+    [detail.data],
+  );
+
+  const content = dirtyContent ?? serverForm?.content ?? emptyMarketingBlogContent();
+  const baselineContent = serverForm?.baselineContent ?? null;
+  const baselineSha = serverForm?.baselineSha ?? null;
+  const isDirty = hasUnsavedDraftChanges(content, baselineContent);
+  const inspectedSnapshot = isDirty ? frozenInspected : serverForm?.inspected ?? null;
+
+  const isMutationPending =
+    mutations.createDraft.isPending ||
+    mutations.updateDraft.isPending ||
+    mutations.startDraft.isPending ||
+    mutations.submitReview.isPending ||
+    mutations.requestChanges.isPending ||
+    mutations.approve.isPending ||
+    mutations.unpublish.isPending ||
+    mutations.archive.isPending;
+
+  const computedRemoteConflict = shouldMarkRemoteConflictWhileDirty(
+    pendingRevision?.contentSha256,
+    baselineSha,
+    isDirty,
+  );
+  const remoteConflict = forceRemoteConflict || computedRemoteConflict;
+
+  const isPublisher = Boolean(caps.data?.isPublisher);
+  const inspectedMatchesLive = livePendingMatchesInspected(pendingRevision, inspectedSnapshot);
+  const inspectedWorkflowStatus = inspectedSnapshot?.workflowStatus ?? null;
+
+  const patchContent = (updater: (prev: MarketingBlogContentInput) => MarketingBlogContentInput) => {
+    if (dirtyContent === null) {
+      setFrozenInspected(serverForm?.inspected ?? null);
+    }
+    setDirtyContent((prev) => {
+      const base = prev ?? serverForm?.content ?? emptyMarketingBlogContent();
+      return updater(base);
+    });
+  };
+
+  const applyDetailToLocalState = useCallback(() => {
+    setDirtyContent(null);
+    setFrozenInspected(null);
+    setForceRemoteConflict(false);
+  }, []);
+
+  const reloadFromServer = useCallback(async () => {
+    if (isDirty) {
+      const confirmed = window.confirm(MARKETING_BLOG_RELOAD_CONFIRM_MESSAGE);
+      if (!confirmed) {
+        return;
+      }
+    }
+    const result = await detail.refetch();
+    if (result.isError || !result.data) {
+      setForceRemoteConflict(true);
+      notifications.show({
+        color: "red",
+        message: getApiErrorMessage(result.error) ?? "No se pudo recargar la revisión.",
+      });
+      return;
+    }
+    applyDetailToLocalState();
+  }, [applyDetailToLocalState, detail, isDirty]);
+
+  const previewHtml = useMemo(
+    () => renderSanitizedMarkdownPreview(content.bodyMarkdown),
+    [content.bodyMarkdown],
+  );
+
+  const notifyEditorialBlock = () => {
+    const reason =
+      blockReasonForInspectedEditorial({
+        remoteConflict,
+        isDirty,
+        inspected: inspectedSnapshot,
+        livePending: pendingRevision,
+      }) ?? blockReasonIfDirty(isDirty);
+    notifications.show({
+      color: "orange",
+      message: reason ?? "No se puede ejecutar la acción.",
+    });
+  };
+
+  const saveContent = async () => {
+    if (isMutationPending) {
+      return;
+    }
+    if (isNew) {
+      try {
+        const created = await mutations.createDraft.mutateAsync({ slug: slug.trim(), content });
+        notifications.show({ color: "green", message: "Borrador creado." });
+        navigate(`/platform/marketing/blog/articles/${created.article.id}`, { replace: true });
+      } catch (error) {
+        notifications.show({ color: "red", message: getApiErrorMessage(error) });
+      }
+      return;
+    }
+    if (!article || !pendingRevision || baselineSha === null) {
+      return;
+    }
+    try {
+      await mutations.updateDraft.mutateAsync({
+        articleId: article.id,
+        revisionId: pendingRevision.id,
+        expectedContentSha256: baselineSha,
+        content,
+      });
+      applyDetailToLocalState();
+      await detail.refetch();
+      notifications.show({ color: "green", message: "Borrador actualizado." });
+    } catch (error) {
+      const code = getApiErrorCode(error);
+      if (isStaleRevisionError(code)) {
+        setForceRemoteConflict(true);
+      }
+      notifications.show({ color: "red", message: getApiErrorMessage(error) });
+    }
+  };
+
+  const runInspectAction = async (runner: () => Promise<void>) => {
+    if (isMutationPending) {
+      return;
+    }
+    if (
+      !canRunInspectedEditorialAction({
+        remoteConflict,
+        isDirty,
+        inspected: inspectedSnapshot,
+        livePending: pendingRevision,
+      })
+    ) {
+      notifyEditorialBlock();
+      return;
+    }
+    try {
+      await runner();
+    } catch (error) {
+      const code = getApiErrorCode(error);
+      if (isStaleRevisionError(code)) {
+        setForceRemoteConflict(true);
+      }
+      notifications.show({ color: "red", message: getApiErrorMessage(error) });
+    }
+  };
+
+  const startDraftFromPublished = async () => {
+    if (isMutationPending || !article) {
+      return;
+    }
+    const base = publishedRevision
+      ? deriveFormStateFromArticleDetail({
+          article,
+          pendingRevision: null,
+          publishedRevision,
+        }).content
+      : content;
+    try {
+      await mutations.startDraft.mutateAsync({ articleId: article.id, content: base });
+      notifications.show({ color: "green", message: "Nuevo borrador iniciado." });
+    } catch (error) {
+      notifications.show({ color: "red", message: getApiErrorMessage(error) });
+    }
+  };
+
+  const saveEnabled = canSaveDraft({ isNew, pendingRevision, isMutationPending, article });
+  const formFieldsDisabled = isMarketingBlogFormFieldsDisabled({
+    isNew,
+    isMutationPending,
+    draftEditable: saveEnabled,
+  });
+  const editorialBase = {
+    isDirty,
+    isMutationPending,
+    remoteConflict,
+    inspectedMatchesLive,
+    article,
+    inspectedWorkflowStatus,
+  };
+  const submitEnabled = canSubmitToReview(editorialBase);
+  const changesEnabled = canRequestEditorialChanges(editorialBase);
+  const approveEnabled = canApproveAndPublish({ ...editorialBase, isPublisher });
+  const newDraftEnabled = canStartDraftFromPublished({
+    article,
+    pendingRevision,
+    publishedRevision,
+    isMutationPending,
+    remoteConflict,
+    isDirty,
+  });
+
+  const saveButtonLoading = isNew ? mutations.createDraft.isPending : mutations.updateDraft.isPending;
+
+  return (
+    <Stack gap="md">
+      <PageHeader
+        title={isNew ? "Nuevo artículo" : `Artículo: ${article?.slug ?? ""}`}
+        description="Edite el borrador pendiente sin alterar el contenido publicado hasta aprobar."
+        action={
+          <Button component={RouterLink} to="/platform/marketing/blog" variant="default">
+            Volver al listado
+          </Button>
+        }
+      />
+      {remoteConflict ? (
+        <Alert color="orange" title="Conflicto de revisión">
+          <Stack gap="xs">
+            <Text size="sm">La revisión cambió en el servidor. Recargá para alinear el formulario.</Text>
+            <Button size="xs" variant="light" onClick={() => void reloadFromServer()}>
+              Recargar revisión
+            </Button>
+          </Stack>
+        </Alert>
+      ) : null}
+      {isDirty ? (
+        <Alert color="yellow">Tenés cambios locales sin guardar.</Alert>
+      ) : null}
+      {!inspectedMatchesLive && inspectedSnapshot && pendingRevision && !remoteConflict && !isDirty ? (
+        <Alert color="orange" title="Revisión desalineada">
+          <Text size="sm">
+            La revisión vigente cambió. Recargá el artículo antes de acciones editoriales.
+          </Text>
+        </Alert>
+      ) : null}
+      <Grid>
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <Card withBorder p="md">
+            <Stack gap="sm">
+              {isNew ? (
+                <TextInput
+                  label="Slug"
+                  description="Solo minúsculas, números y guiones."
+                  value={slug}
+                  onChange={(event) => setSlug(event.currentTarget.value)}
+                  required
+                  disabled={formFieldsDisabled}
+                />
+              ) : (
+                <Text size="sm" c="dimmed">
+                  Slug: <strong>{article?.slug}</strong>
+                </Text>
+              )}
+              <TextInput
+                label="Título"
+                value={content.title}
+                onChange={(event) => patchContent((prev) => ({ ...prev, title: event.currentTarget.value }))}
+                required
+                disabled={formFieldsDisabled}
+              />
+              <Textarea
+                label="Resumen"
+                value={content.summary ?? ""}
+                onChange={(event) =>
+                  patchContent((prev) => ({ ...prev, summary: event.currentTarget.value || null }))
+                }
+                disabled={formFieldsDisabled}
+              />
+              <Tabs defaultValue="edit">
+                <Tabs.List>
+                  <Tabs.Tab value="edit">Markdown</Tabs.Tab>
+                  <Tabs.Tab value="preview">Vista previa</Tabs.Tab>
+                </Tabs.List>
+                <Tabs.Panel value="edit" pt="sm">
+                  <Textarea
+                    label="Cuerpo"
+                    minRows={14}
+                    value={content.bodyMarkdown}
+                    onChange={(event) =>
+                      patchContent((prev) => ({ ...prev, bodyMarkdown: event.currentTarget.value }))
+                    }
+                    required
+                    disabled={formFieldsDisabled}
+                  />
+                </Tabs.Panel>
+                <Tabs.Panel value="preview" pt="sm">
+                  <div
+                    className="marketing-blog-markdown-preview"
+                    dangerouslySetInnerHTML={{ __html: previewHtml }}
+                  />
+                </Tabs.Panel>
+              </Tabs>
+              <TextInput
+                label="Clave de imagen (GCS)"
+                description="Depende del contrato de almacenamiento existente; no hay carga desde el gestor."
+                value={content.heroImageObjectKey ?? ""}
+                onChange={(event) =>
+                  patchContent((prev) => ({
+                    ...prev,
+                    heroImageObjectKey: event.currentTarget.value || null,
+                  }))
+                }
+                disabled={formFieldsDisabled}
+              />
+              <TextInput
+                label="Texto alternativo de imagen"
+                value={content.heroImageAlt ?? ""}
+                onChange={(event) =>
+                  patchContent((prev) => ({ ...prev, heroImageAlt: event.currentTarget.value || null }))
+                }
+                disabled={formFieldsDisabled}
+              />
+              <TextInput
+                label="Meta título"
+                value={content.metaTitle ?? ""}
+                onChange={(event) =>
+                  patchContent((prev) => ({ ...prev, metaTitle: event.currentTarget.value || null }))
+                }
+                disabled={formFieldsDisabled}
+              />
+              <Textarea
+                label="Meta descripción"
+                value={content.metaDescription ?? ""}
+                onChange={(event) =>
+                  patchContent((prev) => ({
+                    ...prev,
+                    metaDescription: event.currentTarget.value || null,
+                  }))
+                }
+                disabled={formFieldsDisabled}
+              />
+              <Group>
+                <Button
+                  onClick={() => void saveContent()}
+                  loading={saveButtonLoading}
+                  disabled={!saveEnabled}
+                >
+                  {isNew ? "Crear borrador" : "Guardar borrador"}
+                </Button>
+                {newDraftEnabled ? (
+                  <Button variant="light" onClick={() => void startDraftFromPublished()}>
+                    Nuevo borrador sobre publicado
+                  </Button>
+                ) : null}
+              </Group>
+            </Stack>
+          </Card>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <Stack gap="md">
+            {!isNew && inspectedSnapshot ? (
+              <Card withBorder p="md">
+                <Title order={4}>Revisión inspeccionada</Title>
+                <Text size="sm">
+                  Estado: {workflowStatusLabel[inspectedSnapshot.workflowStatus]} · ID{" "}
+                  {inspectedSnapshot.revisionId.slice(0, 8)}… · SHA{" "}
+                  {inspectedSnapshot.contentSha256.slice(0, 8)}…
+                </Text>
+                <Group mt="sm">
+                  <Button
+                    variant="default"
+                    disabled={!submitEnabled}
+                    onClick={() =>
+                      void runInspectAction(async () => {
+                        await mutations.submitReview.mutateAsync({
+                          articleId: article!.id,
+                          revisionId: inspectedSnapshot.revisionId,
+                          expectedContentSha256: inspectedSnapshot.contentSha256,
+                        });
+                        notifications.show({ color: "green", message: "Enviado a revisión." });
+                      })
+                    }
+                  >
+                    Enviar a revisión
+                  </Button>
+                  <Button
+                    variant="default"
+                    disabled={!changesEnabled}
+                    onClick={() =>
+                      void runInspectAction(async () => {
+                        await mutations.requestChanges.mutateAsync({
+                          articleId: article!.id,
+                          revisionId: inspectedSnapshot.revisionId,
+                          expectedContentSha256: inspectedSnapshot.contentSha256,
+                          note: changesNote.trim() || "Solicitar ajustes.",
+                        });
+                        notifications.show({ color: "yellow", message: "Cambios solicitados." });
+                      })
+                    }
+                  >
+                    Solicitar cambios
+                  </Button>
+                  {canShowPublisherActions(isPublisher) ? (
+                    <Button
+                      color="green"
+                      disabled={!approveEnabled}
+                      onClick={() => {
+                        if (
+                          !canRunInspectedEditorialAction({
+                            remoteConflict,
+                            isDirty,
+                            inspected: inspectedSnapshot,
+                            livePending: pendingRevision,
+                          })
+                        ) {
+                          notifyEditorialBlock();
+                          return;
+                        }
+                        const ok = window.confirm(
+                          `¿Publicar la revisión ${inspectedSnapshot.revisionId} con hash ${inspectedSnapshot.contentSha256}?`,
+                        );
+                        if (!ok) {
+                          return;
+                        }
+                        void runInspectAction(async () => {
+                          await mutations.approve.mutateAsync({
+                            articleId: article!.id,
+                            revisionId: inspectedSnapshot.revisionId,
+                            expectedContentSha256: inspectedSnapshot.contentSha256,
+                          });
+                          notifications.show({ color: "green", message: "Artículo publicado." });
+                        });
+                      }}
+                    >
+                      Aprobar / Publicar
+                    </Button>
+                  ) : null}
+                </Group>
+                <Textarea
+                  mt="sm"
+                  label="Nota de cambios solicitados"
+                  value={changesNote}
+                  onChange={(event) => setChangesNote(event.currentTarget.value)}
+                  disabled={isMutationPending}
+                />
+              </Card>
+            ) : null}
+            {!isNew && publishedRevision ? (
+              <Card withBorder p="md">
+                <Title order={4}>Revisión publicada (solo lectura)</Title>
+                <Text size="sm">v{publishedRevision.revisionNumber}</Text>
+                <Text size="sm" mt="xs">
+                  {publishedRevision.title}
+                </Text>
+                <Text size="xs" c="dimmed" lineClamp={4}>
+                  {publishedRevision.bodyMarkdown}
+                </Text>
+              </Card>
+            ) : null}
+            {!isNew && article ? (
+              <Card withBorder p="md">
+                <Group justify="space-between">
+                  <Title order={4}>Acciones</Title>
+                  {canShowPublisherActions(isPublisher) ? (
+                    <Group>
+                      <Button
+                        variant="light"
+                        color="orange"
+                        disabled={!canUnpublishArticle({ isPublisher, article, isMutationPending })}
+                        onClick={() => {
+                          if (!window.confirm("¿Despublicar este artículo?")) {
+                            return;
+                          }
+                          if (isMutationPending) {
+                            return;
+                          }
+                          void mutations.unpublish
+                            .mutateAsync(article.id)
+                            .then(() => notifications.show({ color: "green", message: "Despublicado." }))
+                            .catch((error) =>
+                              notifications.show({ color: "red", message: getApiErrorMessage(error) }),
+                            );
+                        }}
+                      >
+                        Despublicar
+                      </Button>
+                      <Button
+                        variant="light"
+                        color="red"
+                        disabled={!canArchiveArticle({ isPublisher, article, isMutationPending })}
+                        onClick={() => {
+                          if (!window.confirm("¿Archivar este artículo?")) {
+                            return;
+                          }
+                          if (isMutationPending) {
+                            return;
+                          }
+                          void mutations.archive
+                            .mutateAsync(article.id)
+                            .then(() => notifications.show({ color: "green", message: "Archivado." }))
+                            .catch((error) =>
+                              notifications.show({ color: "red", message: getApiErrorMessage(error) }),
+                            );
+                        }}
+                      >
+                        Archivar
+                      </Button>
+                    </Group>
+                  ) : null}
+                </Group>
+              </Card>
+            ) : null}
+            {!isNew && revisions.data ? (
+              <Card withBorder p="md">
+                <Title order={4}>Revisiones anteriores</Title>
+                <Stack gap={4} mt="sm">
+                  {revisions.data.items.length === 0 ? (
+                    <Text size="sm" c="dimmed">
+                      Sin revisiones históricas.
+                    </Text>
+                  ) : (
+                    revisions.data.items.map((rev) => (
+                      <Text key={rev.id} size="xs">
+                        v{rev.revisionNumber} · {workflowStatusLabel[rev.workflowStatus]} ·{" "}
+                        {formatDateTime(rev.updatedAt)}
+                      </Text>
+                    ))
+                  )}
+                </Stack>
+                <PaginationControls
+                  meta={{
+                    page: Math.floor(revisionsOffset / REVISIONS_PAGE_SIZE) + 1,
+                    pageSize: REVISIONS_PAGE_SIZE,
+                    totalItems: revisions.data.total,
+                    totalPages: Math.max(1, Math.ceil(revisions.data.total / REVISIONS_PAGE_SIZE)),
+                  }}
+                  onPageChange={(page) => setRevisionsOffset((page - 1) * REVISIONS_PAGE_SIZE)}
+                />
+              </Card>
+            ) : null}
+            {!isNew && logs.data ? (
+              <Card withBorder p="md">
+                <Title order={4}>Historial de acciones</Title>
+                <Stack gap={4} mt="sm">
+                  {logs.data.items.length === 0 ? (
+                    <Text size="sm" c="dimmed">
+                      Sin registros.
+                    </Text>
+                  ) : (
+                    logs.data.items.map((entry) => (
+                      <Text key={entry.id} size="xs">
+                        {formatDateTime(entry.createdAt)} · {entry.action} ·{" "}
+                        {actionLogResultLabel[entry.result]}
+                        {entry.actorUserId ? ` · usuario ${entry.actorUserId.slice(0, 8)}` : ""}
+                        {entry.actorCredentialId ? ` · bot ${entry.actorCredentialId.slice(0, 8)}` : ""}
+                        {entry.revisionId ? ` · rev ${entry.revisionId.slice(0, 8)}` : ""}
+                      </Text>
+                    ))
+                  )}
+                </Stack>
+                <PaginationControls
+                  meta={{
+                    page: Math.floor(logsOffset / HISTORY_PAGE_SIZE) + 1,
+                    pageSize: HISTORY_PAGE_SIZE,
+                    totalItems: logs.data.total,
+                    totalPages: Math.max(1, Math.ceil(logs.data.total / HISTORY_PAGE_SIZE)),
+                  }}
+                  onPageChange={(page) => setLogsOffset((page - 1) * HISTORY_PAGE_SIZE)}
+                />
+              </Card>
+            ) : null}
+          </Stack>
+        </Grid.Col>
+      </Grid>
+    </Stack>
+  );
+}

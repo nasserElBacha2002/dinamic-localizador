@@ -2,7 +2,6 @@ import type { CookieConsentChoice } from "./cookie-consent";
 
 const BANNER_ID = "dop-cookie-banner";
 const STYLE_ID = "dop-cookie-consent-style";
-const PREFERENCES_ID = "dop-cookie-preferences";
 export const APP_PRIVACY_POLICY_URL = "https://dinamicoperations.com/privacidad/";
 
 const BANNER_CSS = `
@@ -42,8 +41,7 @@ const BANNER_CSS = `
   font-weight: 600;
 }
 #dop-cookie-banner a:focus-visible,
-#dop-cookie-banner .dop-consent__action:focus-visible,
-#dop-cookie-preferences:focus-visible {
+#dop-cookie-banner .dop-consent__action:focus-visible {
   outline: 2px solid #082433;
   outline-offset: 2px;
 }
@@ -52,8 +50,7 @@ const BANNER_CSS = `
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-#dop-cookie-banner .dop-consent__action,
-#dop-cookie-preferences {
+#dop-cookie-banner .dop-consent__action {
   appearance: none;
   box-sizing: border-box;
   margin: 0;
@@ -70,22 +67,8 @@ const BANNER_CSS = `
   border-radius: 999px;
   cursor: pointer;
 }
-#dop-cookie-banner .dop-consent__action:hover,
-#dop-cookie-preferences:hover {
+#dop-cookie-banner .dop-consent__action:hover {
   background: #f6f8fa;
-}
-#dop-cookie-preferences {
-  position: fixed;
-  left: 0.75rem;
-  bottom: 0.75rem;
-  z-index: 400;
-  min-width: 0;
-  font-size: 0.8125rem;
-  padding: 0.4rem 0.75rem;
-  min-height: 2.25rem;
-}
-#dop-cookie-preferences[hidden] {
-  display: none !important;
 }
 @media (max-width: 768px) {
   #dop-cookie-banner .dop-consent__actions {
@@ -98,8 +81,6 @@ const BANNER_CSS = `
 `;
 
 let onChoice: ((choice: CookieConsentChoice) => void) | null = null;
-let preferencesBound = false;
-let preferencesListener: ((event: Event) => void) | null = null;
 
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) {
@@ -168,47 +149,15 @@ function ensureBanner(): HTMLElement {
   return document.getElementById(BANNER_ID) ?? createBanner();
 }
 
-function ensurePreferencesButton(): HTMLElement {
-  const existing = document.getElementById(PREFERENCES_ID);
-  if (existing?.tagName === "BUTTON") {
-    return existing;
-  }
-  const button = document.createElement("button");
-  button.id = PREFERENCES_ID;
-  button.type = "button";
-  button.dataset.cookiePreferences = "";
-  button.textContent = "Preferencias de cookies";
-  document.body.append(button);
-  return button;
-}
-
 export function initCookieBanner(choose: (choice: CookieConsentChoice) => void): void {
   onChoice = choose;
   ensureStyles();
-  ensurePreferencesButton();
-  if (preferencesBound) {
-    return;
-  }
-  preferencesListener = (event) => {
-    const target = event.target;
-    if (!(target instanceof Element) || !target.closest("[data-cookie-preferences]")) {
-      return;
-    }
-    event.preventDefault();
-    showCookieBanner({ focus: true });
-  };
-  document.addEventListener("click", preferencesListener);
-  preferencesBound = true;
 }
 
 export function showCookieBanner(options: { focus: boolean }): void {
   ensureStyles();
   const banner = ensureBanner();
   banner.hidden = false;
-  const preferences = document.getElementById(PREFERENCES_ID);
-  if (preferences) {
-    preferences.hidden = true;
-  }
   syncBodyOffset(banner);
   if (!options.focus) {
     return;
@@ -222,20 +171,13 @@ export function hideCookieBanner(): void {
   if (banner) {
     banner.hidden = true;
   }
-  const preferences = ensurePreferencesButton();
-  preferences.hidden = false;
   syncBodyOffset(banner);
 }
 
 export function resetCookieBannerForTests(): void {
-  if (preferencesListener) {
-    document.removeEventListener("click", preferencesListener);
-    preferencesListener = null;
-  }
   onChoice = null;
-  preferencesBound = false;
   document.body.style.paddingBottom = "";
   document.getElementById(BANNER_ID)?.remove();
-  document.getElementById(PREFERENCES_ID)?.remove();
+  document.getElementById("dop-cookie-preferences")?.remove();
   document.getElementById(STYLE_ID)?.remove();
 }

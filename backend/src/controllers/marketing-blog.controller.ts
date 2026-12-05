@@ -1,5 +1,11 @@
 import type { Request, Response } from "express";
 import { AppError } from "../errors/app-error";
+import type {
+  MarketingBlogArticle,
+  MarketingBlogPublicationStatus,
+  MarketingBlogRevision,
+} from "../types/marketing-blog";
+import type { MarketingBlogActor } from "../types/marketing-blog-actor";
 import { marketingBlogActionLogRepository } from "../repositories/marketing/marketing-blog-action-log.repository";
 import { marketingBlogArticleRepository } from "../repositories/marketing/marketing-blog-article.repository";
 import { marketingBlogRevisionRepository } from "../repositories/marketing/marketing-blog-revision.repository";
@@ -8,9 +14,53 @@ import { marketingBlogIntegrationCredentialService } from "../services/marketing
 import { marketingBlogPublicationService } from "../services/marketing/marketing-blog-publication.service";
 import {
   toMarketingBlogBotArticleView,
+  toMarketingBlogBotRevisionIdentityView,
   toMarketingBlogBotRevisionView,
 } from "../utils/marketing/marketing-blog-bot-api-projection";
 import { normalizeMarketingBlogIdempotencyKey } from "../utils/marketing/marketing-blog-draft-create-digest";
+
+const buildBotDraftCreatePayload = async (
+  actor: Extract<MarketingBlogActor, { kind: "credential" }>,
+  created: { article: MarketingBlogArticle; revision: MarketingBlogRevision },
+) => {
+  if (!(await marketingBlogAuthzService.canBotAccessArticle(actor, created.article))) {
+    return {
+      article: toMarketingBlogBotArticleView(created.article, {
+        pendingRevisionId: null,
+        publishedRevisionId: null,
+      }),
+      revision: toMarketingBlogBotRevisionIdentityView(created.revision),
+    };
+  }
+  const views = await marketingBlogAuthzService.buildBotArticleView(created.article, actor);
+  const authorizedRevision =
+    views.pendingRevision?.id === created.revision.id
+      ? views.pendingRevision
+      : views.publishedRevision?.id === created.revision.id
+        ? views.publishedRevision
+        : null;
+  let revisionPayload;
+  if (authorizedRevision) {
+    revisionPayload = toMarketingBlogBotRevisionView(authorizedRevision);
+  } else {
+    try {
+      await marketingBlogAuthzService.assertBotCanViewRevision(actor, created.article, created.revision);
+      revisionPayload = toMarketingBlogBotRevisionView(created.revision);
+    } catch (error) {
+      if (!(error instanceof AppError) || error.statusCode !== 403) {
+        throw error;
+      }
+      revisionPayload = toMarketingBlogBotRevisionIdentityView(created.revision);
+    }
+  }
+  return {
+    article: toMarketingBlogBotArticleView(created.article, {
+      pendingRevisionId: views.pendingRevisionId,
+      publishedRevisionId: views.publishedRevisionId,
+    }),
+    revision: revisionPayload,
+  };
+};
 
 const requireActor = (req: Request) => {
   if (!req.marketingBlogActor) {
@@ -26,6 +76,7 @@ export const marketingBlogController = {
       limit?: number;
       offset?: number;
       slugPrefix?: string;
+      publicationStatus?: MarketingBlogPublicationStatus;
     };
     if (actor.kind === "credential") {
       const listed = await marketingBlogArticleRepository.listForIntegrationIdentity({
@@ -49,10 +100,24 @@ export const marketingBlogController = {
     await marketingBlogAuthzService.assertHumanPlatformEditor(actor);
     const listed = await marketingBlogArticleRepository.list({
       slugPrefix: query.slugPrefix,
+      publicationStatus: query.publicationStatus,
       limit: query.limit ?? 20,
       offset: query.offset ?? 0,
     });
     res.status(200).json({ data: listed });
+  },
+
+  async getCapabilities(req: Request, res: Response) {
+    const actor = requireActor(req);
+    if (actor.kind !== "user") {
+      throw new AppError(403, "FORBIDDEN", "Solo usuarios humanos pueden usar el gestor.");
+    }
+    await marketingBlogAuthzService.assertHumanPlatformEditor(actor);
+    res.status(200).json({
+      data: {
+        isPublisher: marketingBlogAuthzService.isPublisher(actor.userId),
+      },
+    });
   },
 
   async getArticle(req: Request, res: Response) {
@@ -118,13 +183,7 @@ export const marketingBlogController = {
     });
     if (actor.kind === "credential") {
       res.status(201).json({
-        data: {
-          article: toMarketingBlogBotArticleView(created.article, {
-            pendingRevisionId: created.revision.id,
-            publishedRevisionId: created.article.publishedRevisionId,
-          }),
-          revision: toMarketingBlogBotRevisionView(created.revision),
-        },
+        data: await buildBotDraftCreatePayload(actor, created),
       });
       return;
     }
@@ -138,6 +197,7 @@ export const marketingBlogController = {
     const updated = await marketingBlogPublicationService.updateDraft({
       revisionId,
       content: req.body.content,
+      expectedContentSha256: req.body.expectedContentSha256,
       actor,
     });
     if (actor.kind === "credential") {
@@ -150,18 +210,22 @@ export const marketingBlogController = {
   async startDraftAfterPublished(req: Request, res: Response) {
     const actor = requireActor(req);
     const { articleId } = req.params as { articleId: string };
-    const article = await marketingBlogAuthzService.assertCanAccessArticle(actor, articleId);
+    await marketingBlogAuthzService.assertCanAccessArticle(actor, articleId);
     const revision = await marketingBlogPublicationService.startNewDraftAfterPublished({
       articleId,
       content: req.body.content,
       actor,
     });
     if (actor.kind === "credential") {
-      const views = await marketingBlogAuthzService.buildBotArticleView(article, actor);
+      const refreshed = await marketingBlogArticleRepository.findById(articleId);
+      if (!refreshed) {
+        throw new AppError(404, "MARKETING_BLOG_NOT_FOUND", "Artículo no encontrado.");
+      }
+      const views = await marketingBlogAuthzService.buildBotArticleView(refreshed, actor);
       res.status(201).json({
         data: {
-          article: toMarketingBlogBotArticleView(article, {
-            pendingRevisionId: revision.id,
+          article: toMarketingBlogBotArticleView(refreshed, {
+            pendingRevisionId: views.pendingRevisionId,
             publishedRevisionId: views.publishedRevisionId,
           }),
           revision: toMarketingBlogBotRevisionView(revision),
@@ -242,14 +306,33 @@ export const marketingBlogController = {
     res.status(200).json({ data: updated });
   },
 
+  async listRevisions(req: Request, res: Response) {
+    const actor = requireActor(req);
+    await marketingBlogAuthzService.assertHumanPlatformEditor(actor);
+    const { articleId } = req.params as { articleId: string };
+    await marketingBlogAuthzService.assertCanAccessArticle(actor, articleId);
+    const query = req.validatedQuery as {
+      limit?: number;
+      offset?: number;
+      workflowStatus?: MarketingBlogRevision["workflowStatus"];
+    };
+    const revisions = await marketingBlogRevisionRepository.listByArticle(articleId, {
+      limit: query.limit ?? 20,
+      offset: query.offset ?? 0,
+      workflowStatus: query.workflowStatus,
+    });
+    res.status(200).json({ data: revisions });
+  },
+
   async listActionLogs(req: Request, res: Response) {
     const actor = requireActor(req);
     await marketingBlogAuthzService.assertHumanPlatformEditor(actor);
     const { articleId } = req.params as { articleId: string };
     await marketingBlogAuthzService.assertCanAccessArticle(actor, articleId);
+    const query = req.validatedQuery as { limit?: number; offset?: number };
     const logs = await marketingBlogActionLogRepository.listByArticle(articleId, {
-      limit: 50,
-      offset: 0,
+      limit: query.limit ?? 20,
+      offset: query.offset ?? 0,
     });
     res.status(200).json({ data: logs });
   },

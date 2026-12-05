@@ -11,7 +11,11 @@ import {
 } from "../../test-helpers/integration-test";
 import { resolveIntegrationPlatformAdminEmail } from "../../test-helpers/integration-platform-admin";
 import { userRepository } from "../../repositories/identity/user.repository";
+import { marketingBlogArticleRepository } from "../../repositories/marketing/marketing-blog-article.repository";
 import { marketingBlogIntegrationCredentialRepository } from "../../repositories/marketing/marketing-blog-integration-credential.repository";
+import { marketingBlogActionLogRepository } from "../../repositories/marketing/marketing-blog-action-log.repository";
+import { marketingBlogRevisionRepository } from "../../repositories/marketing/marketing-blog-revision.repository";
+import { marketingBlogAuthzService } from "./marketing-blog-authz.service";
 import { marketingBlogIntegrationCredentialService } from "./marketing-blog-integration-credential.service";
 import { marketingBlogPublicationService } from "./marketing-blog-publication.service";
 import { generateMarketingBlogIntegrationApiKey } from "../../utils/marketing/marketing-blog-credential-crypto";
@@ -86,6 +90,7 @@ describeDatabaseIntegration("marketing blog phase 3 corrections", () => {
     const updated = await marketingBlogPublicationService.updateDraft({
       revisionId: draft.revision.id,
       content: content("after-rotate"),
+      expectedContentSha256: draft.revision.contentSha256,
       actor: rotatedActor,
     });
     assert.equal(updated.bodyMarkdown, "after-rotate");
@@ -147,19 +152,19 @@ describeDatabaseIntegration("marketing blog phase 3 corrections", () => {
     assert.equal(Number(auditCount.recordset[0]?.total ?? 0), 1);
   });
 
-  it("F52 — article creator cannot edit another actor pending revision", async () => {
+  it("F76 — platform editor can edit another human draft without re-authoring", async () => {
     const owner = marketingBlogHumanActor(platformAdminId);
     const created = await marketingBlogPublicationService.createDraftArticle({
-      slug: `f52-${randomUUID().slice(0, 8)}`,
+      slug: `f76-${randomUUID().slice(0, 8)}`,
       content: content("owner"),
       actor: owner,
     });
 
-    const email = normalizeEmail(`f52-other-${randomUUID().slice(0, 8)}@dinamic.test`);
+    const email = normalizeEmail(`f76-other-${randomUUID().slice(0, 8)}@dinamic.test`);
     const passwordHash = await hashPassword("ci-test-password-123");
     const inserted = await getPool()
       .request()
-      .input("name", sql.NVarChar(150), "F52 Other Admin")
+      .input("name", sql.NVarChar(150), "F76 Other Admin")
       .input("email", sql.NVarChar(255), email)
       .input("passwordHash", sql.NVarChar(255), passwordHash)
       .query(`
@@ -170,19 +175,24 @@ describeDatabaseIntegration("marketing blog phase 3 corrections", () => {
     const otherId = String(inserted.recordset[0]?.id);
     const other = marketingBlogHumanActor(otherId);
 
-    await assert.rejects(
-      () =>
-        marketingBlogPublicationService.updateDraft({
-          revisionId: created.revision.id,
-          content: content("hijack"),
-          actor: other,
-        }),
-      (error: unknown) => {
-        assert.ok(error instanceof AppError);
-        assert.equal(error.code, "FORBIDDEN");
-        return true;
-      },
-    );
+    const updated = await marketingBlogPublicationService.updateDraft({
+      revisionId: created.revision.id,
+      content: content("edited-by-other-editor"),
+      expectedContentSha256: created.revision.contentSha256,
+      actor: other,
+    });
+    assert.equal(updated.bodyMarkdown, "edited-by-other-editor");
+    const revision = await marketingBlogRevisionRepository.findById(created.revision.id);
+    assert.equal(revision?.authorUserId, platformAdminId);
+    assert.equal(revision?.authorCredentialId, null);
+    const logs = await marketingBlogActionLogRepository.listByArticle(created.article.id, {
+      limit: 20,
+      offset: 0,
+    });
+    const updateLog = logs.items.find((row) => row.action === "REVISION_DRAFT_UPDATED");
+    assert.ok(updateLog);
+    assert.equal(updateLog.actorUserId, otherId);
+    assert.notEqual(updateLog.actorUserId, revision?.authorUserId);
   });
 
   it("F59 — concurrent credential rotation allows one winner", async () => {
@@ -225,6 +235,7 @@ describeDatabaseIntegration("marketing blog phase 3 corrections", () => {
     await marketingBlogPublicationService.updateDraft({
       revisionId: created.revision.id,
       content: content("v2"),
+      expectedContentSha256: created.revision.contentSha256,
       actor: human,
     });
     const replay = await marketingBlogPublicationService.createDraftArticle({
@@ -236,5 +247,198 @@ describeDatabaseIntegration("marketing blog phase 3 corrections", () => {
     assert.equal(replay.article.id, created.article.id);
     assert.equal(replay.revision.id, created.revision.id);
     assert.notEqual(replay.article.pendingRevisionId, null);
+  });
+
+  it("F65 — integration API disabled rejects bot credential authentication", async () => {
+    const generated = generateMarketingBlogIntegrationApiKey();
+    const cred = await marketingBlogIntegrationCredentialRepository.insert({
+      name: `bot-flag-${randomUUID().slice(0, 6)}`,
+      keyPrefix: generated.keyPrefix,
+      keyHash: generated.keyHash,
+      createdByUserId: platformAdminId,
+    });
+    const previous = process.env.MARKETING_BLOG_INTEGRATION_API_ENABLED;
+    process.env.MARKETING_BLOG_INTEGRATION_API_ENABLED = "false";
+    try {
+      await assert.rejects(
+        () => marketingBlogIntegrationCredentialService.authenticateRawApiKey(generated.rawKey),
+        (error: unknown) => {
+          assert.ok(error instanceof AppError);
+          assert.equal(error.code, "MARKETING_BLOG_INTEGRATION_API_DISABLED");
+          return true;
+        },
+      );
+      await assert.rejects(
+        () =>
+          marketingBlogIntegrationCredentialService.create({
+            actorUserId: platformAdminId,
+            name: "blocked",
+          }),
+        (error: unknown) => {
+          assert.ok(error instanceof AppError);
+          assert.equal(error.code, "MARKETING_BLOG_INTEGRATION_API_DISABLED");
+          return true;
+        },
+      );
+    } finally {
+      process.env.MARKETING_BLOG_INTEGRATION_API_ENABLED = previous ?? "true";
+    }
+    assert.ok(cred.id);
+  });
+
+  it("F66 — bot idempotent replay uses current pending visibility after publish", async () => {
+    const generated = generateMarketingBlogIntegrationApiKey();
+    const cred = await marketingBlogIntegrationCredentialRepository.insert({
+      name: `bot-idem-pub-${randomUUID().slice(0, 6)}`,
+      keyPrefix: generated.keyPrefix,
+      keyHash: generated.keyHash,
+      createdByUserId: platformAdminId,
+    });
+    const bot = marketingBlogCredentialActor(cred.id, cred.integrationIdentityId);
+    const human = marketingBlogHumanActor(platformAdminId);
+    const idempotencyKey = `idem-bot-${randomUUID()}`;
+    const slug = `idem-pub-${randomUUID().slice(0, 8)}`;
+    const payload = content("idem-before-publish");
+    const created = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: payload,
+      actor: bot,
+      idempotencyKey,
+    });
+    const digest = created.revision.contentSha256;
+    await marketingBlogPublicationService.submitForReview({
+      articleId: created.article.id,
+      revisionId: created.revision.id,
+      expectedContentSha256: digest,
+      actor: bot,
+    });
+    await marketingBlogPublicationService.approveAndPublishRevision({
+      articleId: created.article.id,
+      revisionId: created.revision.id,
+      expectedContentSha256: digest,
+      approver: human,
+    });
+    const publishedArticle = await marketingBlogArticleRepository.findById(created.article.id);
+    assert.ok(publishedArticle);
+    assert.equal(publishedArticle.publicationStatus, "PUBLISHED");
+    assert.equal(publishedArticle.publishedRevisionId, created.revision.id);
+    assert.equal(publishedArticle.pendingRevisionId, null);
+
+    const newPending = await marketingBlogPublicationService.startNewDraftAfterPublished({
+      articleId: created.article.id,
+      content: content("post-publish-draft"),
+      actor: bot,
+    });
+    assert.notEqual(newPending.id, created.revision.id);
+
+    const replay = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: payload,
+      actor: bot,
+      idempotencyKey,
+    });
+    const views = await marketingBlogAuthzService.buildBotArticleView(replay.article, bot);
+    assert.equal(views.pendingRevisionId, newPending.id);
+    assert.equal(views.publishedRevisionId, created.revision.id);
+    assert.equal(replay.article.pendingRevisionId, newPending.id);
+    assert.equal(replay.article.publishedRevisionId, created.revision.id);
+    assert.equal(replay.revision.id, created.revision.id);
+  });
+
+  it("F68 — human platform editor can edit bot-authored pending without re-authoring", async () => {
+    const generated = generateMarketingBlogIntegrationApiKey();
+    const cred = await marketingBlogIntegrationCredentialRepository.insert({
+      name: `bot-human-edit-${randomUUID().slice(0, 6)}`,
+      keyPrefix: generated.keyPrefix,
+      keyHash: generated.keyHash,
+      createdByUserId: platformAdminId,
+    });
+    const bot = marketingBlogCredentialActor(cred.id, cred.integrationIdentityId);
+    const human = marketingBlogHumanActor(platformAdminId);
+    const draft = await marketingBlogPublicationService.createDraftArticle({
+      slug: `human-edit-bot-${randomUUID().slice(0, 8)}`,
+      content: content("bot"),
+      actor: bot,
+    });
+    const updated = await marketingBlogPublicationService.updateDraft({
+      revisionId: draft.revision.id,
+      content: content("human-touch"),
+      expectedContentSha256: draft.revision.contentSha256,
+      actor: human,
+    });
+    assert.equal(updated.bodyMarkdown, "human-touch");
+    const revision = await marketingBlogRevisionRepository.findById(draft.revision.id);
+    assert.equal(revision?.authorCredentialId, cred.id);
+    assert.equal(revision?.authorUserId, null);
+  });
+
+  it("F71 — credential rotation rolls back revoke when successor insert fails", async () => {
+    const generated = generateMarketingBlogIntegrationApiKey();
+    const cred = await marketingBlogIntegrationCredentialRepository.insert({
+      name: `bot-rot-fail-${randomUUID().slice(0, 6)}`,
+      keyPrefix: generated.keyPrefix,
+      keyHash: generated.keyHash,
+      createdByUserId: platformAdminId,
+    });
+    const originalInsert = marketingBlogIntegrationCredentialRepository.insertInTransaction.bind(
+      marketingBlogIntegrationCredentialRepository,
+    );
+    marketingBlogIntegrationCredentialRepository.insertInTransaction = async (
+      _transaction,
+      _input,
+    ) => {
+      marketingBlogIntegrationCredentialRepository.insertInTransaction = originalInsert;
+      throw new Error("simulated rotation insert failure");
+    };
+    await assert.rejects(
+      () =>
+        marketingBlogIntegrationCredentialService.rotate({
+          actorUserId: platformAdminId,
+          credentialId: cred.id,
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /simulated rotation insert failure/);
+        return true;
+      },
+    );
+    const stillActive = await marketingBlogIntegrationCredentialRepository.findById(cred.id);
+    assert.ok(stillActive);
+    assert.equal(stillActive.revokedAt, null);
+  });
+
+  it("F71 — idempotent create after credential rotation keeps identity scope", async () => {
+    const generated = generateMarketingBlogIntegrationApiKey();
+    const cred = await marketingBlogIntegrationCredentialRepository.insert({
+      name: `bot-idem-rot-${randomUUID().slice(0, 6)}`,
+      keyPrefix: generated.keyPrefix,
+      keyHash: generated.keyHash,
+      createdByUserId: platformAdminId,
+    });
+    const idempotencyKey = `idem-after-rot-${randomUUID()}`;
+    const slug = `idem-rot-${randomUUID().slice(0, 8)}`;
+    const actor = marketingBlogCredentialActor(cred.id, cred.integrationIdentityId);
+    const created = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: content("before-rot"),
+      actor,
+      idempotencyKey,
+    });
+    const rotated = await marketingBlogIntegrationCredentialService.rotate({
+      actorUserId: platformAdminId,
+      credentialId: cred.id,
+    });
+    const rotatedActor = marketingBlogCredentialActor(
+      rotated.credential.id,
+      cred.integrationIdentityId,
+    );
+    const replay = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: content("before-rot"),
+      actor: rotatedActor,
+      idempotencyKey,
+    });
+    assert.equal(replay.article.id, created.article.id);
+    assert.equal(replay.revision.id, created.revision.id);
   });
 });

@@ -11,6 +11,11 @@ export type MarketingBlogBotArticleView = {
   updatedAt: string;
 };
 
+export type MarketingBlogBotAuthorizedRevisionIds = {
+  pendingRevisionId: string | null;
+  publishedRevisionId: string | null;
+};
+
 export const toMarketingBlogBotRevisionView = (
   revision: MarketingBlogRevision,
 ): Pick<
@@ -46,18 +51,37 @@ export const toMarketingBlogBotRevisionView = (
   updatedAt: revision.updatedAt,
 });
 
+/** Exposes revision identity for idempotent replays without private editorial content. */
+export const toMarketingBlogBotRevisionIdentityView = (
+  revision: MarketingBlogRevision,
+): Pick<
+  MarketingBlogRevision,
+  | "id"
+  | "articleId"
+  | "revisionNumber"
+  | "workflowStatus"
+  | "contentSha256"
+  | "createdAt"
+  | "updatedAt"
+> => ({
+  id: revision.id,
+  articleId: revision.articleId,
+  revisionNumber: revision.revisionNumber,
+  workflowStatus: revision.workflowStatus,
+  contentSha256: revision.contentSha256,
+  createdAt: revision.createdAt,
+  updatedAt: revision.updatedAt,
+});
+
 export const toMarketingBlogBotArticleView = (
   article: MarketingBlogArticle,
-  revisionIds?: {
-    pendingRevisionId?: string | null;
-    publishedRevisionId?: string | null;
-  },
+  revisionIds: MarketingBlogBotAuthorizedRevisionIds,
 ): MarketingBlogBotArticleView => ({
   id: article.id,
   slug: article.slug,
   publicationStatus: article.publicationStatus,
-  pendingRevisionId: revisionIds?.pendingRevisionId ?? article.pendingRevisionId,
-  publishedRevisionId: revisionIds?.publishedRevisionId ?? article.publishedRevisionId,
+  pendingRevisionId: revisionIds.pendingRevisionId,
+  publishedRevisionId: revisionIds.publishedRevisionId,
   publishedAt: article.publishedAt,
   createdAt: article.createdAt,
   updatedAt: article.updatedAt,

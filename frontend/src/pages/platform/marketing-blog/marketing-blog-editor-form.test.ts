@@ -67,9 +67,15 @@ describe("marketing blog editor form sync", () => {
   });
 
   it("marks remote conflict when dirty and server sha diverges", () => {
-    assert.equal(shouldMarkRemoteConflictWhileDirty(sha(2), sha(1), true), true);
-    assert.equal(shouldMarkRemoteConflictWhileDirty(sha(1), sha(1), true), false);
-    assert.equal(shouldMarkRemoteConflictWhileDirty(sha(2), sha(1), false), false);
+    const frozen = {
+      revisionId: "rev-1",
+      contentSha256: sha(1),
+      baselineContent: revisionToMarketingBlogContent(revision()),
+    };
+    const liveSha2 = revision({ contentSha256: sha(2) });
+    assert.equal(shouldMarkRemoteConflictWhileDirty(liveSha2, frozen, true), true);
+    assert.equal(shouldMarkRemoteConflictWhileDirty(revision(), frozen, true), false);
+    assert.equal(shouldMarkRemoteConflictWhileDirty(liveSha2, frozen, false), false);
   });
 
   it("blocks editorial actions on conflict, dirty form, or live mismatch", () => {

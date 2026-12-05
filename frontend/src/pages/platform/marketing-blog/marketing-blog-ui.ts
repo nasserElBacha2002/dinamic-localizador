@@ -83,8 +83,10 @@ export function canSaveDraft(options: {
   pendingRevision: MarketingBlogRevision | null;
   isMutationPending: boolean;
   article: MarketingBlogArticle | undefined;
+  remoteConflict?: boolean;
+  viewingHistorical?: boolean;
 }): boolean {
-  if (options.isMutationPending) {
+  if (options.isMutationPending || options.remoteConflict || options.viewingHistorical) {
     return false;
   }
   if (options.isNew) {

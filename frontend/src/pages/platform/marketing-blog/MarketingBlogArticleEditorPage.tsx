@@ -23,7 +23,7 @@ import {
   useMarketingBlogMutations,
   useMarketingBlogRevisions,
 } from "../../../hooks/useMarketingBlog";
-import type { MarketingBlogContentInput } from "../../../types/marketing-blog";
+import type { MarketingBlogContentInput, MarketingBlogRevision } from "../../../types/marketing-blog";
 import { getApiErrorCode, getApiErrorMessage } from "../../../utils/errors";
 import { formatDateTime } from "../../../utils/dates";
 import { renderSanitizedMarkdownPreview } from "../../../utils/sanitize-markdown-preview";
@@ -44,14 +44,24 @@ import {
 import {
   MARKETING_BLOG_RELOAD_CONFIRM_MESSAGE,
   blockReasonForInspectedEditorial,
+  buildApproveMutationInput,
+  buildUpdateDraftMutationInput,
+  canPersistDirtyDraft,
+  createFrozenDraftEditBaseFromServerForm,
   deriveFormStateFromArticleDetail,
   emptyMarketingBlogContent,
   hasUnsavedDraftChanges,
+  isHistoricalReadOnlyInspect,
   isMarketingBlogFormFieldsDisabled,
   livePendingMatchesInspected,
-  type MarketingBlogInspectedSnapshot,
+  resolveDirtyBaseline,
+  resolveDisplayedContent,
+  resolveInspectedSnapshot,
+  selectHistoricalRevisionForInspect,
   shouldMarkRemoteConflictWhileDirty,
   canRunInspectedEditorialAction,
+  type FrozenDraftEditBase,
+  type MarketingBlogInspectedSnapshot,
 } from "./marketing-blog-editor-form";
 
 const HISTORY_PAGE_SIZE = 10;
@@ -63,16 +73,17 @@ export function MarketingBlogArticleEditorPage() {
   const { user } = useAuth();
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
   const detail = useMarketingBlogArticle(isNew ? undefined : articleId, isPlatformAdmin);
+  const hasLoadedArticle = Boolean(detail.data);
 
   if (!isPlatformAdmin) {
     return <ErrorState message="Solo un superadministrador de plataforma puede gestionar el blog." />;
   }
 
-  if (!isNew && detail.isLoading) {
+  if (!isNew && detail.isLoading && !hasLoadedArticle) {
     return <LoadingState message="Cargando artículo..." />;
   }
 
-  if (!isNew && detail.isError) {
+  if (!isNew && detail.isError && !hasLoadedArticle) {
     return <ErrorState message={getApiErrorMessage(detail.error)} />;
   }
 
@@ -83,6 +94,8 @@ export function MarketingBlogArticleEditorPage() {
       isNew={isNew}
       detail={detail}
       isPlatformAdmin={isPlatformAdmin}
+      refetchFailed={!isNew && detail.isError && hasLoadedArticle}
+      refetchErrorMessage={detail.isError ? getApiErrorMessage(detail.error) : undefined}
     />
   );
 }
@@ -92,6 +105,8 @@ type WorkspaceProps = {
   isNew: boolean;
   detail: ReturnType<typeof useMarketingBlogArticle>;
   isPlatformAdmin: boolean;
+  refetchFailed?: boolean;
+  refetchErrorMessage?: string;
 };
 
 function MarketingBlogArticleEditorWorkspace({
@@ -99,6 +114,8 @@ function MarketingBlogArticleEditorWorkspace({
   isNew,
   detail,
   isPlatformAdmin,
+  refetchFailed = false,
+  refetchErrorMessage,
 }: WorkspaceProps) {
   const navigate = useNavigate();
   const caps = useMarketingBlogCapabilities(isPlatformAdmin);
@@ -121,6 +138,8 @@ function MarketingBlogArticleEditorWorkspace({
   const [forceRemoteConflict, setForceRemoteConflict] = useState(false);
   const [changesNote, setChangesNote] = useState("");
   const [frozenInspected, setFrozenInspected] = useState<MarketingBlogInspectedSnapshot | null>(null);
+  const [frozenDraftBase, setFrozenDraftBase] = useState<FrozenDraftEditBase | null>(null);
+  const [historicalRevision, setHistoricalRevision] = useState<MarketingBlogRevision | null>(null);
 
   const pendingRevision = detail.data?.pendingRevision ?? null;
   const publishedRevision = detail.data?.publishedRevision ?? null;
@@ -131,11 +150,22 @@ function MarketingBlogArticleEditorWorkspace({
     [detail.data],
   );
 
-  const content = dirtyContent ?? serverForm?.content ?? emptyMarketingBlogContent();
-  const baselineContent = serverForm?.baselineContent ?? null;
-  const baselineSha = serverForm?.baselineSha ?? null;
+  const editorSession = useMemo(
+    () => ({
+      dirtyContent,
+      frozenInspected,
+      frozenDraftBase,
+      forceRemoteConflict,
+      historicalRevision,
+    }),
+    [dirtyContent, frozenInspected, frozenDraftBase, forceRemoteConflict, historicalRevision],
+  );
+
+  const content = resolveDisplayedContent(editorSession, serverForm);
+  const baselineContent = resolveDirtyBaseline(editorSession, serverForm);
   const isDirty = hasUnsavedDraftChanges(content, baselineContent);
-  const inspectedSnapshot = isDirty ? frozenInspected : serverForm?.inspected ?? null;
+  const inspectedSnapshot = resolveInspectedSnapshot(editorSession, serverForm);
+  const viewingHistorical = isHistoricalReadOnlyInspect(editorSession, pendingRevision);
 
   const isMutationPending =
     mutations.createDraft.isPending ||
@@ -148,8 +178,8 @@ function MarketingBlogArticleEditorWorkspace({
     mutations.archive.isPending;
 
   const computedRemoteConflict = shouldMarkRemoteConflictWhileDirty(
-    pendingRevision?.contentSha256,
-    baselineSha,
+    pendingRevision,
+    frozenDraftBase,
     isDirty,
   );
   const remoteConflict = forceRemoteConflict || computedRemoteConflict;
@@ -159,8 +189,13 @@ function MarketingBlogArticleEditorWorkspace({
   const inspectedWorkflowStatus = inspectedSnapshot?.workflowStatus ?? null;
 
   const patchContent = (updater: (prev: MarketingBlogContentInput) => MarketingBlogContentInput) => {
+    if (viewingHistorical) {
+      return;
+    }
     if (dirtyContent === null) {
       setFrozenInspected(serverForm?.inspected ?? null);
+      setFrozenDraftBase(createFrozenDraftEditBaseFromServerForm(serverForm, pendingRevision));
+      setHistoricalRevision(null);
     }
     setDirtyContent((prev) => {
       const base = prev ?? serverForm?.content ?? emptyMarketingBlogContent();
@@ -171,10 +206,12 @@ function MarketingBlogArticleEditorWorkspace({
   const applyDetailToLocalState = useCallback(() => {
     setDirtyContent(null);
     setFrozenInspected(null);
+    setFrozenDraftBase(null);
+    setHistoricalRevision(null);
     setForceRemoteConflict(false);
   }, []);
 
-  const reloadFromServer = useCallback(async () => {
+  const reloadFromServer = async () => {
     if (isDirty) {
       const confirmed = window.confirm(MARKETING_BLOG_RELOAD_CONFIRM_MESSAGE);
       if (!confirmed) {
@@ -191,12 +228,9 @@ function MarketingBlogArticleEditorWorkspace({
       return;
     }
     applyDetailToLocalState();
-  }, [applyDetailToLocalState, detail, isDirty]);
+  };
 
-  const previewHtml = useMemo(
-    () => renderSanitizedMarkdownPreview(content.bodyMarkdown),
-    [content.bodyMarkdown],
-  );
+  const previewHtml = renderSanitizedMarkdownPreview(content.bodyMarkdown);
 
   const notifyEditorialBlock = () => {
     const reason =
@@ -226,16 +260,32 @@ function MarketingBlogArticleEditorWorkspace({
       }
       return;
     }
-    if (!article || !pendingRevision || baselineSha === null) {
+    if (
+      !article ||
+      !frozenDraftBase ||
+      !canPersistDirtyDraft({
+        remoteConflict,
+        frozen: frozenDraftBase,
+        isDirty,
+        viewingHistorical,
+      })
+    ) {
+      if (remoteConflict) {
+        notifications.show({
+          color: "orange",
+          message: "Hay conflicto de revisión. Recargá antes de guardar.",
+        });
+      }
       return;
     }
     try {
-      await mutations.updateDraft.mutateAsync({
-        articleId: article.id,
-        revisionId: pendingRevision.id,
-        expectedContentSha256: baselineSha,
-        content,
-      });
+      await mutations.updateDraft.mutateAsync(
+        buildUpdateDraftMutationInput({
+          articleId: article.id,
+          content,
+          frozen: frozenDraftBase,
+        }),
+      );
       applyDetailToLocalState();
       await detail.refetch();
       notifications.show({ color: "green", message: "Borrador actualizado." });
@@ -293,12 +343,21 @@ function MarketingBlogArticleEditorWorkspace({
     }
   };
 
-  const saveEnabled = canSaveDraft({ isNew, pendingRevision, isMutationPending, article });
-  const formFieldsDisabled = isMarketingBlogFormFieldsDisabled({
+  const saveEnabled = canSaveDraft({
     isNew,
+    pendingRevision,
     isMutationPending,
-    draftEditable: saveEnabled,
+    article,
+    remoteConflict,
+    viewingHistorical,
   });
+  const formFieldsDisabled =
+    viewingHistorical ||
+    isMarketingBlogFormFieldsDisabled({
+      isNew,
+      isMutationPending,
+      draftEditable: saveEnabled,
+    });
   const editorialBase = {
     isDirty,
     isMutationPending,
@@ -332,12 +391,44 @@ function MarketingBlogArticleEditorWorkspace({
           </Button>
         }
       />
+      {refetchFailed ? (
+        <Alert color="red" title="No se pudo actualizar desde el servidor">
+          <Stack gap="xs">
+            <Text size="sm">
+              {refetchErrorMessage ?? "El borrador local se conservó."} Reintentá la recarga cuando quieras.
+            </Text>
+            <Button size="xs" variant="light" onClick={() => void reloadFromServer()}>
+              Reintentar recarga
+            </Button>
+          </Stack>
+        </Alert>
+      ) : null}
       {remoteConflict ? (
         <Alert color="orange" title="Conflicto de revisión">
           <Stack gap="xs">
-            <Text size="sm">La revisión cambió en el servidor. Recargá para alinear el formulario.</Text>
+            <Text size="sm">
+              La revisión cambió en el servidor. Recargá para alinear el formulario antes de guardar.
+            </Text>
             <Button size="xs" variant="light" onClick={() => void reloadFromServer()}>
               Recargar revisión
+            </Button>
+          </Stack>
+        </Alert>
+      ) : null}
+      {viewingHistorical && historicalRevision ? (
+        <Alert color="blue" title="Revisión histórica (solo lectura)">
+          <Stack gap="xs">
+            <Text size="sm">
+              Inspeccionando v{historicalRevision.revisionNumber} ·{" "}
+              {workflowStatusLabel[historicalRevision.workflowStatus]} · ID{" "}
+              {historicalRevision.id.slice(0, 8)}…
+            </Text>
+            <Button
+              size="xs"
+              variant="light"
+              onClick={() => setHistoricalRevision(null)}
+            >
+              Volver al borrador vigente
             </Button>
           </Stack>
         </Alert>
@@ -467,7 +558,7 @@ function MarketingBlogArticleEditorWorkspace({
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 5 }}>
           <Stack gap="md">
-            {!isNew && inspectedSnapshot ? (
+            {!isNew && inspectedSnapshot && !viewingHistorical ? (
               <Card withBorder p="md">
                 <Title order={4}>Revisión inspeccionada</Title>
                 <Text size="sm">
@@ -532,11 +623,12 @@ function MarketingBlogArticleEditorWorkspace({
                           return;
                         }
                         void runInspectAction(async () => {
-                          await mutations.approve.mutateAsync({
-                            articleId: article!.id,
-                            revisionId: inspectedSnapshot.revisionId,
-                            expectedContentSha256: inspectedSnapshot.contentSha256,
-                          });
+                          await mutations.approve.mutateAsync(
+                            buildApproveMutationInput({
+                              articleId: article!.id,
+                              inspected: inspectedSnapshot,
+                            }),
+                          );
                           notifications.show({ color: "green", message: "Artículo publicado." });
                         });
                       }}
@@ -629,10 +721,44 @@ function MarketingBlogArticleEditorWorkspace({
                     </Text>
                   ) : (
                     revisions.data.items.map((rev) => (
-                      <Text key={rev.id} size="xs">
-                        v{rev.revisionNumber} · {workflowStatusLabel[rev.workflowStatus]} ·{" "}
-                        {formatDateTime(rev.updatedAt)}
-                      </Text>
+                      <Group key={rev.id} justify="space-between" wrap="nowrap">
+                        <Text size="xs">
+                          v{rev.revisionNumber} · {workflowStatusLabel[rev.workflowStatus]} ·{" "}
+                          {formatDateTime(rev.updatedAt)}
+                        </Text>
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          onClick={() => {
+                            if (isDirty) {
+                              const ok = window.confirm(
+                                "Se descartarán los cambios locales sin guardar para inspeccionar esta revisión. ¿Continuar?",
+                              );
+                              if (!ok) {
+                                return;
+                              }
+                              setDirtyContent(null);
+                              setFrozenDraftBase(null);
+                              setFrozenInspected(null);
+                              setForceRemoteConflict(false);
+                            }
+                            setHistoricalRevision(
+                              selectHistoricalRevisionForInspect(
+                                {
+                                  dirtyContent: null,
+                                  frozenInspected: null,
+                                  frozenDraftBase: null,
+                                  forceRemoteConflict: false,
+                                  historicalRevision,
+                                },
+                                rev,
+                              ).historicalRevision,
+                            );
+                          }}
+                        >
+                          Inspeccionar
+                        </Button>
+                      </Group>
                     ))
                   )}
                 </Stack>

@@ -16,6 +16,21 @@ export type MarketingBlogInspectedSnapshot = {
   workflowStatus: MarketingBlogWorkflowStatus;
 };
 
+/** Base congelada al iniciar edición local (F103/F104): no sigue al refetch remoto. */
+export type FrozenDraftEditBase = {
+  revisionId: string;
+  contentSha256: string;
+  baselineContent: MarketingBlogContentInput;
+};
+
+export type MarketingBlogEditorSessionState = {
+  dirtyContent: MarketingBlogContentInput | null;
+  frozenInspected: MarketingBlogInspectedSnapshot | null;
+  frozenDraftBase: FrozenDraftEditBase | null;
+  forceRemoteConflict: boolean;
+  historicalRevision: MarketingBlogRevision | null;
+};
+
 export const emptyMarketingBlogContent = (): MarketingBlogContentInput => ({
   title: "",
   summary: "",
@@ -64,14 +79,216 @@ export function livePendingMatchesInspected(
   );
 }
 
+export function createFrozenDraftEditBaseFromPending(
+  pending: MarketingBlogRevision,
+): FrozenDraftEditBase {
+  return {
+    revisionId: pending.id,
+    contentSha256: pending.contentSha256,
+    baselineContent: revisionToMarketingBlogContent(pending),
+  };
+}
+
+export function createFrozenDraftEditBaseFromServerForm(
+  serverForm: MarketingBlogEditorFormState | null,
+  pendingRevision: MarketingBlogRevision | null,
+): FrozenDraftEditBase | null {
+  if (pendingRevision) {
+    return createFrozenDraftEditBaseFromPending(pendingRevision);
+  }
+  if (serverForm?.baselineContent && serverForm.baselineSha) {
+    return {
+      revisionId: serverForm.inspected?.revisionId ?? "",
+      contentSha256: serverForm.baselineSha,
+      baselineContent: serverForm.baselineContent,
+    };
+  }
+  return null;
+}
+
+export function livePendingMatchesFrozenDraft(
+  livePending: MarketingBlogRevision | null,
+  frozen: FrozenDraftEditBase | null,
+): boolean {
+  if (!frozen || !livePending) {
+    return false;
+  }
+  return (
+    livePending.id === frozen.revisionId && livePending.contentSha256 === frozen.contentSha256
+  );
+}
+
 export function shouldMarkRemoteConflictWhileDirty(
-  pendingContentSha256: string | undefined,
-  baselineSha: string | null,
+  livePending: MarketingBlogRevision | null | undefined,
+  frozen: FrozenDraftEditBase | null,
   isDirty: boolean,
 ): boolean {
-  return Boolean(
-    isDirty && baselineSha && pendingContentSha256 && pendingContentSha256 !== baselineSha,
-  );
+  if (!isDirty || !frozen) {
+    return false;
+  }
+  if (!livePending) {
+    return true;
+  }
+  return !livePendingMatchesFrozenDraft(livePending, frozen);
+}
+
+export function buildUpdateDraftMutationInput(input: {
+  articleId: string;
+  content: MarketingBlogContentInput;
+  frozen: FrozenDraftEditBase;
+}): {
+  articleId: string;
+  revisionId: string;
+  expectedContentSha256: string;
+  content: MarketingBlogContentInput;
+} {
+  return {
+    articleId: input.articleId,
+    revisionId: input.frozen.revisionId,
+    expectedContentSha256: input.frozen.contentSha256,
+    content: input.content,
+  };
+}
+
+export function canPersistDirtyDraft(options: {
+  remoteConflict: boolean;
+  frozen: FrozenDraftEditBase | null;
+  isDirty: boolean;
+  viewingHistorical: boolean;
+}): boolean {
+  if (options.viewingHistorical || options.remoteConflict || !options.isDirty || !options.frozen) {
+    return false;
+  }
+  return true;
+}
+
+export const emptyMarketingBlogEditorSession = (): MarketingBlogEditorSessionState => ({
+  dirtyContent: null,
+  frozenInspected: null,
+  frozenDraftBase: null,
+  forceRemoteConflict: false,
+  historicalRevision: null,
+});
+
+export function beginLocalEditSession(
+  session: MarketingBlogEditorSessionState,
+  serverForm: MarketingBlogEditorFormState | null,
+  pendingRevision: MarketingBlogRevision | null,
+): MarketingBlogEditorSessionState {
+  if (session.dirtyContent !== null) {
+    return session;
+  }
+  const frozenDraftBase = createFrozenDraftEditBaseFromServerForm(serverForm, pendingRevision);
+  return {
+    ...session,
+    historicalRevision: null,
+    frozenDraftBase,
+    frozenInspected: serverForm?.inspected ?? session.frozenInspected,
+  };
+}
+
+export function applyLivePendingToSession(
+  session: MarketingBlogEditorSessionState,
+  livePending: MarketingBlogRevision | null,
+): MarketingBlogEditorSessionState {
+  if (!session.dirtyContent || !session.frozenDraftBase) {
+    return session;
+  }
+  const conflict = shouldMarkRemoteConflictWhileDirty(livePending, session.frozenDraftBase, true);
+  return {
+    ...session,
+    forceRemoteConflict: session.forceRemoteConflict || conflict,
+  };
+}
+
+export function applyReloadFailureToSession(
+  session: MarketingBlogEditorSessionState,
+): MarketingBlogEditorSessionState {
+  return {
+    ...session,
+    forceRemoteConflict: true,
+  };
+}
+
+export function applyReloadSuccessToSession(): MarketingBlogEditorSessionState {
+  return emptyMarketingBlogEditorSession();
+}
+
+export function selectHistoricalRevisionForInspect(
+  session: MarketingBlogEditorSessionState,
+  revision: MarketingBlogRevision,
+): MarketingBlogEditorSessionState {
+  return {
+    ...session,
+    historicalRevision: revision,
+  };
+}
+
+export function clearHistoricalRevisionInspect(
+  session: MarketingBlogEditorSessionState,
+): MarketingBlogEditorSessionState {
+  return {
+    ...session,
+    historicalRevision: null,
+  };
+}
+
+export function resolveDisplayedContent(
+  session: MarketingBlogEditorSessionState,
+  serverForm: MarketingBlogEditorFormState | null,
+): MarketingBlogContentInput {
+  if (session.historicalRevision) {
+    return revisionToMarketingBlogContent(session.historicalRevision);
+  }
+  return session.dirtyContent ?? serverForm?.content ?? emptyMarketingBlogContent();
+}
+
+export function resolveDirtyBaseline(
+  session: MarketingBlogEditorSessionState,
+  serverForm: MarketingBlogEditorFormState | null,
+): MarketingBlogContentInput | null {
+  if (session.frozenDraftBase) {
+    return session.frozenDraftBase.baselineContent;
+  }
+  return serverForm?.baselineContent ?? null;
+}
+
+export function resolveInspectedSnapshot(
+  session: MarketingBlogEditorSessionState,
+  serverForm: MarketingBlogEditorFormState | null,
+): MarketingBlogInspectedSnapshot | null {
+  if (session.historicalRevision) {
+    return createInspectedSnapshotFromRevision(session.historicalRevision);
+  }
+  if (session.dirtyContent) {
+    return session.frozenInspected;
+  }
+  return serverForm?.inspected ?? null;
+}
+
+export function isHistoricalReadOnlyInspect(
+  session: MarketingBlogEditorSessionState,
+  livePending: MarketingBlogRevision | null,
+): boolean {
+  if (!session.historicalRevision) {
+    return false;
+  }
+  return session.historicalRevision.id !== livePending?.id;
+}
+
+export function buildApproveMutationInput(input: {
+  articleId: string;
+  inspected: MarketingBlogInspectedSnapshot;
+}): {
+  articleId: string;
+  revisionId: string;
+  expectedContentSha256: string;
+} {
+  return {
+    articleId: input.articleId,
+    revisionId: input.inspected.revisionId,
+    expectedContentSha256: input.inspected.contentSha256,
+  };
 }
 
 export type MarketingBlogEditorFormState = {

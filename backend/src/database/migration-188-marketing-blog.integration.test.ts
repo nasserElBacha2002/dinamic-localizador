@@ -615,6 +615,12 @@ describeDatabaseIntegration("migration 188 marketing blog persistence", () => {
         /50188|slug format is invalid|slug is immutable|CK_marketing_blog_articles_slug_format|CHECK/i,
       );
     }
+
+    const triggerDefinition = await pool.request().query(`
+      SELECT CAST(OBJECT_DEFINITION(OBJECT_ID(N'dbo.TR_marketing_blog_articles_slug_lock')) AS NVARCHAR(MAX)) AS body
+    `);
+    const body = String(triggerDefinition.recordset[0]?.body ?? "");
+    assert.match(body, /DATALENGTH\(i\.slug\)\s*<>\s*DATALENGTH\(d\.slug\)/i);
   });
 
   it("F05 — exige un único actor y revision_id coherente en action logs", async () => {

@@ -411,7 +411,11 @@ BEGIN
         SELECT 1
         FROM inserted i
         INNER JOIN deleted d ON d.id = i.id
-        WHERE d.slug_locked = 1 AND i.slug COLLATE Latin1_General_BIN2 <> d.slug COLLATE Latin1_General_BIN2
+        WHERE d.slug_locked = 1
+          AND (
+              i.slug COLLATE Latin1_General_BIN2 <> d.slug COLLATE Latin1_General_BIN2
+              OR DATALENGTH(i.slug) <> DATALENGTH(d.slug)
+          )
     )
     BEGIN
         THROW 50188, ''Marketing blog slug is immutable after publication.'', 1;

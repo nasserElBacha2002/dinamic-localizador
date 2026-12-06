@@ -37,8 +37,24 @@ const migrationsDir =
 const read188Forward = (): string =>
   readFileSync(join(migrationsDir, "188_marketing_blog_persistence.sql"), "utf8");
 
-const read188Rollback = (): string =>
-  readFileSync(join(migrationsDir, "rollback", "188_marketing_blog_persistence_rollback.sql"), "utf8");
+const readRollbackScript = (fileName: string): string =>
+  readFileSync(join(migrationsDir, "rollback", fileName), "utf8");
+
+const read188Rollback = (): string => readRollbackScript("188_marketing_blog_persistence_rollback.sql");
+
+const MARKETING_BLOG_ROLLBACK_SCRIPTS = [
+  "192_marketing_blog_idempotency_identity_rollback.sql",
+  "191_marketing_blog_phase3_corrections_rollback.sql",
+  "190_marketing_blog_credentials_auth_rollback.sql",
+  "189_marketing_blog_published_content_at_rollback.sql",
+  "188_marketing_blog_persistence_rollback.sql",
+] as const;
+
+const applyMarketingBlogRollbackStack = async (pool: sql.ConnectionPool): Promise<void> => {
+  for (const scriptName of MARKETING_BLOG_ROLLBACK_SCRIPTS) {
+    await applySqlScriptInTransaction(pool, stripLegacyDatabaseUse(readRollbackScript(scriptName)));
+  }
+};
 
 const tableExists = async (pool: sql.ConnectionPool, name: string): Promise<boolean> => {
   const result = await pool
@@ -870,7 +886,7 @@ describeDatabaseIntegration("migration 188 marketing blog persistence", () => {
         `);
 
       await assert.rejects(
-        () => applySqlScriptInTransaction(pool, stripLegacyDatabaseUse(read188Rollback())),
+        () => applyMarketingBlogRollbackStack(pool),
         /50188|Rollback blocked: marketing_blog_(articles|article_revisions) contains rows/i,
       );
     } finally {
@@ -886,10 +902,10 @@ describeDatabaseIntegration("migration 188 marketing blog persistence", () => {
       await runMigrationsOnPool(pool);
       assert.equal(await tableExists(pool, "marketing_blog_articles"), true);
 
-      await applySqlScriptInTransaction(pool, stripLegacyDatabaseUse(read188Rollback()));
+      await applyMarketingBlogRollbackStack(pool);
       assert.equal(await tableExists(pool, "marketing_blog_articles"), false);
 
-      await applySqlScriptInTransaction(pool, stripLegacyDatabaseUse(read188Forward()));
+      await runMigrationsOnPool(pool);
       assert.equal(await tableExists(pool, "marketing_blog_articles"), true);
     } finally {
       await destroyEphemeralIntegrationDatabase(handle);

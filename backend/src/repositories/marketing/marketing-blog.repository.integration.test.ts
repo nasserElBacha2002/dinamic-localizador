@@ -145,6 +145,7 @@ describeDatabaseIntegration("marketing blog repositories", () => {
     await marketingBlogRevisionRepository.updatePrivateRevision({
       revisionId: pending.id,
       content: baseContent("draft-body-edited"),
+      expectedContentSha256: pending.contentSha256,
     });
 
     const publicRow = await marketingBlogRevisionRepository.findPublishedApprovedBySlug(slug);
@@ -155,6 +156,7 @@ describeDatabaseIntegration("marketing blog repositories", () => {
         marketingBlogRevisionRepository.updatePrivateRevision({
           revisionId: approvedId,
           content: baseContent("must-not-change"),
+          expectedContentSha256: digest,
         }),
       /cannot be edited/i,
     );
@@ -306,6 +308,7 @@ describeDatabaseIntegration("marketing blog repositories", () => {
         {
           revisionId: revision.id,
           content: baseContent("after-tx"),
+          expectedContentSha256: revision.contentSha256,
         },
         tx,
       );

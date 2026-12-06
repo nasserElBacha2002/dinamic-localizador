@@ -494,6 +494,7 @@ function MarketingBlogArticleEditorWorkspace({
                 <Tabs.Panel value="preview" pt="sm">
                   <div
                     className="marketing-blog-markdown-preview"
+                    // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml -- HTML from renderSanitizedMarkdownPreview (shared markdown sanitizer).
                     dangerouslySetInnerHTML={{ __html: previewHtml }}
                   />
                 </Tabs.Panel>

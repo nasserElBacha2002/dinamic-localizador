@@ -17,14 +17,15 @@ import { MARKETING_BLOG_MAX_OFFSET } from "../../utils/marketing/marketing-blog-
 import { marketingBlogActionLogRepository } from "../../repositories/marketing/marketing-blog-action-log.repository";
 import { marketingBlogArticleRepository } from "../../repositories/marketing/marketing-blog-article.repository";
 import { marketingBlogRevisionRepository } from "../../repositories/marketing/marketing-blog-revision.repository";
+import { userRepository } from "../../repositories/identity/user.repository";
+import { resolveIntegrationPlatformAdminEmail } from "../../test-helpers/integration-platform-admin";
 import { marketingBlogHumanActor } from "../../types/marketing-blog-actor";
 import { marketingBlogPublicationService } from "./marketing-blog-publication.service";
 
-const resolveAnyActiveUserId = async (pool: sql.ConnectionPool): Promise<string> => {
-  const result = await pool.request().query(`SELECT TOP 1 id FROM dbo.users WHERE active = 1`);
-  const id = result.recordset[0]?.id as string | undefined;
-  assert.ok(id, "ephemeral database must include at least one active user");
-  return id;
+const resolvePlatformAdminUserId = async (): Promise<string> => {
+  const platformAdmin = await userRepository.findByEmail(resolveIntegrationPlatformAdminEmail());
+  assert.ok(platformAdmin?.isPlatformAdmin, "integration seed must include a platform admin");
+  return platformAdmin.id;
 };
 
 const content = (body: string) => ({
@@ -40,6 +41,7 @@ const content = (body: string) => ({
 describeDatabaseIntegration("marketing blog publication service", () => {
   before(async () => {
     await setupDatabaseIntegration();
+    process.env.MARKETING_BLOG_PUBLISHER_USER_ID = await resolvePlatformAdminUserId();
   });
 
   after(async () => {
@@ -47,8 +49,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("runs draft → review → approve → publish with audit trail", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `pub-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -87,7 +88,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
 
   it("rejects approving a stale inspected revision after concurrent edit (F21)", async () => {
     const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `conc-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -131,8 +132,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("preserves first publishedAt when republishing newer content (F22)", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `dates-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -186,8 +186,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("keeps the published revision while a pending draft is edited", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `pending-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -228,7 +227,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
 
   it("rolls back service publication and audit log on controlled failure (F27)", async () => {
     const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `rollback-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -287,7 +286,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
 
   it("rolls back approveAndPublish after approval when publication fails (F35)", async () => {
     const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `f35-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -363,8 +362,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("clamps pagination offset to SQL Server range and result size (F20)", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `page-${randomUUID().slice(0, 8)}`;
     await marketingBlogArticleRepository.insert({ slug, createdByUserId: userId });
 
@@ -378,8 +376,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("approveAndPublishRevision is atomic from pending review (F25)", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `atomic-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -412,8 +409,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("requestChanges and unpublish follow valid transitions", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `flow-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -467,7 +463,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
 
   it("rejects archival retry and invalid states without duplicate audit (F26)", async () => {
     const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `retry-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -522,8 +518,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("blocks editorial updates on archived articles (F23)", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `arch-ed-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
@@ -549,8 +544,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("prevents replacing an active pending revision when starting a new draft (F24)", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `pend-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
@@ -592,8 +586,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("F29 — concurrent approve vs edit on independent connections (both orders)", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `race-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
 
@@ -775,8 +768,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("F83 — stale draft PATCH does not append success audit entry", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `stale-audit-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
@@ -813,8 +805,7 @@ describeDatabaseIntegration("marketing blog publication service", () => {
   });
 
   it("audit entries reference revisions without storing version snapshots (F30)", async () => {
-    const pool = getPool();
-    const userId = await resolveAnyActiveUserId(pool);
+    const userId = await resolvePlatformAdminUserId();
     const slug = `audit-${randomUUID().slice(0, 8)}`;
     const actor = marketingBlogHumanActor(userId);
     const { article, revision } = await marketingBlogPublicationService.createDraftArticle({

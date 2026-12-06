@@ -29,7 +29,14 @@ export const marketingBlogPublicCsp = (req: Request, res: Response, next: NextFu
     formAction: ["'self'"],
     frameAncestors: ["'self'"],
     imgSrc: ga4Enabled
-      ? ["'self'", "https://www.google-analytics.com", "https://www.googletagmanager.com", "data:"]
+      ? [
+          "'self'",
+          "https://www.google-analytics.com",
+          "https://www.googletagmanager.com",
+          "https://googleads.g.doubleclick.net",
+          "https://www.google.com",
+          "data:",
+        ]
       : ["'self'", "data:"],
     objectSrc: ["'none'"],
     scriptSrc: ga4Enabled
@@ -53,6 +60,9 @@ export const marketingBlogPublicCsp = (req: Request, res: Response, next: NextFu
           "https://analytics.google.com",
           "https://region1.google-analytics.com",
           "https://stats.g.doubleclick.net",
+          "https://www.googleadservices.com",
+          "https://googleads.g.doubleclick.net",
+          "https://www.google.com",
         ]
       : ["'self'"],
   };

@@ -158,7 +158,10 @@ describeDatabaseIntegration("marketing blog public routes", () => {
     );
     assert.match(html, /application\/ld\+json/);
     assert.match(html, /v1 visible/);
-    assert.doesNotMatch(html, /<script(?![^>]*type="application\/ld\+json")/);
+    assert.doesNotMatch(
+      html,
+      /<script(?![^>]*(?:type="application\/ld\+json"|data-dop-gtag|src="https:\/\/www\.googletagmanager\.com)|type="module"[^>]*src="\/marketing\/cookie-consent\.js")/,
+    );
   });
 
   it("private edit does not change public content until republish", async () => {
@@ -454,7 +457,10 @@ describeDatabaseIntegration("marketing blog public routes", () => {
     const html = await (await fetch(`${baseUrl}/blog/${slug}/`)).text();
     assert.doesNotMatch(html, /javascript:/);
     assert.doesNotMatch(html, /onerror=/);
-    assert.doesNotMatch(html, /<script(?![^>]*type="application\/ld\+json")/);
+    assert.doesNotMatch(
+      html,
+      /<script(?![^>]*(?:type="application\/ld\+json"|data-dop-gtag|src="https:\/\/www\.googletagmanager\.com)|type="module"[^>]*src="\/marketing\/cookie-consent\.js")/,
+    );
   });
 
   it("applies nonce-based CSP on blog HTML without unsafe-inline", async () => {

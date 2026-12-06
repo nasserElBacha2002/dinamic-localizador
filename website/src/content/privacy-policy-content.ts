@@ -1,7 +1,7 @@
 export const PRIVACY_POLICY_SEO = {
   title: "Política de privacidad | Dinamic Operations",
   description:
-    "Cómo Dinamic Operations usa los datos que dejás al pedir una demo: responsable, finalidad, conservación y tus derechos (Ley 25.326).",
+    "Cómo Dinamic Operations usa los datos del sitio y de la aplicación: responsable, finalidad, medición con consentimiento y tus derechos (Ley 25.326).",
   canonicalUrl: "https://dinamicoperations.com/privacidad/",
   pathname: "/privacidad/",
 } as const;
@@ -12,7 +12,7 @@ export const PRIVACY_COMMERCIAL_DATA_GUARANTEE =
 
 export const PRIVACY_POLICY = {
   heading: "Política de Privacidad — Dinamic Operations",
-  updated: "Última actualización: 2 de diciembre de 2026",
+  updated: "Última actualización: 3 de diciembre de 2026",
   sections: [
     {
       title: "1. Responsable",
@@ -26,7 +26,7 @@ export const PRIVACY_POLICY = {
       title: "3. Para qué los usamos",
       body: "Usamos tus datos exclusivamente para responder consultas, brindar información sobre Dinamic Operations, coordinar demostraciones y realizar el seguimiento comercial relacionado con la solicitud recibida, tanto si llega por el sitio como por LinkedIn. No te suscribimos automáticamente a newsletters ni autorizamos campañas comerciales ajenas a tu consulta. " +
         PRIVACY_COMMERCIAL_DATA_GUARANTEE +
-        " Los datos técnicos del sitio se usan por seguridad y para prevenir spam. También usamos datos de navegación para saber cuántas personas visitan el sitio, desde qué búsquedas o anuncios llegan y cuántas solicitan una demo; con cookies, solo si las aceptás.",
+        " Los datos técnicos del sitio se usan por seguridad y para prevenir spam. También usamos datos de navegación para saber cuántas personas visitan el sitio, desde qué búsquedas o anuncios llegan y cuántas solicitan una demo; con cookies, solo si las aceptás. En la aplicación medimos de la misma forma las visitas y el alta exitosa de la prueba gratuita.",
     },
     {
       title: "4. Dónde se guardan y quién accede",
@@ -38,7 +38,7 @@ export const PRIVACY_POLICY = {
     },
     {
       title: "6. Cookies y medición",
-      body: "Usamos Google Analytics 4 y la etiqueta de conversiones de Google Ads de Dinamic Operations con el modo de consentimiento de Google. Mientras no aceptes las cookies de medición, ya sea porque no elegiste o porque rechazaste, estas herramientas no guardan ni leen cookies en tu navegador, y Google solo recibe avisos sin cookies, por ejemplo que se vio una página o que se envió una solicitud de demo, junto con datos técnicos como el tipo de navegador, la hora y la dirección IP de conexión. Google usa esos avisos de forma agregada para estimar resultados. Si aceptás, además pueden guardar cookies como _ga, _ga_* y _gcl_* para medir las visitas, su origen y las solicitudes de demo. En ningún caso les enviamos tu nombre, email, teléfono, empresa ni ningún otro dato que cargues en el formulario. Podés cambiar tu elección cuando quieras desde «Preferencias de cookies», al pie del sitio.",
+      body: "Usamos Google Analytics 4 y la etiqueta de conversiones de Google Ads de Dinamic Operations en dinamicoperations.com, con el modo de consentimiento de Google. La aplicación en app.dinamicoperations.com usa Google Analytics 4 con ese mismo modo de consentimiento para medir las visitas y el alta exitosa de la prueba gratuita, y no carga la etiqueta de Google Ads. Mientras no aceptes las cookies de medición, ya sea porque no elegiste o porque rechazaste, estas herramientas no guardan ni leen cookies en tu navegador, y Google solo recibe avisos sin cookies, por ejemplo que se vio una página, que se envió una solicitud de demo o que se activó una prueba gratuita, junto con datos técnicos como el tipo de navegador, la hora y la dirección IP de conexión. Google usa esos avisos de forma agregada para estimar resultados. Si aceptás, además pueden guardar cookies como _ga y _ga_* y, en el sitio, _gcl_* para medir las visitas, su origen, las solicitudes de demo y el alta de la prueba. En ningún caso les enviamos tu nombre, email, teléfono, empresa, identificadores de la cuenta ni ningún otro dato que cargues en un formulario. La elección se guarda por separado en el sitio y en la aplicación: podés cambiarla desde «Preferencias de cookies», al pie del sitio o en la aplicación.",
     },
     {
       title: "7. Cuánto tiempo los guardamos",

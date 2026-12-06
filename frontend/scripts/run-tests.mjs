@@ -23,6 +23,10 @@ const result = spawnSync(
   tsxBin,
   [
     "--experimental-test-module-mocks",
+    "--tsconfig",
+    "tsconfig.app.json",
+    "--import",
+    "./src/test/register-marked-alias.mjs",
     "--import",
     "./src/test/setup-vite-env.mjs",
     "--import",

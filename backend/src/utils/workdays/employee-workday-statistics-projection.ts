@@ -85,13 +85,27 @@ export const OPEN_ATTENDANCE_WORKDAY_SQL = `
   END
 `;
 
-/** A workday-level unavailability report overrides the assignment-level confirmation. */
-export const CONFIRMATION_STATUS_SQL = `
+/**
+ * Occurrence confirmation wins over the assignment.
+ * RECURRING ignores operation_assignments.confirmation_status: that row covers
+ * every later workday. ONE_TIME keeps the assignment status when the workday
+ * has no occurrence marker.
+ *
+ * `operationKindSql` must be a column already in scope (for example
+ * `o.operation_kind`). A subquery here is illegal inside SUM/COUNT.
+ * Callers also need aliases ew and oa.
+ */
+export const buildConfirmationStatusSql = (operationKindSql: string): string => `
   CASE
     WHEN ew.unavailable_at IS NOT NULL THEN N'UNAVAILABLE'
+    WHEN ew.confirmed_at IS NOT NULL THEN N'CONFIRMED'
+    WHEN ${operationKindSql} = N'RECURRING' THEN N'PENDING'
     ELSE oa.confirmation_status
   END
 `;
+
+/** Statistics CTE alias for scheduled_operations is `o`. */
+export const CONFIRMATION_STATUS_SQL = buildConfirmationStatusSql("o.operation_kind");
 
 const toDateOnly = (value: string): string => value.slice(0, 10);
 
@@ -238,7 +252,7 @@ export const buildEmployeeWorkdayStatisticsCte = (additionalWhereClause = ""): s
       ew.operation_workday_id,
       ew.expectation_status,
       ew.absence_request_id,
-      oa.confirmation_status,
+      (${CONFIRMATION_STATUS_SQL}) AS confirmation_status,
       e.name AS employee_name,
       e.phone_number,
       e.employee_type,

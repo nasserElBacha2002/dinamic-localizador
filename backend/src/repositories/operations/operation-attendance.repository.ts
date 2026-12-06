@@ -3,7 +3,7 @@ import type { AssignmentConfirmationStatus } from "../../constants/assignment-co
 import { getPool } from "../../database/connection";
 import type { OperationalStatus } from "../../types/auth";
 import type { AttendanceRecord, Employee, Operation, Service } from "../../types/domain";
-import { CONFIRMATION_STATUS_SQL } from "../../utils/workdays/employee-workday-statistics-projection";
+import { buildConfirmationStatusSql } from "../../utils/workdays/employee-workday-statistics-projection";
 import { getPagination } from "../../utils/pagination";
 import { mapOperationAttendanceSummaryRow } from "../../utils/operations/operation-attendance-summary.mapper";
 import { resolveAttendanceSummaryWorkday } from "../../utils/operations/operation-attendance-workday-resolver";
@@ -41,7 +41,14 @@ const ACTIVE_ASSIGNMENT_JOIN = `
    AND oa.cancelled_at IS NULL
    AND ow.work_date >= oa.valid_from
    AND (oa.valid_until IS NULL OR ow.work_date <= oa.valid_until)
+  INNER JOIN scheduled_operations occurrence_operation
+    ON occurrence_operation.id = ow.operation_id
+   AND occurrence_operation.company_id = ow.company_id
 `;
+
+const ATTENDANCE_CONFIRMATION_STATUS_SQL = buildConfirmationStatusSql(
+  "occurrence_operation.operation_kind",
+);
 
 const buildSearchPredicate = (hasSearch: boolean): string =>
   hasSearch
@@ -188,9 +195,9 @@ export const operationAttendanceRepository = {
           SUM(CASE WHEN ar.validation_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END) AS pending_review,
           SUM(CASE WHEN ar.validation_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
           SUM(CASE WHEN ar.id IS NULL AND ew.expectation_status = 'EXPECTED' THEN 1 ELSE 0 END) AS without_check_in,
-          SUM(CASE WHEN (${CONFIRMATION_STATUS_SQL}) = 'CONFIRMED' THEN 1 ELSE 0 END) AS confirmed_employees,
-          SUM(CASE WHEN (${CONFIRMATION_STATUS_SQL}) = 'PENDING' THEN 1 ELSE 0 END) AS pending_confirmation_employees,
-          SUM(CASE WHEN (${CONFIRMATION_STATUS_SQL}) = 'UNAVAILABLE' THEN 1 ELSE 0 END) AS unavailable_employees
+          SUM(CASE WHEN (${ATTENDANCE_CONFIRMATION_STATUS_SQL}) = 'CONFIRMED' THEN 1 ELSE 0 END) AS confirmed_employees,
+          SUM(CASE WHEN (${ATTENDANCE_CONFIRMATION_STATUS_SQL}) = 'PENDING' THEN 1 ELSE 0 END) AS pending_confirmation_employees,
+          SUM(CASE WHEN (${ATTENDANCE_CONFIRMATION_STATUS_SQL}) = 'UNAVAILABLE' THEN 1 ELSE 0 END) AS unavailable_employees
         ${globalBaseQuery}
       `);
 
@@ -236,8 +243,12 @@ export const operationAttendanceRepository = {
           ew.operation_assignment_id AS assignment_id,
           ew.expectation_status,
           ew.absence_request_id,
-          (${CONFIRMATION_STATUS_SQL}) AS confirmation_status,
-          oa.confirmed_at,
+          (${ATTENDANCE_CONFIRMATION_STATUS_SQL}) AS confirmation_status,
+          CASE
+            WHEN ew.confirmed_at IS NOT NULL THEN ew.confirmed_at
+            WHEN occurrence_operation.operation_kind = N'RECURRING' THEN NULL
+            ELSE oa.confirmed_at
+          END AS confirmed_at,
           COALESCE(ew.unavailable_at, oa.unavailable_at) AS unavailable_at,
           ew.id AS employee_workday_id,
           ar.id AS attendance_id,

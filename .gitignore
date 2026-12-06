@@ -72,6 +72,10 @@ backend/reports/
 # Local git review artifacts (Cursor commands)
 review/
 
+# DIN-590 delivery bundles and validation logs (local only)
+delivery/
+/DIN-590*.zip
+
 # Root-generated implementation review dumps (never commit)
 /implementation-*-diff.txt
 /implementation-*-diffstat.txt

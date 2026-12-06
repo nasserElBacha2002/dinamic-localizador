@@ -26,10 +26,19 @@ describe("attendance-notification.repository workday reminder SQL", () => {
     assert.match(source, /findNoCheckInAtStartCandidates/);
   });
 
-  it("keeps confirmation reminders ONE_TIME-only with assignment confirmation_status", () => {
-    const confirmationBlock = source.slice(source.indexOf("findConfirmationReminderCandidates"));
+  it("keeps ONE_TIME confirmation on the assignment and RECURRING confirmation on the workday", () => {
+    const confirmationBlock = source.slice(
+      source.indexOf("async findConfirmationReminderCandidates"),
+      source.indexOf("async isConfirmationReminderEligible"),
+    );
     assert.match(confirmationBlock, /operation_kind = N'ONE_TIME'/);
     assert.match(confirmationBlock, /confirmation_status = 'PENDING'/);
+    assert.match(confirmationBlock, /employee_workday_id IS NULL/);
+    assert.match(confirmationBlock, /operation_kind = N'RECURRING'/);
+    assert.match(confirmationBlock, /ew\.confirmed_at IS NULL/);
+    assert.match(confirmationBlock, /ew\.unavailable_at IS NULL/);
+    assert.match(confirmationBlock, /wan\.employee_workday_id = ew\.id/);
+    assert.doesNotMatch(confirmationBlock, /UPDATE operation_assignments/);
   });
 
   it("binds attendance to employee_workday_id", () => {

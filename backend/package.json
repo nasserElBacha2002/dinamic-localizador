@@ -10,7 +10,9 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "prebuild": "node ./scripts/sync-marketing-blog-markdown.mjs",
     "build": "tsc -p tsconfig.json",
+    "pretest": "node ./scripts/sync-marketing-blog-markdown.mjs",
     "lint": "eslint .",
     "start": "node dist/server.js",
     "migrate": "tsx src/database/run-migrations.ts",
@@ -61,11 +63,13 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "luxon": "^3.7.2",
+    "marked": "^16.4.2",
     "morgan": "^1.12.0",
     "mssql": "^12.1.0",
     "multer": "^2.5.0",
     "nodemailer": "^10.2.1",
     "otpauth": "^9.5.1",
+    "sharp": "^0.35.6",
     "twilio": "^6.0.2",
     "xlsx": "npm:@e965/xlsx@0.20.3",
     "zod": "^4.6.7"

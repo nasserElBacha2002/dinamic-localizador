@@ -33,6 +33,7 @@ export const decryptPhoneForObservability = (
       return null;
     }
     const key = deriveKey(secret);
+    // nosemgrep: javascript.node-crypto.security.gcm-no-tag-length.gcm-no-tag-length -- auth tag set via setAuthTag
     const decipher = createDecipheriv(ALGORITHM, key, Buffer.from(ivB64, "base64url"));
     decipher.setAuthTag(Buffer.from(tagB64, "base64url"));
     const decrypted = Buffer.concat([

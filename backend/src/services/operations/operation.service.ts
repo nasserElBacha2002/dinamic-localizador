@@ -51,6 +51,28 @@ import { detectOneTimeScheduleAffectingChanges } from "../../utils/operations/on
 import { oneTimeScheduleReconciliationCommand } from "./one-time-operation-schedule-reconciliation.service";
 import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 
+const reconcileWorkdaysAfterOperationCancel = async (
+  companyId: string,
+  operation: { id: string; operationKind?: string | null },
+): Promise<void> => {
+  const kind = operation.operationKind ?? "ONE_TIME";
+  await recurringWorkdaySyncService.runOperationSync(
+    companyId,
+    operation.id,
+    () =>
+      kind === "RECURRING"
+        ? recurringWorkdayMaterializationService.reconcileFutureWorkdaysForCancelledOperation(
+            companyId,
+            operation.id,
+          )
+        : recurringWorkdayMaterializationService.reconcileActiveWorkdaysForCancelledOneTimeOperation(
+            companyId,
+            operation.id,
+          ),
+    kind === "RECURRING" ? "recurring operation cancel" : "one-time operation cancel",
+  );
+};
+
 const resolveCompanyOperationTimezone = async (companyId: string): Promise<string> => {
   const settings = await companySettingsRepository.findByCompanyId(companyId);
   return resolveOperationTimezone(settings?.operationTimezone);
@@ -963,6 +985,10 @@ export const operationService = {
 
   async cancel(companyId: string, id: string, userId?: string | null) {
     const current = await this.getById(companyId, id);
+    if (current.status === "CANCELLED") {
+      await reconcileWorkdaysAfterOperationCancel(companyId, current);
+      return current;
+    }
     if (!canTransitionOperationStatus(current.status, "CANCELLED")) {
       throw new AppError(
         409,
@@ -1025,18 +1051,7 @@ export const operationService = {
       throw error;
     }
 
-    if ((cancelled.operationKind ?? "ONE_TIME") === "RECURRING") {
-      await recurringWorkdaySyncService.runOperationSync(
-        companyId,
-        id,
-        () =>
-          recurringWorkdayMaterializationService.reconcileFutureWorkdaysForCancelledOperation(
-            companyId,
-            id,
-          ),
-        "recurring operation cancel",
-      );
-    }
+    await reconcileWorkdaysAfterOperationCancel(companyId, cancelled);
 
     return cancelled;
   },
@@ -1118,6 +1133,14 @@ export const operationService = {
             actorUserId: userId ?? null,
             reason: "Reactivación vía API",
           },
+          transaction,
+        );
+      }
+
+      if ((reactivated.operationKind ?? "ONE_TIME") !== "RECURRING") {
+        await recurringWorkdayMaterializationService.restoreOperationCancelledWorkdays(
+          companyId,
+          id,
           transaction,
         );
       }

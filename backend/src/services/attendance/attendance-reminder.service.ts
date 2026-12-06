@@ -356,6 +356,7 @@ const sendReminderForCandidate = async (
       candidate.operationId,
       candidate.employeeId,
       scheduleVersion,
+      candidate.employeeWorkdayId ?? null,
     );
 
     if (earlyGate === "ALREADY_CHECKED_IN") {
@@ -415,6 +416,7 @@ const sendReminderForCandidate = async (
         notificationId: claimed.id,
         scheduleVersion,
         scheduledStart: candidate.scheduledStart,
+        employeeWorkdayId: candidate.employeeWorkdayId ?? null,
       });
     } catch (error) {
       const errorMessage =

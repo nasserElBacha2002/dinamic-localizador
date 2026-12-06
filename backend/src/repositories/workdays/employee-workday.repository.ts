@@ -5,6 +5,10 @@ import type { EmployeeWorkday, EmployeeWorkdayScheduleContext } from "../../type
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 import { toDateOnlyString } from "../../utils/row-mappers";
 import type { JustifyDelta, RelinkDelta, RestoreDelta } from "../../utils/absence/resolve-workday-absence-deltas";
+import {
+  productionAttendanceExistsForEmployeeWorkdaySql,
+  productionAttendanceExistsForOperationWorkdaySql,
+} from "../../utils/workdays/production-attendance-sql";
 
 const BATCH_CHUNK_SIZE = 40;
 
@@ -61,7 +65,86 @@ const WORKDAY_SCHEDULE_SELECT = `
   i.service_id
 `;
 
+export type OccurrenceConfirmationState = "CONFIRMED" | "UNAVAILABLE" | "PENDING" | "NOT_EXPECTED";
+
+export type OccurrenceConfirmOutcome =
+  | "confirmed"
+  | "already_confirmed"
+  | "unavailable"
+  | "not_eligible";
+
 export const employeeWorkdayRepository = {
+  /**
+   * Occurrence confirmation / unavailability. Null when the workday does not exist.
+   * Does not read operation_assignments.confirmed_at.
+   */
+  async readOccurrenceConfirmation(
+    companyId: string,
+    employeeWorkdayId: string,
+  ): Promise<OccurrenceConfirmationState | null> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("employeeWorkdayId", sql.UniqueIdentifier, employeeWorkdayId)
+      .query(`
+        SELECT confirmed_at, unavailable_at, expectation_status
+        FROM employee_workdays
+        WHERE company_id = @companyId
+          AND id = @employeeWorkdayId
+      `);
+    const row = result.recordset[0] as
+      | { confirmed_at: Date | null; unavailable_at: Date | null; expectation_status: string }
+      | undefined;
+    if (!row) {
+      return null;
+    }
+    if (String(row.expectation_status) !== "EXPECTED") {
+      return "NOT_EXPECTED";
+    }
+    if (row.unavailable_at) {
+      return "UNAVAILABLE";
+    }
+    if (row.confirmed_at) {
+      return "CONFIRMED";
+    }
+    return "PENDING";
+  },
+
+  /**
+   * CAS: PENDING → CONFIRMED on this workday only.
+   * A concurrent unavailable write wins and is reported; the assignment row is not updated.
+   */
+  async markOccurrenceConfirmed(
+    companyId: string,
+    employeeWorkdayId: string,
+  ): Promise<OccurrenceConfirmOutcome> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("employeeWorkdayId", sql.UniqueIdentifier, employeeWorkdayId)
+      .query(`
+        UPDATE employee_workdays
+        SET confirmed_at = SYSUTCDATETIME(), updated_at = SYSUTCDATETIME()
+        WHERE company_id = @companyId
+          AND id = @employeeWorkdayId
+          AND expectation_status = N'EXPECTED'
+          AND confirmed_at IS NULL
+          AND unavailable_at IS NULL
+      `);
+    if ((result.rowsAffected[0] ?? 0) === 1) {
+      return "confirmed";
+    }
+
+    const state = await this.readOccurrenceConfirmation(companyId, employeeWorkdayId);
+    if (state === "CONFIRMED") {
+      return "already_confirmed";
+    }
+    if (state === "UNAVAILABLE") {
+      return "unavailable";
+    }
+    return "not_eligible";
+  },
+
   /** Occurrence-level no-show marker; does not mutate the base assignment. */
   async markUnavailable(companyId: string, employeeWorkdayId: string): Promise<boolean> {
     const result = await getPool()
@@ -75,6 +158,7 @@ export const employeeWorkdayRepository = {
           AND id = @employeeWorkdayId
           AND expectation_status = N'EXPECTED'
           AND unavailable_at IS NULL
+          AND confirmed_at IS NULL
       `);
     return (result.rowsAffected[0] ?? 0) === 1;
   },
@@ -639,15 +723,15 @@ export const employeeWorkdayRepository = {
 
   /**
    * Restores expectations cancelled by operation cancel (reason OPERATION).
-   * Does not recreate rows; skips any with attendance.
+   * Does not recreate rows. Skips expectations that already have production attendance.
    */
   async reactivateOperationCancelledForWorkday(
     companyId: string,
     operationWorkdayId: string,
+    transaction?: sql.Transaction,
   ): Promise<number> {
-    const pool = getPool();
-    const result = await pool
-      .request()
+    const request = transaction ? new sql.Request(transaction) : getPool().request();
+    const result = await request
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
       .query(`
@@ -660,11 +744,82 @@ export const employeeWorkdayRepository = {
           AND operation_workday_id = @operationWorkdayId
           AND expectation_status = N'CANCELLED'
           AND cancellation_reason = N'OPERATION'
-          AND NOT EXISTS (
+          AND NOT ${productionAttendanceExistsForEmployeeWorkdaySql(
+            "employee_workdays.id",
+            "employee_workdays.company_id",
+          )}
+      `);
+
+    return result.recordset.length;
+  },
+
+  /**
+   * Cancels EXPECTED rows on one workday when the workday still has no production
+   * attendance at all. A VALID or PENDING_REVIEW punch on any expectation blocks
+   * the whole update. JUSTIFIED rows are not touched.
+   */
+  async cancelExpectedWithoutProductionAttendanceInTransaction(
+    companyId: string,
+    transaction: sql.Transaction,
+    operationWorkdayId: string,
+  ): Promise<number> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
+      .query(`
+        UPDATE employee_workdays
+        SET expectation_status = N'CANCELLED',
+            cancellation_reason = N'OPERATION',
+            updated_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.id
+        WHERE company_id = @companyId
+          AND operation_workday_id = @operationWorkdayId
+          AND expectation_status = N'EXPECTED'
+          AND NOT ${productionAttendanceExistsForOperationWorkdaySql(
+            "employee_workdays.operation_workday_id",
+            "employee_workdays.company_id",
+          )}
+          AND NOT ${productionAttendanceExistsForEmployeeWorkdaySql(
+            "employee_workdays.id",
+            "employee_workdays.company_id",
+          )}
+      `);
+
+    return result.recordset.length;
+  },
+
+  /**
+   * Closes EXPECTED rows left on workdays already cancelled with reason OPERATION.
+   * Does not touch JUSTIFIED. A production punch keeps that expectation open.
+   */
+  async cancelDanglingExpectedOnOperationCancelledWorkdaysInTransaction(
+    companyId: string,
+    transaction: sql.Transaction,
+    operationId: string,
+  ): Promise<number> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("operationId", sql.UniqueIdentifier, operationId)
+      .query(`
+        UPDATE employee_workdays
+        SET expectation_status = N'CANCELLED',
+            cancellation_reason = N'OPERATION',
+            updated_at = SYSUTCDATETIME()
+        OUTPUT INSERTED.id
+        WHERE company_id = @companyId
+          AND expectation_status = N'EXPECTED'
+          AND NOT ${productionAttendanceExistsForEmployeeWorkdaySql(
+            "employee_workdays.id",
+            "employee_workdays.company_id",
+          )}
+          AND EXISTS (
             SELECT 1
-            FROM attendance_records ar
-            WHERE ar.company_id = @companyId
-              AND ar.employee_workday_id = employee_workdays.id
+            FROM operation_workdays ow
+            WHERE ow.id = employee_workdays.operation_workday_id
+              AND ow.company_id = employee_workdays.company_id
+              AND ow.operation_id = @operationId
+              AND ow.status = N'CANCELLED'
+              AND ow.cancellation_reason = N'OPERATION'
           )
       `);
 

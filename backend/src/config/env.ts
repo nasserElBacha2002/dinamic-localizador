@@ -5,6 +5,8 @@ import { parseCorsOrigins } from "./cors-origins";
 import { resolveGoogleApplicationCredentialsPath } from "./resolve-gcp-credentials";
 import { DEFAULT_SYSTEM_LOGS_INFO_EVENT_ALLOWLIST_CSV } from "../constants/system-logs";
 import { resolvePublicCommercialCheckoutSimulationEnabled } from "./resolve-public-commercial-checkout-simulation";
+import { normalizeMarketingWebsitePublicOriginInput } from "../utils/marketing/marketing-website-public-origin-validation";
+import { resolveMarketingBlogIntegrationConfig } from "../utils/marketing/marketing-blog-integration-config";
 
 config();
 
@@ -128,6 +130,33 @@ const envSchema = z
     MARKETING_DEMO_RATE_LIMIT_MAX_PER_EMAIL: z.coerce.number().int().positive().default(3),
     /** Window to reject duplicate lead fingerprints (same person/company payload). */
     MARKETING_DEMO_DEDUP_WINDOW_MINUTES: z.coerce.number().int().positive().default(30),
+    /** Human user id allowed to approve/publish marketing blog revisions (DIN-590). */
+    MARKETING_BLOG_PUBLISHER_USER_ID: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().uuid().optional(),
+    ),
+    /** When true, bot API key auth is active and pepper is required in production. */
+    MARKETING_BLOG_INTEGRATION_API_ENABLED: z.stringbool().default(false),
+    /** Pepper for hashing marketing blog integration API keys (independent secret when bot API enabled). */
+    MARKETING_BLOG_CREDENTIAL_PEPPER: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(16).optional(),
+    ),
+    /** Canonical public origin for marketing website (blog SEO, OG, media URLs). */
+    MARKETING_WEBSITE_PUBLIC_ORIGIN: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().url().optional(),
+    ),
+    /** GA4 measurement id for backend-rendered marketing blog HTML (optional). */
+    MARKETING_GA4_MEASUREMENT_ID: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().regex(/^G-[A-Z0-9]+$/i).optional(),
+    ),
+    /** Google Search Console HTML meta verification token (optional). */
+    MARKETING_GOOGLE_SITE_VERIFICATION: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(8).max(128).optional(),
+    ),
     /** Enables simulated checkout for public company registration (never active in production). */
     PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
     /**
@@ -618,6 +647,26 @@ const envSchema = z
         path: ["RATE_LIMIT_BACKEND"],
       });
     }
+
+    if (data.MARKETING_WEBSITE_PUBLIC_ORIGIN?.trim()) {
+      try {
+        normalizeMarketingWebsitePublicOriginInput(
+          data.MARKETING_WEBSITE_PUBLIC_ORIGIN,
+          data.NODE_ENV,
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error &&
+          error.message === "MARKETING_WEBSITE_PUBLIC_ORIGIN_HTTPS_REQUIRED"
+            ? "MARKETING_WEBSITE_PUBLIC_ORIGIN must use HTTPS in production"
+            : "MARKETING_WEBSITE_PUBLIC_ORIGIN must be an http(s) origin without path, credentials, query or fragment";
+        ctx.addIssue({
+          code: "custom",
+          message,
+          path: ["MARKETING_WEBSITE_PUBLIC_ORIGIN"],
+        });
+      }
+    }
   });
 
 const parsed = envSchema.safeParse(process.env);
@@ -677,6 +726,23 @@ export const env = {
     (parsed.data.NODE_ENV === "production"
       ? parsed.data.JWT_SECRET
       : "dev-only-2fa-challenge-secret"),
+  ...(() => {
+    const marketingBlogIntegration = resolveMarketingBlogIntegrationConfig({
+      integrationApiRequested: parsed.data.MARKETING_BLOG_INTEGRATION_API_ENABLED,
+      credentialPepper: parsed.data.MARKETING_BLOG_CREDENTIAL_PEPPER,
+      nodeEnv: parsed.data.NODE_ENV,
+      jwtSecret: parsed.data.JWT_SECRET,
+    });
+    if (marketingBlogIntegration.integrationDisabledDueToMissingPepper) {
+      console.error(
+        "[config] MARKETING_BLOG_INTEGRATION_API_ENABLED is true but MARKETING_BLOG_CREDENTIAL_PEPPER is missing or empty; disabling the marketing blog integration API until a pepper is configured.",
+      );
+    }
+    return {
+      MARKETING_BLOG_INTEGRATION_API_ENABLED: marketingBlogIntegration.integrationApiEnabled,
+      MARKETING_BLOG_CREDENTIAL_PEPPER: marketingBlogIntegration.credentialPepper,
+    };
+  })(),
   corsOrigins: parseCorsOrigins(
     parsed.data.NODE_ENV,
     parsed.data.FRONTEND_URL,

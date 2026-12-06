@@ -38,6 +38,8 @@ export interface AttendanceConfirmationReplyTarget {
   scheduleVersion: number;
   confirmationStatus: "PENDING" | "CONFIRMED" | "UNAVAILABLE";
   sentAt: string | null;
+  /** Set for RECURRING occurrence replies. Null for ONE_TIME assignment replies. */
+  employeeWorkdayId?: string | null;
 }
 
 export const mapConfirmationReplyTargetKind = (

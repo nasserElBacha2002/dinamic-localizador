@@ -115,6 +115,18 @@ const SystemLogsPage = lazyNamed(
   () => import("../pages/platform/observability/SystemLogsPage"),
   "SystemLogsPage",
 );
+const MarketingBlogArticlesPage = lazyNamed(
+  () => import("../pages/platform/marketing-blog/MarketingBlogArticlesPage"),
+  "MarketingBlogArticlesPage",
+);
+const MarketingBlogArticleEditorPage = lazyNamed(
+  () => import("../pages/platform/marketing-blog/MarketingBlogArticleEditorPage"),
+  "MarketingBlogArticleEditorPage",
+);
+const MarketingBlogCredentialsPage = lazyNamed(
+  () => import("../pages/platform/marketing-blog/MarketingBlogCredentialsPage"),
+  "MarketingBlogCredentialsPage",
+);
 
 function LazyPage({
   component: Component,
@@ -495,6 +507,36 @@ export function AppRoutes() {
           element={
             <FeatureRouteGuard requirePlatformAdmin>
               <LazyPage component={SystemLogsPage} message="Cargando logs del sistema..." />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/platform/marketing/blog"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <LazyPage
+                component={MarketingBlogArticlesPage}
+                message="Cargando gestor de blog..."
+              />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/platform/marketing/blog/articles/:articleId"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <LazyPage component={MarketingBlogArticleEditorPage} message="Cargando artículo..." />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/platform/marketing/blog/credentials"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <LazyPage
+                component={MarketingBlogCredentialsPage}
+                message="Cargando credenciales..."
+              />
             </FeatureRouteGuard>
           }
         />

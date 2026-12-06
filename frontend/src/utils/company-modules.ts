@@ -238,6 +238,7 @@ export function getAdminNavItems({
   }
 
   if (isPlatformAdmin) {
+    items.push({ label: "Blog de marketing", path: "/platform/marketing/blog", section: "settings" });
     items.push({ label: "Empresas de plataforma", path: "/platform/companies", section: "settings" });
     items.push({ label: "Catálogo comercial", path: "/platform/billing/catalog", section: "settings" });
     items.push({

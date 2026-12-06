@@ -64,7 +64,12 @@ const EMPLOYEE_WORKDAY_OPERATIONS_SELECT = `
     s.locality AS service_locality,
     s.latitude AS service_latitude,
     s.longitude AS service_longitude,
-    ie.confirmation_status,
+    CASE
+      WHEN i.operation_kind = N'RECURRING' AND ew.unavailable_at IS NOT NULL THEN N'UNAVAILABLE'
+      WHEN i.operation_kind = N'RECURRING' AND ew.confirmed_at IS NOT NULL THEN N'CONFIRMED'
+      WHEN i.operation_kind = N'RECURRING' THEN N'PENDING'
+      ELSE ie.confirmation_status
+    END AS confirmation_status,
     ar.received_at,
     ar.checkout_at,
     ar.punctuality_status

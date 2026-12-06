@@ -3,12 +3,10 @@ import { AppError } from "../../errors/app-error";
 
 const readIntegrationApiEnabled = (): boolean => {
   const raw = process.env.MARKETING_BLOG_INTEGRATION_API_ENABLED?.trim().toLowerCase();
-  if (raw === "true" || raw === "1") {
-    return true;
-  }
   if (raw === "false" || raw === "0") {
     return false;
   }
+  // Never treat a raw env "true" as overriding fail-safe resolution in env.ts (e.g. missing pepper).
   return env.MARKETING_BLOG_INTEGRATION_API_ENABLED;
 };
 

@@ -21,6 +21,16 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 8085,
+    proxy: {
+      "/blog": {
+        target: process.env.VITE_BLOG_PROXY_TARGET ?? "http://127.0.0.1:3004",
+        changeOrigin: true,
+      },
+      "/api/public/marketing/blog": {
+        target: process.env.VITE_BLOG_PROXY_TARGET ?? "http://127.0.0.1:3004",
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     assetsDir: "marketing-assets",

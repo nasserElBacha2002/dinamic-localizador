@@ -47,6 +47,7 @@
     "test:audit-framework": "python3 -m unittest discover -s scripts/audit/framework/tests -p 'test_*.py' && python3 -m unittest discover -s scripts/audit/tests -p 'test_*.py'"
   },
   "devDependencies": {
-    "concurrently": "^9.2.4"
+    "concurrently": "^9.2.4",
+    "marked": "^16.4.2"
   }
 }

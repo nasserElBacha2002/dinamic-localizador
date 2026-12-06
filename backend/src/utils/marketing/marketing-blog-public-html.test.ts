@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  prepareMarketingBlogArticleBodyMarkdown,
+  renderMarketingBlogArticlePageHtml,
+} from "./marketing-blog-public-html";
+import type { MarketingBlogPublicArticleRevision } from "../../types/marketing-blog";
+
+describe("marketing blog public html", () => {
+  it("demotes markdown H1 so the page keeps a single article title", () => {
+    assert.equal(
+      prepareMarketingBlogArticleBodyMarkdown("# Sección\n\nTexto"),
+      "## Sección\n\nTexto",
+    );
+  });
+
+  it("renders deck, breadcrumbs and article card shell", () => {
+    const article: MarketingBlogPublicArticleRevision = {
+      slug: "ejemplo",
+      publicationStatus: "PUBLISHED",
+      publishedAt: "2025-12-05T12:00:00.000Z",
+      publishedContentAt: null,
+      revisionNumber: 1,
+      title: "Título del artículo",
+      summary: "Bajada editorial",
+      bodyMarkdown: "## Cuerpo\n\nContenido.",
+      heroImageObjectKey: null,
+      heroImageAlt: null,
+      metaTitle: null,
+      metaDescription: null,
+    };
+    const html = renderMarketingBlogArticlePageHtml({
+      article,
+      publicOrigin: "http://127.0.0.1:8085",
+    });
+    assert.match(html, /marketing-blog-article-deck/);
+    assert.match(html, /Bajada editorial/);
+    assert.match(html, /marketing-blog-article-card/);
+    assert.match(html, /marketing-blog-article-breadcrumbs/);
+    assert.doesNotMatch(html, /<h1>[^<]*<\/h1>[\s\S]*<h1>/);
+  });
+});

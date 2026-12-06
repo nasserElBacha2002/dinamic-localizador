@@ -13,7 +13,11 @@ Allow: /recursos$
 Allow: /recursos/
 Allow: /soluciones/
 Allow: /casos-de-uso/
+Allow: /blog$
+Allow: /blog/
 Allow: /sitemap.xml
+Allow: /sitemap-pages.xml
+Allow: /sitemap-blog.xml
 Allow: /robots.txt
 Allow: /brand/
 Allow: /marketing/

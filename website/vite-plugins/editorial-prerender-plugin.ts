@@ -14,7 +14,9 @@ export function editorialPrerenderPlugin(): Plugin {
     ...editorialPages.map((page) => [editorialPath(page), buildEditorialPage(page)] as const),
   ]);
 
-  const sitemap = () => appendEditorialSitemap(readFileSync(resolve(publicDir, "sitemap.xml"), "utf8"));
+  const sitemapPages = () =>
+    appendEditorialSitemap(readFileSync(resolve(publicDir, "sitemap-pages.xml"), "utf8"));
+  const sitemapIndex = () => readFileSync(resolve(publicDir, "sitemap.xml"), "utf8");
   const stylesheet = () => ["src/brand/marketing-tokens.css", "src/styles/editorial.css"]
     .map((path) => readFileSync(resolve(root, path), "utf8")).join("\n");
 
@@ -25,10 +27,18 @@ export function editorialPrerenderPlugin(): Plugin {
     const queryStart = url.indexOf("?");
     const path = queryStart === -1 ? url : url.slice(0, queryStart);
     const query = queryStart === -1 ? "" : url.slice(queryStart);
-    if (path === EDITORIAL_STYLES_PATH || path === "/sitemap.xml") {
+    if (
+      path === EDITORIAL_STYLES_PATH ||
+      path === "/sitemap.xml" ||
+      path === "/sitemap-pages.xml"
+    ) {
       const isStylesheet = path === EDITORIAL_STYLES_PATH;
       res.setHeader("Content-Type", isStylesheet ? "text/css; charset=utf-8" : "application/xml; charset=utf-8");
-      res.end(isStylesheet ? stylesheet() : sitemap());
+      if (isStylesheet) {
+        res.end(stylesheet());
+        return;
+      }
+      res.end(path === "/sitemap.xml" ? sitemapIndex() : sitemapPages());
       return;
     }
     if (!editorialNamespace.test(path)) return next();
@@ -71,7 +81,8 @@ export function editorialPrerenderPlugin(): Plugin {
         this.emitFile({ type: "asset", fileName: `${path.slice(1)}index.html`, source });
       }
       this.emitFile({ type: "asset", fileName: EDITORIAL_STYLES_PATH.slice(1), source: stylesheet() });
-      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemap() });
+      this.emitFile({ type: "asset", fileName: "sitemap-pages.xml", source: sitemapPages() });
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapIndex() });
     },
   };
 }

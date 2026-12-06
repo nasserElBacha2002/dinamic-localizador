@@ -20,6 +20,7 @@ jobs:
       pull-requests: read
     outputs:
       docker: ${{ steps.filter.outputs.docker }}
+      frontend_image: ${{ steps.filter.outputs.frontend_image }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,16 +28,26 @@ jobs:
         id: filter
         with:
           filters: |
+            frontend_image:
+              - 'frontend/Dockerfile'
+              - 'frontend/nginx.conf'
+              - 'frontend/package.json'
+              - 'frontend/package-lock.json'
+              - 'shared/**'
+              - '.dockerignore'
+              - 'docker-compose.yml'
             docker:
               - 'docker-compose.yml'
               - 'docker-compose.prod.yml'
               - '.env.example'
+              - '.dockerignore'
               - 'backend/Dockerfile'
               - 'backend/.env.example'
               - 'frontend/Dockerfile'
               - 'frontend/Dockerfile.dev'
               - 'frontend/nginx.conf'
               - 'frontend/.env.example'
+              - 'shared/**'
               - 'website/Dockerfile'
               - 'website/nginx.conf'
               - 'website/.env.example'
@@ -107,3 +118,15 @@ jobs:
             config > /dev/null
 
           rm -f .env
+
+      - name: Build frontend production image (root context + shared/)
+        if: steps.gate.outputs.run == 'true' && needs.changes.outputs.frontend_image == 'true'
+        run: |
+          docker build \
+            --file frontend/Dockerfile \
+            --target production \
+            --build-arg VITE_API_URL=https://example.com/api \
+            --build-arg VITE_GOOGLE_MAPS_API_KEY=ci-placeholder \
+            --build-arg VITE_GOOGLE_MAPS_MAP_ID=ci-placeholder \
+            --tag dinamic-localizador-frontend:ci \
+            .

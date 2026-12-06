@@ -1,11 +1,16 @@
+# Build context MUST be the repository root (`.`).
+# frontend/src imports `../../../shared/*`; shared lives next to frontend/, not inside it.
+# Example: docker build -f frontend/Dockerfile --target production .
+
 FROM node:22-alpine AS build
 
 WORKDIR /app
 
-COPY package*.json ./
+COPY frontend/package*.json ./
 RUN npm ci
 
-COPY . .
+COPY frontend/ ./
+COPY shared/ /shared/
 
 ARG VITE_API_URL
 ARG VITE_GOOGLE_MAPS_API_KEY
@@ -23,7 +28,7 @@ RUN npm run build
 
 FROM nginx:1.27-alpine AS production
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80

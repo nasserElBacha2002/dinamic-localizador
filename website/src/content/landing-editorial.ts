@@ -187,7 +187,7 @@ export const LANDING_FAQ = {
         { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: "Solicitar una demo" },
         {
           type: "text",
-          value: " en esta página (requiere JavaScript). Para el uso de tus datos, consultá la ",
+          value: " en la página principal (requiere JavaScript). Para el uso de tus datos, consultá la ",
         },
         { type: "link", href: LANDING_INTERNAL_LINKS.privacidad, label: "política de privacidad" },
         { type: "text", value: "." },

@@ -355,4 +355,78 @@ describeDatabaseIntegration("marketing blog public routes", () => {
     assert.equal(res.status, 404);
     assert.match(res.headers.get("cache-control") ?? "", /no-store/);
   });
+
+  it("published sitemap lists live articles with lastmod and drops drafts and unpublished", async () => {
+    const liveSlug = `sitemap-live-${randomUUID().slice(0, 8)}`;
+    const draftSlug = `sitemap-draft-${randomUUID().slice(0, 8)}`;
+    const actor = marketingBlogHumanActor(actorUserId);
+
+    const live = await marketingBlogPublicationService.createDraftArticle({
+      slug: liveSlug,
+      content: content("live"),
+      actor,
+    });
+    let digest = live.revision.contentSha256;
+    await marketingBlogPublicationService.submitForReview({
+      articleId: live.article.id,
+      revisionId: live.revision.id,
+      expectedContentSha256: digest,
+      actor,
+    });
+    await marketingBlogPublicationService.approveAndPublishRevision({
+      articleId: live.article.id,
+      revisionId: live.revision.id,
+      expectedContentSha256: digest,
+      approver: actor,
+    });
+
+    await marketingBlogPublicationService.createDraftArticle({
+      slug: draftSlug,
+      content: content("draft"),
+      actor,
+    });
+
+    const xmlRes = await fetch(`${baseUrl}/api/public/marketing/blog/sitemap.xml`);
+    assert.equal(xmlRes.status, 200);
+    assert.equal(xmlRes.headers.get("content-type"), "application/xml; charset=utf-8");
+    const xml = await xmlRes.text();
+    assert.match(xml, new RegExp(`/blog/${liveSlug}/`));
+    assert.doesNotMatch(xml, new RegExp(`/blog/${draftSlug}/`));
+    assert.match(xml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
+
+    await marketingBlogPublicationService.unpublishArticle({
+      articleId: live.article.id,
+      actor,
+    });
+    const afterUnpublish = await (await fetch(`${baseUrl}/api/public/marketing/blog/sitemap.xml`)).text();
+    assert.doesNotMatch(afterUnpublish, new RegExp(`/blog/${liveSlug}/`));
+  });
+
+  it("sanitizes stored markdown XSS in public article HTML", async () => {
+    const slug = `xss-${randomUUID().slice(0, 8)}`;
+    const actor = marketingBlogHumanActor(actorUserId);
+    const malicious = `[x](javascript:alert(1))\n\n![](javascript:alert(1))\n\n# <img onerror=alert(1)>`;
+    const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: content(malicious),
+      actor,
+    });
+    const digest = revision.contentSha256;
+    await marketingBlogPublicationService.submitForReview({
+      articleId: article.id,
+      revisionId: revision.id,
+      expectedContentSha256: digest,
+      actor,
+    });
+    await marketingBlogPublicationService.approveAndPublishRevision({
+      articleId: article.id,
+      revisionId: revision.id,
+      expectedContentSha256: digest,
+      approver: actor,
+    });
+    const html = await (await fetch(`${baseUrl}/blog/${slug}/`)).text();
+    assert.doesNotMatch(html, /javascript:/);
+    assert.doesNotMatch(html, /onerror=/);
+    assert.doesNotMatch(html, /<script(?![^>]*type="application\/ld\+json")/);
+  });
 });

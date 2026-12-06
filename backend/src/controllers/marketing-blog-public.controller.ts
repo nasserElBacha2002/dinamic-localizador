@@ -137,6 +137,13 @@ export const marketingBlogPublicController = {
     }
   },
 
+  async renderSitemapXml(_req: Request, res: Response) {
+    const xml = await marketingBlogPublicService.renderPublishedSitemapXml();
+    res.setHeader("Cache-Control", PUBLIC_MARKETING_BLOG_CACHE_CONTROL);
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.status(200).send(xml);
+  },
+
   async streamPublicMedia(req: Request, res: Response) {
     const objectKey = String(req.query.objectKey ?? "");
     try {

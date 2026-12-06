@@ -85,7 +85,7 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
   it("no genera enlaces contextuales rotos ni rutas faltantes en sitemap y robots", () => {
     const published = new Set(pages.map(([pathname]) => pathname));
     const robots = read("public/robots.txt");
-    const sitemap = parse(appendEditorialSitemap(read("public/sitemap.xml")), "text/xml");
+    const sitemap = parse(appendEditorialSitemap(read("public/sitemap-pages.xml")), "text/xml");
     const sitemapPaths = [...sitemap.querySelectorAll("loc")].map((loc) => loc.textContent);
     assert.equal(new Set(sitemapPaths).size, sitemapPaths.length);
     assert.equal(sitemapPaths.length, pages.length + 3);
@@ -114,7 +114,8 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       return;
     }
     for (const [path, html] of pages) assert.equal(read(`dist${path}index.html`), html, path);
-    assert.equal(read("dist/sitemap.xml"), appendEditorialSitemap(read("public/sitemap.xml")));
+    assert.equal(read("dist/sitemap-pages.xml"), appendEditorialSitemap(read("public/sitemap-pages.xml")));
+    assert.equal(read("dist/sitemap.xml"), read("public/sitemap.xml"));
     assert.match(read("dist/marketing/editorial.css"), /\.editorial \.cards/);
     assert.ok(hrefs(read("dist/index.html")).includes(EDITORIAL_INDEX_PATH));
   });

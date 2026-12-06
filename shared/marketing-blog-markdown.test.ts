@@ -38,6 +38,27 @@ describe("marketing blog markdown", () => {
     assert.doesNotMatch(html, /<strong>not bold<\/strong>/);
   });
 
+  it("neutralizes markdown images with unsafe src and attribute breakout in alt", () => {
+    const html = renderMarketingBlogMarkdownToSafeHtml(
+      '![alt"><img onerror=alert(1) src=x>](javascript:alert(1))\n\n![](data:text/html,alert)',
+    );
+    assert.doesNotMatch(html, /javascript:/);
+    assert.doesNotMatch(html, /onerror=/);
+    assert.doesNotMatch(html, /<img[^>]+src="data:/);
+  });
+
+  it("does not emit raw HTML inside links or headings", () => {
+    const html = renderMarketingBlogMarkdownToSafeHtml(
+      "[click me](https://example.com)\n\n# safe\n\n[bad](https://example.com)\n\n# title",
+    );
+    const malicious = renderMarketingBlogMarkdownToSafeHtml(
+      "[<img src=x onerror=alert(1)>](https://example.com)\n\n# <img src=x onerror=alert(1)>",
+    );
+    assert.doesNotMatch(malicious, /onerror=/);
+    assert.doesNotMatch(malicious, /<img/);
+    assert.match(html, /href="https:\/\/example\.com"/);
+  });
+
   it("handles escaped markdown and control characters safely", () => {
     const html = renderMarketingBlogMarkdownToSafeHtml(
       "Hola\\*mundo\\*\n\n[ok](https://example.com/path)\n\n\\[no link\\](javascript:alert(1))",

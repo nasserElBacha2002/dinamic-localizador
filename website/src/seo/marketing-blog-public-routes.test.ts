@@ -24,6 +24,7 @@ describe("marketing blog public surface", () => {
     const template = readFileSync(templatePath, "utf8");
     assert.match(template, /location \^~ \/api\/public\/marketing\/blog\//);
     assert.match(template, /location \^~ \/blog\//);
+    assert.match(template, /location \^~ \/api\/public\/marketing\/blog\//);
     assert.match(template, /proxy_pass http:\/\/127\.0\.0\.1:\$\{BACKEND_HOST_PORT\}/);
     assert.match(template, /location = \/blog \{/);
   });

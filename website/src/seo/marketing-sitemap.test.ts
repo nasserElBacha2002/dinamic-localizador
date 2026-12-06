@@ -11,16 +11,23 @@ const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const repoRoot = join(websiteRoot, "..");
 
 describe("marketing sitemap", () => {
-  it("publica la landing canónica y apunta robots.txt al sitemap del apex", () => {
-    const sitemap = readFileSync(join(websiteRoot, "public/sitemap.xml"), "utf8");
+  it("publica índice de sitemaps, páginas estáticas y robots del apex", () => {
+    const sitemapIndex = readFileSync(join(websiteRoot, "public/sitemap.xml"), "utf8");
+    const sitemapPages = readFileSync(join(websiteRoot, "public/sitemap-pages.xml"), "utf8");
     const robots = readFileSync(join(websiteRoot, "public/robots.txt"), "utf8");
 
-    assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
-    assert.equal(sitemap.includes(`<loc>${LANDING_SEO.canonicalUrl}</loc>`), true);
-    assert.equal(sitemap.includes(`<loc>${CLEANING_LANDING_SEO.canonicalUrl}</loc>`), true);
-    assert.equal(sitemap.includes(`<loc>${PRIVACY_POLICY_SEO.canonicalUrl}</loc>`), true);
-    assert.equal(sitemap.includes("#"), false);
+    assert.match(sitemapIndex, /<sitemapindex xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+    assert.match(
+      sitemapIndex,
+      /<loc>https:\/\/dinamicoperations\.com\/api\/public\/marketing\/blog\/sitemap\.xml<\/loc>/,
+    );
+    assert.match(sitemapPages, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+    assert.equal(sitemapPages.includes(`<loc>${LANDING_SEO.canonicalUrl}</loc>`), true);
+    assert.equal(sitemapPages.includes(`<loc>${CLEANING_LANDING_SEO.canonicalUrl}</loc>`), true);
+    assert.equal(sitemapPages.includes(`<loc>${PRIVACY_POLICY_SEO.canonicalUrl}</loc>`), true);
+    assert.equal(sitemapPages.includes("#"), false);
     assert.match(robots, /^Sitemap: https:\/\/dinamicoperations\.com\/sitemap\.xml$/m);
+    assert.match(robots, /^Allow: \/blog\/$/m);
     assert.match(robots, /^Allow: \/\$/m);
     assert.match(robots, /^Allow: \/software-empresas-limpieza\$/m);
     assert.match(robots, /^Allow: \/software-empresas-limpieza\/\$/m);
@@ -40,6 +47,7 @@ describe("marketing sitemap", () => {
     for (const relative of templates) {
       const template = readFileSync(join(repoRoot, relative), "utf8");
       assert.match(template, /location = \/sitemap\.xml \{/);
+      assert.match(template, /location = \/sitemap-pages\.xml \{/);
       assert.match(template, /location = \/robots\.txt \{/);
       assert.match(template, /proxy_pass http:\/\/127\.0\.0\.1:\$\{WEBSITE_HOST_PORT\}/);
       assert.doesNotMatch(template, /proxy_pass http:\/\/127\.0\.0\.1:\$\{FRONTEND_HOST_PORT\}/);

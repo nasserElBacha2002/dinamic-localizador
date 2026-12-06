@@ -380,6 +380,31 @@ export const marketingBlogRevisionRepository = {
     };
   },
 
+  async listPublishedApprovedForSitemap(): Promise<
+    Array<{ slug: string; publishedAt: string | null; publishedContentAt: string | null }>
+  > {
+    const result = await getPool().request().query(`
+        SELECT
+          a.slug,
+          a.published_at AS publishedAt,
+          a.published_content_at AS publishedContentAt
+        FROM dbo.marketing_blog_articles a
+        INNER JOIN dbo.marketing_blog_article_revisions r ON r.id = a.published_revision_id
+        WHERE a.publication_status = N'PUBLISHED'
+          AND r.workflow_status = N'APPROVED'
+        ORDER BY a.published_at DESC, a.slug ASC
+      `);
+    return result.recordset.map((row) => ({
+      slug: String((row as { slug: string }).slug),
+      publishedAt: (row as { publishedAt: Date | null }).publishedAt
+        ? new Date((row as { publishedAt: Date }).publishedAt).toISOString()
+        : null,
+      publishedContentAt: (row as { publishedContentAt: Date | null }).publishedContentAt
+        ? new Date((row as { publishedContentAt: Date }).publishedContentAt).toISOString()
+        : null,
+    }));
+  },
+
   /**
    * Exact (case-sensitive) match against the published revision hero key only.
    * Returns the authorized key stored in SQL when visible; null otherwise.

@@ -137,6 +137,16 @@ const envSchema = z
       (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
       z.string().url().optional(),
     ),
+    /** GA4 measurement id for backend-rendered marketing blog HTML (optional). */
+    MARKETING_GA4_MEASUREMENT_ID: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().regex(/^G-[A-Z0-9]+$/i).optional(),
+    ),
+    /** Google Search Console HTML meta verification token (optional). */
+    MARKETING_GOOGLE_SITE_VERIFICATION: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(8).max(128).optional(),
+    ),
     /** Enables simulated checkout for public company registration (never active in production). */
     PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
     /** Optional actor for public registration provisioning (otherwise first active platform admin). */

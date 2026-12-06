@@ -1,4 +1,4 @@
-import { Marked } from "marked";
+import { Marked, type Token } from "marked";
 
 const escapeHtml = (value: string): string =>
   value
@@ -37,6 +37,29 @@ export const sanitizeMarketingBlogHref = (rawHref: string): string | null => {
   return null;
 };
 
+const renderPlainInlineText = (tokens: Token[] | undefined): string => {
+  if (!tokens?.length) {
+    return "";
+  }
+  return tokens
+    .map((token) => {
+      if (token.type === "text") {
+        return escapeHtml(token.text);
+      }
+      if (token.type === "escape") {
+        return escapeHtml(token.text);
+      }
+      if (token.type === "codespan") {
+        return escapeHtml(token.text);
+      }
+      if ("tokens" in token && Array.isArray(token.tokens)) {
+        return renderPlainInlineText(token.tokens as Token[]);
+      }
+      return "";
+    })
+    .join("");
+};
+
 const marketingBlogMarked = new Marked({
   gfm: true,
   breaks: true,
@@ -48,16 +71,26 @@ marketingBlogMarked.use({
     html(token) {
       return escapeHtml(token.text);
     },
-    link({ href, text }) {
+    link({ href, tokens, text }) {
       const safe = sanitizeMarketingBlogHref(href);
+      const label = tokens?.length ? renderPlainInlineText(tokens) : escapeHtml(text);
       if (!safe) {
-        return escapeHtml(text);
+        return label;
       }
-      return `<a href="${escapeHtml(safe)}" rel="noopener noreferrer">${text}</a>`;
+      return `<a href="${escapeHtml(safe)}" rel="noopener noreferrer">${label}</a>`;
     },
-    heading({ depth, text }) {
+    image({ href, tokens, text, title }) {
+      const safe = sanitizeMarketingBlogHref(href);
+      const alt = tokens?.length ? renderPlainInlineText(tokens) : escapeHtml(text);
+      if (!safe) {
+        return alt;
+      }
+      const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+      return `<img src="${escapeHtml(safe)}" alt="${alt}" loading="lazy"${titleAttr} />`;
+    },
+    heading({ depth, tokens }) {
       const level = depth <= 3 ? depth : 3;
-      return `<h${level}>${text}</h${level}>`;
+      return `<h${level}>${renderPlainInlineText(tokens)}</h${level}>`;
     },
     code({ text }) {
       return `<pre><code>${escapeHtml(text)}</code></pre>`;

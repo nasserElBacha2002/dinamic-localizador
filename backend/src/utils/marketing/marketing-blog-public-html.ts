@@ -1,5 +1,6 @@
 import type { MarketingBlogPublicArticleRevision } from "../../types/marketing-blog";
 import { renderMarketingBlogMarkdownToSafeHtml } from "./marketing-blog-markdown";
+import { buildMarketingBlogPublicHeadExtras } from "./marketing-blog-public-analytics";
 const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
 const BRAND_LOGO = "/brand/dinamic-operations-logo.png";
 const BRAND_FAVICON = "/brand/dinamic-operations-favicon.png";
@@ -82,6 +83,7 @@ const pageShell = (input: {
   <link rel="canonical" href="${escapeHtml(input.canonicalUrl)}" />
   <link rel="icon" href="${BRAND_FAVICON}">
   <link rel="stylesheet" href="${EDITORIAL_STYLES_PATH}" />
+  ${buildMarketingBlogPublicHeadExtras()}
   ${input.headExtras ?? ""}
   <meta property="og:type" content="${escapeHtml(input.ogType)}" />
   <meta property="og:title" content="${escapeHtml(input.title)}" />

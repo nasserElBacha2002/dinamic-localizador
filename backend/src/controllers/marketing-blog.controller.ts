@@ -12,6 +12,7 @@ import { marketingBlogRevisionRepository } from "../repositories/marketing/marke
 import { marketingBlogAuthzService } from "../services/marketing/marketing-blog-authz.service";
 import { marketingBlogIntegrationCredentialService } from "../services/marketing/marketing-blog-integration-credential.service";
 import { marketingBlogPublicationService } from "../services/marketing/marketing-blog-publication.service";
+import { marketingBlogMediaService } from "../services/marketing/marketing-blog-media.service";
 import {
   toMarketingBlogBotArticleView,
   toMarketingBlogBotRevisionIdentityView,
@@ -382,5 +383,32 @@ export const marketingBlogController = {
       expiresAt: req.body.expiresAt ?? null,
     });
     res.status(200).json({ data });
+  },
+
+  async uploadArticleMedia(req: Request, res: Response) {
+    const actor = requireActor(req);
+    const { articleId } = req.params as { articleId: string };
+    const article = await marketingBlogAuthzService.assertCanAccessArticle(actor, articleId);
+    if (!article.pendingRevisionId) {
+      throw new AppError(409, "MARKETING_BLOG_INVALID_TRANSITION", "No hay un borrador editable.");
+    }
+    const { revision } = await marketingBlogAuthzService.assertCanAccessRevision(
+      actor,
+      articleId,
+      article.pendingRevisionId,
+    );
+    if (revision.workflowStatus !== "DRAFT" && revision.workflowStatus !== "CHANGES_REQUESTED") {
+      throw new AppError(
+        409,
+        "MARKETING_BLOG_INVALID_TRANSITION",
+        "No hay un borrador editable.",
+      );
+    }
+    const stored = await marketingBlogMediaService.uploadArticleImage({
+      articleId,
+      dataBase64: String(req.body.dataBase64),
+      contentType: req.body.contentType,
+    });
+    res.status(201).json({ data: stored });
   },
 };

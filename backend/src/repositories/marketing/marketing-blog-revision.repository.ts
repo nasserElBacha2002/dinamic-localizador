@@ -330,6 +330,88 @@ export const marketingBlogRevisionRepository = {
     };
   },
 
+  async listPublishedApproved(options: {
+    limit: number;
+    offset: number;
+  }): Promise<{ total: number; items: MarketingBlogPublicArticleRevision[] }> {
+    const pool = getPool();
+    const { limit, offset } = normalizeMarketingBlogPagination(options);
+
+    const countResult = await pool.request().query(`
+        SELECT COUNT(1) AS total
+        FROM dbo.marketing_blog_articles a
+        INNER JOIN dbo.marketing_blog_article_revisions r ON r.id = a.published_revision_id
+        WHERE a.publication_status = N'PUBLISHED'
+          AND r.workflow_status = N'APPROVED'
+      `);
+    const total = Number(countResult.recordset[0]?.total ?? 0);
+
+    const result = await pool
+      .request()
+      .input("limit", sql.Int, limit)
+      .input("offset", sql.Int, offset)
+      .query(`
+        SELECT
+          a.slug,
+          a.publication_status,
+          a.published_at,
+          a.published_content_at,
+          r.revision_number,
+          r.title,
+          r.summary,
+          r.body_markdown,
+          r.hero_image_object_key,
+          r.hero_image_alt,
+          r.meta_title,
+          r.meta_description
+        FROM dbo.marketing_blog_articles a
+        INNER JOIN dbo.marketing_blog_article_revisions r ON r.id = a.published_revision_id
+        WHERE a.publication_status = N'PUBLISHED'
+          AND r.workflow_status = N'APPROVED'
+        ORDER BY a.published_at DESC, a.slug ASC
+        OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+      `);
+
+    return {
+      total,
+      items: result.recordset.map((row) =>
+        mapMarketingBlogPublicArticleRevisionRow(row as Record<string, unknown>),
+      ),
+    };
+  },
+
+  /**
+   * Exact (case-sensitive) match against the published revision hero key only.
+   * Returns the authorized key stored in SQL when visible; null otherwise.
+   */
+  async findPublishedHeroImageObjectKey(
+    objectKey: string,
+  ): Promise<{ objectKey: string; articleId: string } | null> {
+    if (!objectKey || objectKey !== objectKey.trim()) {
+      return null;
+    }
+    const result = await getPool()
+      .request()
+      .input("objectKey", sql.NVarChar(512), objectKey)
+      .query(`
+        SELECT TOP 1
+          r.hero_image_object_key AS objectKey,
+          a.id AS articleId
+        FROM dbo.marketing_blog_articles a
+        INNER JOIN dbo.marketing_blog_article_revisions r ON r.id = a.published_revision_id
+        WHERE a.publication_status = N'PUBLISHED'
+          AND r.workflow_status = N'APPROVED'
+          AND r.hero_image_object_key IS NOT NULL
+          AND DATALENGTH(r.hero_image_object_key) = DATALENGTH(@objectKey)
+          AND r.hero_image_object_key COLLATE Latin1_General_BIN2 = @objectKey COLLATE Latin1_General_BIN2
+      `);
+    const row = result.recordset[0] as { objectKey: string; articleId: string } | undefined;
+    if (!row?.objectKey || !row.articleId) {
+      return null;
+    }
+    return { objectKey: row.objectKey, articleId: row.articleId };
+  },
+
   /** Live public body: published pointer + APPROVED revision only (explicit projection). */
   async findPublishedApprovedBySlug(slug: string): Promise<MarketingBlogPublicArticleRevision | null> {
     const result = await getPool().request().input("slug", sql.NVarChar(120), slug).query(`

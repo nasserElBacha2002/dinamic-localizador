@@ -55,6 +55,7 @@ import {
 import { clientRouter } from "./client.routes";
 import { marketingDemoRouter } from "./marketing-demo.routes";
 import { marketingBlogRouter } from "./marketing-blog.routes";
+import { marketingBlogPublicApiRouter } from "./marketing-blog-public.routes";
 import { publicCommercialRouter } from "./public-commercial.routes";
 
 export const apiRouter = Router();
@@ -65,6 +66,7 @@ apiRouter.use("/invitations", publicInvitationRouter);
 apiRouter.use("/marketing", marketingDemoRouter);
 apiRouter.use("/platform/marketing/blog", marketingBlogRouter);
 apiRouter.use("/public/commercial", publicCommercialRouter);
+apiRouter.use("/public/marketing/blog", marketingBlogPublicApiRouter);
 apiRouter.use("/webhooks/twilio", twilioRouter);
 
 apiRouter.use("/companies", authenticate, companyRouter);

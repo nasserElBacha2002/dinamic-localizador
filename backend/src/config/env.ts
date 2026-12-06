@@ -5,6 +5,7 @@ import { parseCorsOrigins } from "./cors-origins";
 import { resolveGoogleApplicationCredentialsPath } from "./resolve-gcp-credentials";
 import { DEFAULT_SYSTEM_LOGS_INFO_EVENT_ALLOWLIST_CSV } from "../constants/system-logs";
 import { resolvePublicCommercialCheckoutSimulationEnabled } from "./resolve-public-commercial-checkout-simulation";
+import { normalizeMarketingWebsitePublicOriginInput } from "../utils/marketing/marketing-website-public-origin-validation";
 
 config();
 
@@ -131,6 +132,11 @@ const envSchema = z
     MARKETING_BLOG_INTEGRATION_API_ENABLED: z.stringbool().default(false),
     /** Pepper for hashing marketing blog integration API keys (independent secret when bot API enabled). */
     MARKETING_BLOG_CREDENTIAL_PEPPER: z.string().min(16).optional(),
+    /** Canonical public origin for marketing website (blog SEO, OG, media URLs). */
+    MARKETING_WEBSITE_PUBLIC_ORIGIN: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().url().optional(),
+    ),
     /** Enables simulated checkout for public company registration (never active in production). */
     PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
     /** Optional actor for public registration provisioning (otherwise first active platform admin). */
@@ -617,6 +623,26 @@ const envSchema = z
           "RATE_LIMIT_BACKEND=memory is blocked in production (multi-replica unsafe). Set RATE_LIMIT_ALLOW_MEMORY_IN_PRODUCTION=true only for documented single-instance deployments.",
         path: ["RATE_LIMIT_BACKEND"],
       });
+    }
+
+    if (data.MARKETING_WEBSITE_PUBLIC_ORIGIN?.trim()) {
+      try {
+        normalizeMarketingWebsitePublicOriginInput(
+          data.MARKETING_WEBSITE_PUBLIC_ORIGIN,
+          data.NODE_ENV,
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error &&
+          error.message === "MARKETING_WEBSITE_PUBLIC_ORIGIN_HTTPS_REQUIRED"
+            ? "MARKETING_WEBSITE_PUBLIC_ORIGIN must use HTTPS in production"
+            : "MARKETING_WEBSITE_PUBLIC_ORIGIN must be an http(s) origin without path, credentials, query or fragment";
+        ctx.addIssue({
+          code: "custom",
+          message,
+          path: ["MARKETING_WEBSITE_PUBLIC_ORIGIN"],
+        });
+      }
     }
   });
 

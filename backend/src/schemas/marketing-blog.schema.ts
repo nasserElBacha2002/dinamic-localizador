@@ -75,6 +75,13 @@ export const marketingBlogCredentialIdParamsSchema = z.object({
   credentialId: z.string().uuid(),
 });
 
+export const uploadMarketingBlogMediaSchema = z
+  .object({
+    contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    dataBase64: z.string().min(1).max(7_500_000),
+  })
+  .strict();
+
 export const listMarketingBlogArticlesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),

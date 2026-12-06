@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useReducer, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { ErrorState, LoadingState, PageHeader, PaginationControls } from "../../../design-system";
 import { useAuth } from "../../../hooks/useAuth";
@@ -23,7 +23,7 @@ import {
   useMarketingBlogMutations,
   useMarketingBlogRevisions,
 } from "../../../hooks/useMarketingBlog";
-import type { MarketingBlogContentInput, MarketingBlogRevision } from "../../../types/marketing-blog";
+import type { MarketingBlogContentInput } from "../../../types/marketing-blog";
 import { getApiErrorCode, getApiErrorMessage } from "../../../utils/errors";
 import { formatDateTime } from "../../../utils/dates";
 import { renderSanitizedMarkdownPreview } from "../../../utils/sanitize-markdown-preview";
@@ -47,21 +47,19 @@ import {
   buildApproveMutationInput,
   buildUpdateDraftMutationInput,
   canPersistDirtyDraft,
-  createFrozenDraftEditBaseFromServerForm,
+  canReloadOrChangeRevisionInspect,
   deriveFormStateFromArticleDetail,
-  emptyMarketingBlogContent,
-  hasUnsavedDraftChanges,
-  isHistoricalReadOnlyInspect,
+  emptyMarketingBlogEditorSession,
   isMarketingBlogFormFieldsDisabled,
+  isViewingHistoricalInspect,
   livePendingMatchesInspected,
-  resolveDirtyBaseline,
+  reduceMarketingBlogEditorSession,
   resolveDisplayedContent,
+  resolveHistoricalInspectSnapshot,
   resolveInspectedSnapshot,
-  selectHistoricalRevisionForInspect,
+  resolveLocalEditDirty,
   shouldMarkRemoteConflictWhileDirty,
   canRunInspectedEditorialAction,
-  type FrozenDraftEditBase,
-  type MarketingBlogInspectedSnapshot,
 } from "./marketing-blog-editor-form";
 
 const HISTORY_PAGE_SIZE = 10;
@@ -134,12 +132,9 @@ function MarketingBlogArticleEditorWorkspace({
   const mutations = useMarketingBlogMutations();
 
   const [slug, setSlug] = useState("");
-  const [dirtyContent, setDirtyContent] = useState<MarketingBlogContentInput | null>(null);
-  const [forceRemoteConflict, setForceRemoteConflict] = useState(false);
   const [changesNote, setChangesNote] = useState("");
-  const [frozenInspected, setFrozenInspected] = useState<MarketingBlogInspectedSnapshot | null>(null);
-  const [frozenDraftBase, setFrozenDraftBase] = useState<FrozenDraftEditBase | null>(null);
-  const [historicalRevision, setHistoricalRevision] = useState<MarketingBlogRevision | null>(null);
+  const articleLoadGenerationRef = useRef(0);
+  const localEditEpochRef = useRef(0);
 
   const pendingRevision = detail.data?.pendingRevision ?? null;
   const publishedRevision = detail.data?.publishedRevision ?? null;
@@ -150,25 +145,9 @@ function MarketingBlogArticleEditorWorkspace({
     [detail.data],
   );
 
-  const editorSession = useMemo(
-    () => ({
-      dirtyContent,
-      frozenInspected,
-      frozenDraftBase,
-      forceRemoteConflict,
-      historicalRevision,
-    }),
-    [dirtyContent, frozenInspected, frozenDraftBase, forceRemoteConflict, historicalRevision],
-  );
-
-  const content = resolveDisplayedContent(editorSession, serverForm);
-  const baselineContent = resolveDirtyBaseline(editorSession, serverForm);
-  const isDirty = hasUnsavedDraftChanges(content, baselineContent);
-  const inspectedSnapshot = resolveInspectedSnapshot(editorSession, serverForm);
-  const viewingHistorical = isHistoricalReadOnlyInspect(editorSession, pendingRevision);
-
   const isMutationPending =
     mutations.createDraft.isPending ||
+    mutations.uploadMedia.isPending ||
     mutations.updateDraft.isPending ||
     mutations.startDraft.isPending ||
     mutations.submitReview.isPending ||
@@ -177,57 +156,71 @@ function MarketingBlogArticleEditorWorkspace({
     mutations.unpublish.isPending ||
     mutations.archive.isPending;
 
+  const sessionContext = useMemo(
+    () => ({
+      serverForm,
+      pendingRevision,
+      isMutationPending,
+    }),
+    [serverForm, pendingRevision, isMutationPending],
+  );
+
+  const [session, dispatchSession] = useReducer(
+    (state, action: Parameters<typeof reduceMarketingBlogEditorSession>[1]) =>
+      reduceMarketingBlogEditorSession(state, action, sessionContext),
+    emptyMarketingBlogEditorSession(),
+  );
+
+  const content = resolveDisplayedContent(session, serverForm);
+  const isDirty = resolveLocalEditDirty(session);
+  const inspectedSnapshot = resolveInspectedSnapshot(session, serverForm);
+  const historicalInspectSnapshot = resolveHistoricalInspectSnapshot(session);
+  const viewingHistorical = isViewingHistoricalInspect(session);
+
   const computedRemoteConflict = shouldMarkRemoteConflictWhileDirty(
     pendingRevision,
-    frozenDraftBase,
+    session.frozenDraftBase,
     isDirty,
   );
-  const remoteConflict = forceRemoteConflict || computedRemoteConflict;
+  const remoteConflict = session.forceRemoteConflict || computedRemoteConflict;
 
   const isPublisher = Boolean(caps.data?.isPublisher);
   const inspectedMatchesLive = livePendingMatchesInspected(pendingRevision, inspectedSnapshot);
   const inspectedWorkflowStatus = inspectedSnapshot?.workflowStatus ?? null;
 
   const patchContent = (updater: (prev: MarketingBlogContentInput) => MarketingBlogContentInput) => {
-    if (viewingHistorical) {
-      return;
-    }
-    if (dirtyContent === null) {
-      setFrozenInspected(serverForm?.inspected ?? null);
-      setFrozenDraftBase(createFrozenDraftEditBaseFromServerForm(serverForm, pendingRevision));
-      setHistoricalRevision(null);
-    }
-    setDirtyContent((prev) => {
-      const base = prev ?? serverForm?.content ?? emptyMarketingBlogContent();
-      return updater(base);
-    });
+    localEditEpochRef.current += 1;
+    dispatchSession({ type: "patch_content", updater });
   };
 
-  const applyDetailToLocalState = useCallback(() => {
-    setDirtyContent(null);
-    setFrozenInspected(null);
-    setFrozenDraftBase(null);
-    setHistoricalRevision(null);
-    setForceRemoteConflict(false);
-  }, []);
-
   const reloadFromServer = async () => {
+    if (!canReloadOrChangeRevisionInspect({ isMutationPending })) {
+      return;
+    }
     if (isDirty) {
       const confirmed = window.confirm(MARKETING_BLOG_RELOAD_CONFIRM_MESSAGE);
       if (!confirmed) {
         return;
       }
     }
+    const generation = articleLoadGenerationRef.current;
+    const editEpochAtStart = localEditEpochRef.current;
     const result = await detail.refetch();
+    if (generation !== articleLoadGenerationRef.current) {
+      return;
+    }
+    if (localEditEpochRef.current !== editEpochAtStart) {
+      return;
+    }
     if (result.isError || !result.data) {
-      setForceRemoteConflict(true);
+      dispatchSession({ type: "reload_failure" });
       notifications.show({
         color: "red",
         message: getApiErrorMessage(result.error) ?? "No se pudo recargar la revisión.",
       });
       return;
     }
-    applyDetailToLocalState();
+    dispatchSession({ type: "reload_success" });
   };
 
   const previewHtml = renderSanitizedMarkdownPreview(content.bodyMarkdown);
@@ -262,10 +255,10 @@ function MarketingBlogArticleEditorWorkspace({
     }
     if (
       !article ||
-      !frozenDraftBase ||
+      !session.frozenDraftBase ||
       !canPersistDirtyDraft({
         remoteConflict,
-        frozen: frozenDraftBase,
+        frozen: session.frozenDraftBase,
         isDirty,
         viewingHistorical,
       })
@@ -279,20 +272,21 @@ function MarketingBlogArticleEditorWorkspace({
       return;
     }
     try {
+      const liveContent = resolveDisplayedContent(session, serverForm);
       await mutations.updateDraft.mutateAsync(
         buildUpdateDraftMutationInput({
           articleId: article.id,
-          content,
-          frozen: frozenDraftBase,
+          content: liveContent,
+          frozen: session.frozenDraftBase,
         }),
       );
-      applyDetailToLocalState();
+      dispatchSession({ type: "save_success" });
       await detail.refetch();
       notifications.show({ color: "green", message: "Borrador actualizado." });
     } catch (error) {
       const code = getApiErrorCode(error);
       if (isStaleRevisionError(code)) {
-        setForceRemoteConflict(true);
+        dispatchSession({ type: "reload_failure" });
       }
       notifications.show({ color: "red", message: getApiErrorMessage(error) });
     }
@@ -318,7 +312,7 @@ function MarketingBlogArticleEditorWorkspace({
     } catch (error) {
       const code = getApiErrorCode(error);
       if (isStaleRevisionError(code)) {
-        setForceRemoteConflict(true);
+        dispatchSession({ type: "reload_failure" });
       }
       notifications.show({ color: "red", message: getApiErrorMessage(error) });
     }
@@ -415,18 +409,22 @@ function MarketingBlogArticleEditorWorkspace({
           </Stack>
         </Alert>
       ) : null}
-      {viewingHistorical && historicalRevision ? (
+      {viewingHistorical && session.historicalRevision ? (
         <Alert color="blue" title="Revisión histórica (solo lectura)">
           <Stack gap="xs">
             <Text size="sm">
-              Inspeccionando v{historicalRevision.revisionNumber} ·{" "}
-              {workflowStatusLabel[historicalRevision.workflowStatus]} · ID{" "}
-              {historicalRevision.id.slice(0, 8)}…
+              Inspeccionando v{session.historicalRevision.revisionNumber} ·{" "}
+              {workflowStatusLabel[session.historicalRevision.workflowStatus]} · ID{" "}
+              {session.historicalRevision.id.slice(0, 8)}…
+              {historicalInspectSnapshot
+                ? ` · SHA ${historicalInspectSnapshot.contentSha256.slice(0, 8)}…`
+                : ""}
             </Text>
             <Button
               size="xs"
               variant="light"
-              onClick={() => setHistoricalRevision(null)}
+              disabled={!canReloadOrChangeRevisionInspect({ isMutationPending })}
+              onClick={() => dispatchSession({ type: "clear_historical" })}
             >
               Volver al borrador vigente
             </Button>
@@ -502,7 +500,7 @@ function MarketingBlogArticleEditorWorkspace({
               </Tabs>
               <TextInput
                 label="Clave de imagen (GCS)"
-                description="Depende del contrato de almacenamiento existente; no hay carga desde el gestor."
+                description="Usá la carga o pegá una clave ya subida para este artículo."
                 value={content.heroImageObjectKey ?? ""}
                 onChange={(event) =>
                   patchContent((prev) => ({
@@ -512,6 +510,67 @@ function MarketingBlogArticleEditorWorkspace({
                 }
                 disabled={formFieldsDisabled}
               />
+              {!isNew && article ? (
+                <Group>
+                  <Button
+                    variant="light"
+                    component="label"
+                    disabled={formFieldsDisabled || mutations.uploadMedia.isPending}
+                    loading={mutations.uploadMedia.isPending}
+                  >
+                    Subir imagen portada
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (!file || formFieldsDisabled) {
+                          return;
+                        }
+                        const mime = file.type as "image/jpeg" | "image/png" | "image/webp";
+                        if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+                          notifications.show({
+                            color: "red",
+                            message: "Solo JPEG, PNG o WebP.",
+                          });
+                          return;
+                        }
+                        if (file.size > 5 * 1024 * 1024) {
+                          notifications.show({
+                            color: "red",
+                            message: "La imagen no puede superar 5 MB.",
+                          });
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const result = typeof reader.result === "string" ? reader.result : "";
+                          const dataBase64 = result.split(",")[1] ?? "";
+                          void mutations.uploadMedia
+                            .mutateAsync({
+                              articleId: article.id,
+                              contentType: mime,
+                              dataBase64,
+                            })
+                            .then(({ objectKey }) => {
+                              patchContent((prev) => ({ ...prev, heroImageObjectKey: objectKey }));
+                              notifications.show({ color: "green", message: "Imagen subida." });
+                            })
+                            .catch((error) =>
+                              notifications.show({
+                                color: "red",
+                                message: getApiErrorMessage(error),
+                              }),
+                            );
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </Button>
+                </Group>
+              ) : null}
               <TextInput
                 label="Texto alternativo de imagen"
                 value={content.heroImageAlt ?? ""}
@@ -729,31 +788,22 @@ function MarketingBlogArticleEditorWorkspace({
                         <Button
                           size="compact-xs"
                           variant="subtle"
+                          disabled={!canReloadOrChangeRevisionInspect({ isMutationPending })}
                           onClick={() => {
+                            let discardLocalEdits = true;
                             if (isDirty) {
-                              const ok = window.confirm(
+                              discardLocalEdits = window.confirm(
                                 "Se descartarán los cambios locales sin guardar para inspeccionar esta revisión. ¿Continuar?",
                               );
-                              if (!ok) {
+                              if (!discardLocalEdits) {
                                 return;
                               }
-                              setDirtyContent(null);
-                              setFrozenDraftBase(null);
-                              setFrozenInspected(null);
-                              setForceRemoteConflict(false);
                             }
-                            setHistoricalRevision(
-                              selectHistoricalRevisionForInspect(
-                                {
-                                  dirtyContent: null,
-                                  frozenInspected: null,
-                                  frozenDraftBase: null,
-                                  forceRemoteConflict: false,
-                                  historicalRevision,
-                                },
-                                rev,
-                              ).historicalRevision,
-                            );
+                            dispatchSession({
+                              type: "select_historical",
+                              revision: rev,
+                              discardLocalEdits,
+                            });
                           }}
                         >
                           Inspeccionar

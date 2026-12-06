@@ -233,14 +233,46 @@ export function clearHistoricalRevisionInspect(
   };
 }
 
+export function isViewingHistoricalInspect(session: MarketingBlogEditorSessionState): boolean {
+  return session.historicalRevision !== null;
+}
+
+export function resolveHistoricalDisplayContent(
+  session: MarketingBlogEditorSessionState,
+): MarketingBlogContentInput | null {
+  if (!session.historicalRevision) {
+    return null;
+  }
+  return revisionToMarketingBlogContent(session.historicalRevision);
+}
+
+export function resolveLiveEditContent(
+  session: MarketingBlogEditorSessionState,
+  serverForm: MarketingBlogEditorFormState | null,
+): MarketingBlogContentInput {
+  return session.dirtyContent ?? serverForm?.content ?? emptyMarketingBlogContent();
+}
+
 export function resolveDisplayedContent(
   session: MarketingBlogEditorSessionState,
   serverForm: MarketingBlogEditorFormState | null,
 ): MarketingBlogContentInput {
-  if (session.historicalRevision) {
-    return revisionToMarketingBlogContent(session.historicalRevision);
+  const historical = resolveHistoricalDisplayContent(session);
+  if (historical) {
+    return historical;
   }
-  return session.dirtyContent ?? serverForm?.content ?? emptyMarketingBlogContent();
+  return resolveLiveEditContent(session, serverForm);
+}
+
+export function resolveLocalEditDirty(session: MarketingBlogEditorSessionState): boolean {
+  if (session.dirtyContent === null || session.historicalRevision !== null) {
+    return false;
+  }
+  const baseline = session.frozenDraftBase?.baselineContent ?? null;
+  if (!baseline) {
+    return false;
+  }
+  return hasUnsavedDraftChanges(session.dirtyContent, baseline);
 }
 
 export function resolveDirtyBaseline(
@@ -258,7 +290,7 @@ export function resolveInspectedSnapshot(
   serverForm: MarketingBlogEditorFormState | null,
 ): MarketingBlogInspectedSnapshot | null {
   if (session.historicalRevision) {
-    return createInspectedSnapshotFromRevision(session.historicalRevision);
+    return null;
   }
   if (session.dirtyContent) {
     return session.frozenInspected;
@@ -266,14 +298,94 @@ export function resolveInspectedSnapshot(
   return serverForm?.inspected ?? null;
 }
 
-export function isHistoricalReadOnlyInspect(
+export function resolveHistoricalInspectSnapshot(
   session: MarketingBlogEditorSessionState,
-  livePending: MarketingBlogRevision | null,
-): boolean {
+): MarketingBlogInspectedSnapshot | null {
   if (!session.historicalRevision) {
-    return false;
+    return null;
   }
-  return session.historicalRevision.id !== livePending?.id;
+  return createInspectedSnapshotFromRevision(session.historicalRevision);
+}
+
+export function isHistoricalReadOnlyInspect(session: MarketingBlogEditorSessionState): boolean {
+  return session.historicalRevision !== null;
+}
+
+export type MarketingBlogEditorSessionContext = {
+  serverForm: MarketingBlogEditorFormState | null;
+  pendingRevision: MarketingBlogRevision | null;
+  isMutationPending: boolean;
+};
+
+export type MarketingBlogEditorSessionAction =
+  | {
+      type: "patch_content";
+      updater: (prev: MarketingBlogContentInput) => MarketingBlogContentInput;
+    }
+  | { type: "reload_success" }
+  | { type: "reload_failure" }
+  | { type: "select_historical"; revision: MarketingBlogRevision; discardLocalEdits: boolean }
+  | { type: "clear_historical" }
+  | { type: "save_success" };
+
+export function reduceMarketingBlogEditorSession(
+  session: MarketingBlogEditorSessionState,
+  action: MarketingBlogEditorSessionAction,
+  context: MarketingBlogEditorSessionContext,
+): MarketingBlogEditorSessionState {
+  if (context.isMutationPending && action.type !== "reload_failure") {
+    return session;
+  }
+
+  switch (action.type) {
+    case "patch_content": {
+      if (session.historicalRevision) {
+        return session;
+      }
+      if (session.dirtyContent === null) {
+        const frozenDraftBase = createFrozenDraftEditBaseFromServerForm(
+          context.serverForm,
+          context.pendingRevision,
+        );
+        const base =
+          context.serverForm?.content ?? session.dirtyContent ?? emptyMarketingBlogContent();
+        return {
+          ...session,
+          historicalRevision: null,
+          frozenDraftBase,
+          frozenInspected: context.serverForm?.inspected ?? null,
+          dirtyContent: action.updater(base),
+        };
+      }
+      return {
+        ...session,
+        dirtyContent: action.updater(session.dirtyContent),
+      };
+    }
+    case "reload_success":
+    case "save_success":
+      return emptyMarketingBlogEditorSession();
+    case "reload_failure":
+      return applyReloadFailureToSession(session);
+    case "select_historical":
+      if (!action.discardLocalEdits && session.dirtyContent !== null) {
+        return session;
+      }
+      return {
+        ...emptyMarketingBlogEditorSession(),
+        historicalRevision: action.revision,
+      };
+    case "clear_historical":
+      return clearHistoricalRevisionInspect(session);
+    default:
+      return session;
+  }
+}
+
+export function canReloadOrChangeRevisionInspect(context: {
+  isMutationPending: boolean;
+}): boolean {
+  return !context.isMutationPending;
 }
 
 export function buildApproveMutationInput(input: {

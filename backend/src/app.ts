@@ -6,6 +6,7 @@ import { createAccessLogger } from "./middleware/access-logger";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { requestIdMiddleware } from "./middleware/request-id";
 import { apiRouter } from "./routes";
+import { marketingBlogPublicPagesRouter } from "./routes/marketing-blog-public-pages.routes";
 
 export const app = express();
 
@@ -46,6 +47,7 @@ app.use(
   }),
 );
 
+app.use("/blog", marketingBlogPublicPagesRouter);
 app.use("/api", apiRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -17,6 +17,7 @@ import {
   submitMarketingBlogReview,
   unpublishMarketingBlogArticle,
   updateMarketingBlogDraft,
+  uploadMarketingBlogArticleMedia,
 } from "../api/marketing-blog.api";
 import type { MarketingBlogPublicationStatus } from "../types/marketing-blog";
 
@@ -117,6 +118,17 @@ export function useMarketingBlogMutations() {
     updateDraft: useMutation({
       mutationFn: updateMarketingBlogDraft,
       onSuccess: async (_, variables) => invalidateArticle(variables.articleId),
+    }),
+    uploadMedia: useMutation({
+      mutationFn: ({
+        articleId,
+        contentType,
+        dataBase64,
+      }: {
+        articleId: string;
+        contentType: "image/jpeg" | "image/png" | "image/webp";
+        dataBase64: string;
+      }) => uploadMarketingBlogArticleMedia(articleId, { contentType, dataBase64 }),
     }),
     startDraft: useMutation({
       mutationFn: startMarketingBlogDraftAfterPublished,

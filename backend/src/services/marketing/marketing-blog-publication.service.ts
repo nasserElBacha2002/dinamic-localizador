@@ -36,6 +36,7 @@ import {
 } from "../../utils/marketing/marketing-blog-workflow";
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 import { rollbackTransactionSafely } from "../../utils/sql-transaction";
+import { marketingBlogMediaService } from "./marketing-blog-media.service";
 
 export type { MarketingBlogActor, MarketingBlogHumanActor } from "../../types/marketing-blog-actor";
 
@@ -146,6 +147,10 @@ const publishApprovedRevisionInTransaction = async (
       "Solo se puede publicar una revisión aprobada.",
     );
   }
+  await marketingBlogMediaService.assertHeroObjectReadyForPublication({
+    articleId: article.id,
+    heroImageObjectKey: revision.heroImageObjectKey,
+  });
   if (article.publishedRevisionId === revision.id && article.publicationStatus === "PUBLISHED") {
     throw new AppError(
       409,
@@ -214,6 +219,14 @@ export const marketingBlogPublicationService = {
     if (existing) {
       return loadIdempotentDraftCreate(existing, requestDigest);
     }
+  }
+
+  if (input.content.heroImageObjectKey?.trim() || input.content.bodyMarkdown.includes("/marketing-blog/")) {
+    throw new AppError(
+      400,
+      "VALIDATION_ERROR",
+      "Subí las imágenes después de crear el borrador del artículo.",
+    );
   }
 
     const createInTransaction = async () =>
@@ -337,6 +350,11 @@ export const marketingBlogPublicationService = {
         article,
         revisionPeek,
       );
+      marketingBlogMediaService.assertHeroObjectKeyScope(article.id, input.content.heroImageObjectKey);
+      await marketingBlogMediaService.assertDraftHeroObjectReferenced({
+        articleId: article.id,
+        heroImageObjectKey: input.content.heroImageObjectKey,
+      });
 
       const revision = await marketingBlogRevisionRepository.updatePrivateRevisionInTransaction(
         transaction,
@@ -375,6 +393,11 @@ export const marketingBlogPublicationService = {
         throw new AppError(404, "MARKETING_BLOG_NOT_FOUND", "Artículo no encontrado.");
       }
       assertMarketingBlogAllowsNewDraftAfterLive(article);
+      marketingBlogMediaService.assertHeroObjectKeyScope(article.id, input.content.heroImageObjectKey);
+      await marketingBlogMediaService.assertDraftHeroObjectReferenced({
+        articleId: article.id,
+        heroImageObjectKey: input.content.heroImageObjectKey,
+      });
       const author = marketingBlogActorToAuthorFields(input.actor);
       const revision = await marketingBlogRevisionRepository.createWithNextNumberInTransaction(
         transaction,

@@ -187,6 +187,17 @@ export async function revokeMarketingBlogCredential(credentialId: string): Promi
   await apiClient.post(`platform/marketing/blog/integration-credentials/${credentialId}/revoke`);
 }
 
+export async function uploadMarketingBlogArticleMedia(
+  articleId: string,
+  input: { contentType: "image/jpeg" | "image/png" | "image/webp"; dataBase64: string },
+): Promise<{ objectKey: string }> {
+  const { data } = await apiClient.post<{ data: { objectKey: string } }>(
+    `platform/marketing/blog/articles/${articleId}/media`,
+    input,
+  );
+  return data.data;
+}
+
 export async function rotateMarketingBlogCredential(
   credentialId: string,
   expiresAt?: string | null,

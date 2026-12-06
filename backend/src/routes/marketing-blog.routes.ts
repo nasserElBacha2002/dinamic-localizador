@@ -20,6 +20,7 @@ import {
   marketingBlogRevisionParamsSchema,
   startMarketingBlogDraftSchema,
   updateMarketingBlogDraftSchema,
+  uploadMarketingBlogMediaSchema,
 } from "../schemas/marketing-blog.schema";
 
 export const marketingBlogRouter = Router();
@@ -45,6 +46,13 @@ marketingBlogRouter.get(
   "/articles/:articleId",
   validate(marketingBlogArticleIdParamsSchema, "params"),
   asyncHandler(marketingBlogController.getArticle),
+);
+
+marketingBlogRouter.post(
+  "/articles/:articleId/media",
+  validate(marketingBlogArticleIdParamsSchema, "params"),
+  validate(uploadMarketingBlogMediaSchema),
+  asyncHandler(marketingBlogController.uploadArticleMedia),
 );
 
 marketingBlogRouter.patch(

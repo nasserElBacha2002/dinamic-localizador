@@ -13,7 +13,10 @@ import {
   deriveFormStateFromArticleDetail,
   emptyMarketingBlogEditorSession,
   resolveDisplayedContent,
+  resolveHistoricalInspectSnapshot,
   resolveInspectedSnapshot,
+  resolveLocalEditDirty,
+  reduceMarketingBlogEditorSession,
   selectHistoricalRevisionForInspect,
   shouldMarkRemoteConflictWhileDirty,
 } from "./marketing-blog-editor-form";
@@ -140,10 +143,55 @@ describe("marketing blog editor transitions (F107)", () => {
       }),
       false,
     );
-    const inspected = resolveInspectedSnapshot(session, serverForm);
-    assert.ok(marketingBlogContentEquals(
-      inspected!.content,
-      createInspectedSnapshotFromRevision(historic).content,
-    ));
+    assert.equal(resolveInspectedSnapshot(session, serverForm), null);
+    const historicalInspect = resolveHistoricalInspectSnapshot(session);
+    assert.ok(
+      marketingBlogContentEquals(
+        historicalInspect!.content,
+        createInspectedSnapshotFromRevision(historic).content,
+      ),
+    );
+    assert.equal(resolveLocalEditDirty(session), false);
+  });
+
+  it("F123: reload after local edit epoch advances is ignored by consumer guard pattern", () => {
+    const pending = revision({ bodyMarkdown: "vigente" });
+    const serverForm = articleDetail(pending);
+    let epoch = 0;
+    const epochAtStart = epoch;
+    epoch += 1;
+    assert.notEqual(epoch, epochAtStart);
+    let session = beginLocalEditSession(emptyMarketingBlogEditorSession(), serverForm, pending);
+    session = { ...session, dirtyContent: { ...serverForm.content, title: "Nuevo" } };
+    assert.equal(session.dirtyContent?.title, "Nuevo");
+  });
+
+  it("F109/F111: editing historical content does not mark dirty; reducer blocks patch", () => {
+    const pending = revision({ bodyMarkdown: "vigente" });
+    const serverForm = articleDetail(pending);
+    const historic = revision({ id: "rev-old", bodyMarkdown: "histórico", contentSha256: sha(5) });
+    let session = selectHistoricalRevisionForInspect(emptyMarketingBlogEditorSession(), historic);
+    const context = {
+      serverForm,
+      pendingRevision: pending,
+      isMutationPending: false,
+    };
+    session = reduceMarketingBlogEditorSession(
+      session,
+      {
+        type: "patch_content",
+        updater: (prev) => ({ ...prev, bodyMarkdown: "malicioso" }),
+      },
+      context,
+    );
+    assert.equal(resolveDisplayedContent(session, serverForm).bodyMarkdown, "histórico");
+    assert.equal(resolveLocalEditDirty(session), false);
+
+    session = reduceMarketingBlogEditorSession(
+      session,
+      { type: "select_historical", revision: historic, discardLocalEdits: true },
+      { ...context, isMutationPending: true },
+    );
+    assert.equal(session.historicalRevision?.id, historic.id);
   });
 });

@@ -1,8 +1,8 @@
 # BOOTSTRAP (HTTP only) — apex SOLO website (+ redirects legacy selectivos a app).
 # Instalar ANTES de Certbot. Ver docs/production-domain-cutover.md.
 #
-#   export WEBSITE_HOST_PORT=8085 APP_PUBLIC_ORIGIN=https://app.dinamicoperations.com
-#   envsubst '${WEBSITE_HOST_PORT} ${APP_PUBLIC_ORIGIN}' \
+#   export WEBSITE_HOST_PORT=8085 BACKEND_HOST_PORT=3004 APP_PUBLIC_ORIGIN=https://app.dinamicoperations.com
+#   envsubst '${WEBSITE_HOST_PORT} ${BACKEND_HOST_PORT} ${APP_PUBLIC_ORIGIN}' \
 #     < deploy/nginx.bootstrap.dinamicoperations.com.conf.template \
 #     > /etc/nginx/sites-available/dinamicoperations.com
 
@@ -12,6 +12,28 @@ server {
 
     location /api/ {
         return 404;
+    }
+
+    location ^~ /api/public/marketing/blog/ {
+        proxy_pass http://127.0.0.1:${BACKEND_HOST_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location ^~ /blog/ {
+        proxy_pass http://127.0.0.1:${BACKEND_HOST_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location = /blog {
+        return 301 http://dinamicoperations.com/blog/$is_args$args;
     }
 
     location ^~ /marketing-assets/ {

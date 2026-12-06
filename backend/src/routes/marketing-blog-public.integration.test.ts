@@ -160,7 +160,7 @@ describeDatabaseIntegration("marketing blog public routes", () => {
     assert.match(html, /v1 visible/);
     assert.doesNotMatch(
       html,
-      /<script(?![^>]*(?:type="application\/ld\+json"|data-dop-gtag|src="https:\/\/www\.googletagmanager\.com)|type="module"[^>]*src="\/marketing\/cookie-consent\.js")/,
+      /<script(?![^>]*(?:type="application\/ld\+json"|data-dop-gtag|src="https:\/\/www\.googletagmanager\.com"|type="module"[^>]*src="\/marketing\/cookie-consent\.js"))/,
     );
   });
 
@@ -459,7 +459,7 @@ describeDatabaseIntegration("marketing blog public routes", () => {
     assert.doesNotMatch(html, /onerror=/);
     assert.doesNotMatch(
       html,
-      /<script(?![^>]*(?:type="application\/ld\+json"|data-dop-gtag|src="https:\/\/www\.googletagmanager\.com)|type="module"[^>]*src="\/marketing\/cookie-consent\.js")/,
+      /<script(?![^>]*(?:type="application\/ld\+json"|data-dop-gtag|src="https:\/\/www\.googletagmanager\.com"|type="module"[^>]*src="\/marketing\/cookie-consent\.js"))/,
     );
   });
 

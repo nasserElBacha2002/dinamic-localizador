@@ -6,6 +6,8 @@ on:
       - develop
     paths:
       - "frontend/**"
+      - "shared/**"
+      - ".dockerignore"
       - "docker-compose.yml"
       - "docker-compose.prod.yml"
       - ".github/workflows/deploy-frontend.yml"
@@ -51,8 +53,8 @@ jobs:
       - name: Build and push frontend production image
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend
-          file: ./frontend/Dockerfile
+          context: .
+          file: frontend/Dockerfile
           target: production
           push: true
           tags: |

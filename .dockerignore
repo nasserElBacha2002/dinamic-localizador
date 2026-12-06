@@ -32,3 +32,16 @@ secrets
 *service-account*.json
 *gcp-credentials*.json
 google-credentials.json
+
+# Frontend production image (context .): only frontend/ + shared/ are copied; shrink context.
+backend
+website
+database
+deploy
+.github
+scripts
+docs
+agent-tools
+frontend/dist
+website/dist
+backend/dist

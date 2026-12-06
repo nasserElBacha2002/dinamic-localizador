@@ -69,7 +69,7 @@
     "multer": "^2.5.0",
     "nodemailer": "^10.2.1",
     "otpauth": "^9.5.1",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "twilio": "^6.0.2",
     "xlsx": "npm:@e965/xlsx@0.20.3",
     "zod": "^4.6.7"

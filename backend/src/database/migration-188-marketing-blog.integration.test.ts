@@ -50,9 +50,26 @@ const MARKETING_BLOG_ROLLBACK_SCRIPTS = [
   "188_marketing_blog_persistence_rollback.sql",
 ] as const;
 
+const MARKETING_BLOG_FORWARD_MIGRATIONS = [
+  "188_marketing_blog_persistence.sql",
+  "189_marketing_blog_published_content_at.sql",
+  "190_marketing_blog_credentials_auth.sql",
+  "191_marketing_blog_phase3_corrections.sql",
+  "192_marketing_blog_idempotency_identity.sql",
+] as const;
+
 const applyMarketingBlogRollbackStack = async (pool: sql.ConnectionPool): Promise<void> => {
   for (const scriptName of MARKETING_BLOG_ROLLBACK_SCRIPTS) {
     await applySqlScriptInTransaction(pool, stripLegacyDatabaseUse(readRollbackScript(scriptName)));
+  }
+};
+
+const clearMarketingBlogMigrationRegistry = async (pool: sql.ConnectionPool): Promise<void> => {
+  for (const migrationName of MARKETING_BLOG_FORWARD_MIGRATIONS) {
+    await pool
+      .request()
+      .input("migrationName", sql.NVarChar(255), migrationName)
+      .query(`DELETE FROM dbo.system_migrations WHERE migration_name = @migrationName`);
   }
 };
 
@@ -905,6 +922,7 @@ describeDatabaseIntegration("migration 188 marketing blog persistence", () => {
       await applyMarketingBlogRollbackStack(pool);
       assert.equal(await tableExists(pool, "marketing_blog_articles"), false);
 
+      await clearMarketingBlogMigrationRegistry(pool);
       await runMigrationsOnPool(pool);
       assert.equal(await tableExists(pool, "marketing_blog_articles"), true);
     } finally {

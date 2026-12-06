@@ -183,13 +183,11 @@ export const LANDING_FAQ = {
       id: LANDING_FAQ_IDS.requestDemo,
       question: "¿Cómo puedo solicitar una demostración?",
       answer: [
-        { type: "text", value: "Usá el formulario " },
-        { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: "Solicitar una demo" },
         {
           type: "text",
-          value: " en la página principal (requiere JavaScript). Para el uso de tus datos, consultá la ",
+          value: "Completá el formulario en menos de un minuto y coordinamos una demo a tu medida. ",
         },
-        { type: "link", href: LANDING_INTERNAL_LINKS.privacidad, label: "política de privacidad" },
+        { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: "Pedí tu demo gratis" },
         { type: "text", value: "." },
       ],
     },

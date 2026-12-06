@@ -6,6 +6,7 @@ import { resolveGoogleApplicationCredentialsPath } from "./resolve-gcp-credentia
 import { DEFAULT_SYSTEM_LOGS_INFO_EVENT_ALLOWLIST_CSV } from "../constants/system-logs";
 import { resolvePublicCommercialCheckoutSimulationEnabled } from "./resolve-public-commercial-checkout-simulation";
 import { normalizeMarketingWebsitePublicOriginInput } from "../utils/marketing/marketing-website-public-origin-validation";
+import { resolveMarketingBlogIntegrationConfig } from "../utils/marketing/marketing-blog-integration-config";
 
 config();
 
@@ -131,7 +132,10 @@ const envSchema = z
     /** When true, bot API key auth is active and pepper is required in production. */
     MARKETING_BLOG_INTEGRATION_API_ENABLED: z.stringbool().default(false),
     /** Pepper for hashing marketing blog integration API keys (independent secret when bot API enabled). */
-    MARKETING_BLOG_CREDENTIAL_PEPPER: z.string().min(16).optional(),
+    MARKETING_BLOG_CREDENTIAL_PEPPER: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(16).optional(),
+    ),
     /** Canonical public origin for marketing website (blog SEO, OG, media URLs). */
     MARKETING_WEBSITE_PUBLIC_ORIGIN: z.preprocess(
       (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -713,21 +717,22 @@ export const env = {
     (parsed.data.NODE_ENV === "production"
       ? parsed.data.JWT_SECRET
       : "dev-only-2fa-challenge-secret"),
-  MARKETING_BLOG_INTEGRATION_API_ENABLED: parsed.data.MARKETING_BLOG_INTEGRATION_API_ENABLED,
-  MARKETING_BLOG_CREDENTIAL_PEPPER: (() => {
-    const explicit = parsed.data.MARKETING_BLOG_CREDENTIAL_PEPPER?.trim();
-    if (explicit) {
-      return explicit;
-    }
-    if (
-      parsed.data.NODE_ENV === "production" &&
-      parsed.data.MARKETING_BLOG_INTEGRATION_API_ENABLED
-    ) {
-      throw new Error(
-        "MARKETING_BLOG_CREDENTIAL_PEPPER is required when MARKETING_BLOG_INTEGRATION_API_ENABLED is true in production.",
+  ...(() => {
+    const marketingBlogIntegration = resolveMarketingBlogIntegrationConfig({
+      integrationApiRequested: parsed.data.MARKETING_BLOG_INTEGRATION_API_ENABLED,
+      credentialPepper: parsed.data.MARKETING_BLOG_CREDENTIAL_PEPPER,
+      nodeEnv: parsed.data.NODE_ENV,
+      jwtSecret: parsed.data.JWT_SECRET,
+    });
+    if (marketingBlogIntegration.integrationDisabledDueToMissingPepper) {
+      console.error(
+        "[config] MARKETING_BLOG_INTEGRATION_API_ENABLED is true but MARKETING_BLOG_CREDENTIAL_PEPPER is missing or empty; disabling the marketing blog integration API until a pepper is configured.",
       );
     }
-    return `dev-marketing-blog-pepper-${parsed.data.JWT_SECRET.slice(0, 24)}`;
+    return {
+      MARKETING_BLOG_INTEGRATION_API_ENABLED: marketingBlogIntegration.integrationApiEnabled,
+      MARKETING_BLOG_CREDENTIAL_PEPPER: marketingBlogIntegration.credentialPepper,
+    };
   })(),
   corsOrigins: parseCorsOrigins(
     parsed.data.NODE_ENV,

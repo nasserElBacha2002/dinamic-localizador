@@ -19,7 +19,7 @@ describe("marketing sitemap", () => {
     assert.match(sitemapIndex, /<sitemapindex xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
     assert.match(
       sitemapIndex,
-      /<loc>https:\/\/dinamicoperations\.com\/api\/public\/marketing\/blog\/sitemap\.xml<\/loc>/,
+      /<loc>https:\/\/dinamicoperations\.com\/sitemap-blog\.xml<\/loc>/,
     );
     assert.match(sitemapPages, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
     assert.equal(sitemapPages.includes(`<loc>${LANDING_SEO.canonicalUrl}</loc>`), true);
@@ -27,6 +27,7 @@ describe("marketing sitemap", () => {
     assert.equal(sitemapPages.includes(`<loc>${PRIVACY_POLICY_SEO.canonicalUrl}</loc>`), true);
     assert.equal(sitemapPages.includes("#"), false);
     assert.match(robots, /^Sitemap: https:\/\/dinamicoperations\.com\/sitemap\.xml$/m);
+    assert.match(robots, /Allow: \/sitemap-blog\.xml/);
     assert.match(robots, /^Allow: \/blog\/$/m);
     assert.match(robots, /^Allow: \/\$/m);
     assert.match(robots, /^Allow: \/software-empresas-limpieza\$/m);
@@ -48,6 +49,7 @@ describe("marketing sitemap", () => {
       const template = readFileSync(join(repoRoot, relative), "utf8");
       assert.match(template, /location = \/sitemap\.xml \{/);
       assert.match(template, /location = \/sitemap-pages\.xml \{/);
+      assert.match(template, /location = \/sitemap-blog\.xml \{/);
       assert.match(template, /location = \/robots\.txt \{/);
       assert.match(template, /proxy_pass http:\/\/127\.0\.0\.1:\$\{WEBSITE_HOST_PORT\}/);
       assert.doesNotMatch(template, /proxy_pass http:\/\/127\.0\.0\.1:\$\{FRONTEND_HOST_PORT\}/);

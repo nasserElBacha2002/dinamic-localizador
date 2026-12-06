@@ -15,10 +15,7 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/webp": "webp",
 };
 
-const SHARP_FORMAT_FOR_MIME: Record<
-  "image/jpeg" | "image/png" | "image/webp",
-  keyof sharp.FormatEnum
-> = {
+const SHARP_FORMAT_FOR_MIME: Record<"image/jpeg" | "image/png" | "image/webp", "jpeg" | "png" | "webp"> = {
   "image/jpeg": "jpeg",
   "image/png": "png",
   "image/webp": "webp",

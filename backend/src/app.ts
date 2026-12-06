@@ -6,6 +6,8 @@ import { createAccessLogger } from "./middleware/access-logger";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { requestIdMiddleware } from "./middleware/request-id";
 import { apiRouter } from "./routes";
+import { asyncHandler } from "./middleware/async-handler";
+import { marketingBlogPublicController } from "./controllers/marketing-blog-public.controller";
 import { marketingBlogPublicPagesRouter } from "./routes/marketing-blog-public-pages.routes";
 
 export const app = express();
@@ -17,6 +19,7 @@ app.set("trust proxy", 1);
 app.use(
   helmet({
     referrerPolicy: { policy: "no-referrer" },
+    contentSecurityPolicy: false,
   }),
 );
 app.use(
@@ -48,6 +51,7 @@ app.use(
 );
 
 app.use("/blog", marketingBlogPublicPagesRouter);
+app.get("/sitemap-blog.xml", asyncHandler(marketingBlogPublicController.renderSitemapXml));
 app.use("/api", apiRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);

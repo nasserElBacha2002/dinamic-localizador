@@ -9,7 +9,8 @@ const escapeHtml = (value: string): string =>
 
 const COOKIE_CONSENT_STORAGE_KEY = "dop-cookie-consent";
 
-const buildGtagSnippet = (measurementId: string): string => {
+const buildGtagSnippet = (measurementId: string, cspNonce?: string | null): string => {
+  const nonceAttr = cspNonce?.trim() ? ` nonce="${escapeHtml(cspNonce.trim())}"` : "";
   const scriptSrc = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
   const boot = `
 window.dataLayer = window.dataLayer || [];
@@ -35,7 +36,7 @@ window.gtag('js', new Date());
 window.gtag('config',${JSON.stringify(measurementId)});
 `.trim();
 
-  return `<script data-dop-gtag-loader>
+  return `<script data-dop-gtag-loader${nonceAttr}>
 ${boot}
 </script>
 <script async data-dop-gtag="1" src="${escapeHtml(scriptSrc)}"></script>`;
@@ -44,6 +45,7 @@ ${boot}
 export const buildMarketingBlogPublicHeadExtras = (options?: {
   ga4MeasurementId?: string | null;
   googleSiteVerification?: string | null;
+  cspNonce?: string | null;
 }): string => {
   const parts: string[] = [];
   const verification = (
@@ -56,7 +58,7 @@ export const buildMarketingBlogPublicHeadExtras = (options?: {
   }
   const ga4 = (options?.ga4MeasurementId ?? env.MARKETING_GA4_MEASUREMENT_ID)?.trim();
   if (ga4) {
-    parts.push(buildGtagSnippet(ga4));
+    parts.push(buildGtagSnippet(ga4, options?.cspNonce));
   }
   return parts.join("\n  ");
 };

@@ -3,8 +3,11 @@
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { after, before, it } from "node:test";
 import express from "express";
+import { asyncHandler } from "../middleware/async-handler";
+import { marketingBlogPublicController } from "../controllers/marketing-blog-public.controller";
 import {
   describeDatabaseIntegration,
   setupDatabaseIntegration,
@@ -22,6 +25,7 @@ import { marketingBlogPublicPagesRouter } from "./marketing-blog-public-pages.ro
 import {
   InMemoryAttachmentStorage,
   setAttachmentStorageForTests,
+  type AttachmentStorage,
 } from "../services/attachments/storage";
 import { env } from "../config/env";
 import {
@@ -34,6 +38,28 @@ import { getAttachmentStorage } from "../services/attachments/storage";
 const MINIMAL_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const minimalPngBody = (): Buffer => Buffer.from(MINIMAL_PNG_BASE64, "base64");
+
+class StreamFailureAttachmentStorage extends InMemoryAttachmentStorage {
+  failObjectKey: string | null = null;
+
+  constructor(bucketName = "test-marketing-blog") {
+    super(bucketName);
+  }
+
+  override async getObjectStream(
+    input: Parameters<AttachmentStorage["getObjectStream"]>[0],
+  ): ReturnType<AttachmentStorage["getObjectStream"]> {
+    if (this.failObjectKey && input.objectKey === this.failObjectKey) {
+      const broken = new Readable({
+        read() {
+          this.destroy(new Error("simulated storage read failure"));
+        },
+      });
+      return broken;
+    }
+    return super.getObjectStream(input);
+  }
+}
 
 const content = (body: string, heroImageObjectKey: string | null = null) => ({
   title: "Título público",
@@ -62,6 +88,7 @@ describeDatabaseIntegration("marketing blog public routes", () => {
 
     const app = express();
     app.use("/blog", marketingBlogPublicPagesRouter);
+    app.get("/sitemap-blog.xml", asyncHandler(marketingBlogPublicController.renderSitemapXml));
     app.use("/api/public/marketing/blog", marketingBlogPublicApiRouter);
     app.use(errorHandler);
     const server = await startTestServer(app);
@@ -386,7 +413,7 @@ describeDatabaseIntegration("marketing blog public routes", () => {
       actor,
     });
 
-    const xmlRes = await fetch(`${baseUrl}/api/public/marketing/blog/sitemap.xml`);
+    const xmlRes = await fetch(`${baseUrl}/sitemap-blog.xml`);
     assert.equal(xmlRes.status, 200);
     assert.equal(xmlRes.headers.get("content-type"), "application/xml; charset=utf-8");
     const xml = await xmlRes.text();
@@ -398,7 +425,7 @@ describeDatabaseIntegration("marketing blog public routes", () => {
       articleId: live.article.id,
       actor,
     });
-    const afterUnpublish = await (await fetch(`${baseUrl}/api/public/marketing/blog/sitemap.xml`)).text();
+    const afterUnpublish = await (await fetch(`${baseUrl}/sitemap-blog.xml`)).text();
     assert.doesNotMatch(afterUnpublish, new RegExp(`/blog/${liveSlug}/`));
   });
 
@@ -428,5 +455,63 @@ describeDatabaseIntegration("marketing blog public routes", () => {
     assert.doesNotMatch(html, /javascript:/);
     assert.doesNotMatch(html, /onerror=/);
     assert.doesNotMatch(html, /<script(?![^>]*type="application\/ld\+json")/);
+  });
+
+  it("applies nonce-based CSP on blog HTML without unsafe-inline", async () => {
+    const res = await fetch(`${baseUrl}/blog/`);
+    assert.equal(res.status, 200);
+    const csp = res.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /'nonce-/);
+    assert.doesNotMatch(csp, /unsafe-inline/);
+  });
+
+  it("returns 502 when public image stream fails during read", async () => {
+    const slug = `stream-${randomUUID().slice(0, 8)}`;
+    const actor = marketingBlogHumanActor(actorUserId);
+    const pngBody = minimalPngBody();
+    const storage = new StreamFailureAttachmentStorage("test-marketing-blog-stream");
+    setAttachmentStorageForTests(storage);
+
+    const { article, revision } = await marketingBlogPublicationService.createDraftArticle({
+      slug,
+      content: content("hero stream"),
+      actor,
+    });
+    const privateKey = buildMarketingBlogMediaObjectKey({
+      articleId: article.id,
+      contentType: "image/png",
+    });
+    await storage.putObject({
+      objectKey: privateKey,
+      body: pngBody,
+      contentType: "image/png",
+    });
+    const withHero = await marketingBlogPublicationService.updateDraft({
+      revisionId: revision.id,
+      content: content("hero stream", privateKey),
+      expectedContentSha256: revision.contentSha256,
+      actor,
+    });
+    const digest = withHero.contentSha256;
+    await marketingBlogPublicationService.submitForReview({
+      articleId: article.id,
+      revisionId: withHero.id,
+      expectedContentSha256: digest,
+      actor,
+    });
+    await marketingBlogPublicationService.approveAndPublishRevision({
+      articleId: article.id,
+      revisionId: withHero.id,
+      expectedContentSha256: digest,
+      approver: actor,
+    });
+
+    storage.failObjectKey = privateKey;
+    const mediaRes = await fetch(
+      `${baseUrl}/api/public/marketing/blog/media?objectKey=${encodeURIComponent(privateKey)}`,
+    );
+    assert.equal(mediaRes.status, 502);
+
+    setAttachmentStorageForTests(new InMemoryAttachmentStorage("test-marketing-blog"));
   });
 });

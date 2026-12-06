@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import type { Response } from "express";
 import { env } from "../../config/env";
 import { AppError } from "../../errors/app-error";
@@ -140,10 +141,20 @@ export const marketingBlogMediaService = {
     const metadata = await storage.getObjectMetadata({ objectKey: authorized.objectKey });
     assertImageMetadata(metadata.contentType);
     const stream = await storage.getObjectStream({ objectKey: authorized.objectKey });
-    input.res.setHeader("Cache-Control", PUBLIC_MARKETING_BLOG_IMAGE_CACHE_CONTROL);
-    input.res.setHeader("Content-Type", metadata.contentType);
-    input.res.setHeader("X-Content-Type-Options", "nosniff");
-    input.res.setHeader("Content-Disposition", "inline");
-    stream.pipe(input.res);
+    try {
+      input.res.setHeader("Cache-Control", PUBLIC_MARKETING_BLOG_IMAGE_CACHE_CONTROL);
+      input.res.setHeader("Content-Type", metadata.contentType);
+      input.res.setHeader("X-Content-Type-Options", "nosniff");
+      input.res.setHeader("Content-Disposition", "inline");
+      await pipeline(stream, input.res);
+    } catch {
+      if (!input.res.headersSent) {
+        input.res.setHeader("Cache-Control", PUBLIC_MARKETING_BLOG_NOT_FOUND_CACHE_CONTROL);
+        throw new AppError(502, "STORAGE_READ_FAILED", "No se pudo leer la imagen.");
+      }
+      if (!input.res.writableEnded) {
+        input.res.destroy();
+      }
+    }
   },
 };

@@ -60,14 +60,18 @@ const pageShell = (input: {
   description: string;
   canonicalUrl: string;
   headExtras?: string;
+  cspNonce?: string | null;
   ogType: string;
   ogImage?: string | null;
   body: string;
   jsonLd?: Record<string, unknown>;
 }): string => {
   const socialTitle = `${input.title} | Dinamic Operations`;
+  const jsonLdNonce = input.cspNonce?.trim()
+    ? ` nonce="${escapeHtml(input.cspNonce.trim())}"`
+    : "";
   const jsonLd = input.jsonLd
-    ? `<script type="application/ld+json">${JSON.stringify(input.jsonLd).replace(/</g, "\\u003c")}</script>`
+    ? `<script type="application/ld+json"${jsonLdNonce}>${JSON.stringify(input.jsonLd).replace(/</g, "\\u003c")}</script>`
     : "";
   const ogImage = input.ogImage
     ? `<meta property="og:image" content="${escapeHtml(input.ogImage)}" />`
@@ -83,7 +87,7 @@ const pageShell = (input: {
   <link rel="canonical" href="${escapeHtml(input.canonicalUrl)}" />
   <link rel="icon" href="${BRAND_FAVICON}">
   <link rel="stylesheet" href="${EDITORIAL_STYLES_PATH}" />
-  ${buildMarketingBlogPublicHeadExtras()}
+  ${buildMarketingBlogPublicHeadExtras({ cspNonce: input.cspNonce })}
   ${input.headExtras ?? ""}
   <meta property="og:type" content="${escapeHtml(input.ogType)}" />
   <meta property="og:title" content="${escapeHtml(input.title)}" />
@@ -138,6 +142,7 @@ export const renderMarketingBlogArticlePageHtml = (input: {
   article: MarketingBlogPublicArticleRevision;
   publicOrigin: string;
   imageUrl?: string | null;
+  cspNonce?: string | null;
 }): string => {
   const { article } = input;
   const canonicalUrl = `${input.publicOrigin}/blog/${encodeURIComponent(article.slug)}/`;
@@ -187,6 +192,7 @@ export const renderMarketingBlogArticlePageHtml = (input: {
     title,
     description,
     canonicalUrl,
+    cspNonce: input.cspNonce,
     ogType: "article",
     ogImage: input.imageUrl ?? null,
     jsonLd: buildMarketingBlogArticleStructuredData(article, canonicalUrl),
@@ -233,6 +239,7 @@ export const renderMarketingBlogListPageHtml = (input: {
   page: number;
   pageSize: number;
   buildImageUrl: (objectKey: string) => string;
+  cspNonce?: string | null;
 }): string => {
   const { totalPages } = resolveMarketingBlogPublicListPage({
     total: input.total,
@@ -279,6 +286,7 @@ export const renderMarketingBlogListPageHtml = (input: {
       "Artículos y recursos sobre gestión operativa y control de asistencia con Dinamic Operations.",
     canonicalUrl,
     headExtras: `${prev}\n  ${next}`,
+    cspNonce: input.cspNonce,
     ogType: "website",
     ogImage: `${input.publicOrigin}${BRAND_LOGO}`,
     body,

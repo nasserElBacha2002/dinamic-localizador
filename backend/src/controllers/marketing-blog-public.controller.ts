@@ -11,8 +11,14 @@ import {
 } from "../utils/marketing/marketing-blog-public-html";
 import { resolveMarketingWebsitePublicOrigin } from "../utils/marketing/marketing-blog-public-origin";
 import { normalizeMarketingBlogPagination } from "../utils/marketing/marketing-blog-pagination";
+import { MARKETING_BLOG_CSP_NONCE_LOCAL } from "../middleware/marketing-blog-public-security";
 
 const PAGE_SIZE = 10;
+
+const readBlogCspNonce = (res: Response): string | undefined =>
+  typeof res.locals[MARKETING_BLOG_CSP_NONCE_LOCAL] === "string"
+    ? res.locals[MARKETING_BLOG_CSP_NONCE_LOCAL]
+    : undefined;
 
 const parsePage = (raw: unknown): number => {
   const page = Number(raw ?? 1);
@@ -93,6 +99,7 @@ export const marketingBlogPublicController = {
         page,
         pageSize: PAGE_SIZE,
         buildImageUrl: (objectKey) => marketingBlogMediaService.buildPublicMediaUrl(objectKey),
+        cspNonce: readBlogCspNonce(res),
       });
       res.setHeader("Cache-Control", PUBLIC_MARKETING_BLOG_CACHE_CONTROL);
       res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -121,6 +128,7 @@ export const marketingBlogPublicController = {
         article,
         publicOrigin,
         imageUrl,
+        cspNonce: readBlogCspNonce(res),
       });
       res.setHeader("Cache-Control", PUBLIC_MARKETING_BLOG_CACHE_CONTROL);
       res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -149,10 +157,19 @@ export const marketingBlogPublicController = {
     try {
       await marketingBlogMediaService.streamPublicObject({ res, objectKey });
     } catch (error) {
-      if (error instanceof AppError && error.statusCode === 404) {
-        setNotFound(res);
-        res.status(404).send();
-        return;
+      if (error instanceof AppError) {
+        if (error.statusCode === 404) {
+          setNotFound(res);
+          res.status(404).send();
+          return;
+        }
+        if (error.statusCode === 502) {
+          if (!res.headersSent) {
+            setNotFound(res);
+            res.status(502).send();
+          }
+          return;
+        }
       }
       throw error;
     }

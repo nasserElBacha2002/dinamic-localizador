@@ -12,7 +12,7 @@ const websiteRoot = join(__dirname, "..");
 const base = (process.argv[2] ?? "http://127.0.0.1:4177").replace(/\/$/, "");
 const distIndex = join(websiteRoot, "dist/index.html");
 
-const ANCHORS = ["como-funciona", "situaciones", "solicitar-demo", "preguntas-frecuentes"];
+const ANCHORS = ["como-funciona", "situaciones", "solicitar-demo"];
 
 function fragmentFromHref(href) {
   const hash = href.indexOf("#");

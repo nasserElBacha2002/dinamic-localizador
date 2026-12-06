@@ -17,7 +17,6 @@ export const LANDING_PRERENDER_ANCHORS = {
   comoFunciona: "como-funciona",
   situaciones: "situaciones",
   solicitarDemo: "solicitar-demo",
-  faq: "preguntas-frecuentes",
 } as const;
 
 export const LANDING_PRERENDER_FALLBACK = {
@@ -42,7 +41,7 @@ export const LANDING_INTERNAL_LINKS = {
   comoFunciona: "/#como-funciona",
   situaciones: "/#situaciones",
   solicitarDemo: "/#solicitar-demo",
-  faq: "/#preguntas-frecuentes",
+  faq: "/preguntas-frecuentes/",
   limpieza: "/software-empresas-limpieza/",
   privacidad: "/privacidad/",
   login: "/login",

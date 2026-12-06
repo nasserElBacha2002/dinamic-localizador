@@ -34,8 +34,8 @@ describe("LandingPage", () => {
     assert.equal(container.querySelectorAll("h1").length, 1);
     assert.ok(getAllByRole("link", { name: /Solicitar/i }).length >= 1);
     assert.ok(getByRole("heading", { level: 2, name: /PLANIFICÁ\s+DETECTÁ\s+RESOLVÉ/i }));
-    assert.ok(getByRole("heading", { level: 2, name: LANDING_FAQ.sectionTitle }));
-    assert.ok(container.querySelector("#preguntas-frecuentes"));
+    assert.equal(getByRole("link", { name: LANDING_FAQ.sectionTitle }).getAttribute("href"), "/preguntas-frecuentes/");
+    assert.equal(container.querySelector("[data-faq-id]"), null);
   });
 
   it("hero expone H1, subtítulo y CTAs hacia demo y video", () => {
@@ -303,7 +303,7 @@ describe("LandingPage", () => {
   });
 
   it("no duplica ids de anclas de navegación tras el montaje", () => {
-    const anchorIds = ["como-funciona", "situaciones", "solicitar-demo", "preguntas-frecuentes"];
+    const anchorIds = ["como-funciona", "situaciones", "solicitar-demo"];
     renderPage(<LandingPage />);
     for (const id of anchorIds) {
       assert.equal(document.querySelectorAll(`#${id}`).length, 1, `id duplicado: ${id}`);

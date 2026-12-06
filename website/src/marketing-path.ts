@@ -1,7 +1,9 @@
 import { CLEANING_LANDING_SEO } from "./content/cleaning-landing-content";
 import { PRIVACY_POLICY_SEO } from "./content/privacy-policy-content";
 
-export type MarketingRoute = "home" | "cleaning" | "privacy";
+import { LANDING_INTERNAL_LINKS } from "./content/landing-editorial";
+
+export type MarketingRoute = "home" | "cleaning" | "privacy" | "faq";
 
 export function normalizeMarketingPathname(pathname: string): string {
   const raw = pathname.replace(/\/+$/, "") || "/";
@@ -10,6 +12,9 @@ export function normalizeMarketingPathname(pathname: string): string {
   }
   if (raw === "/privacidad") {
     return PRIVACY_POLICY_SEO.pathname;
+  }
+  if (`${raw}/` === LANDING_INTERNAL_LINKS.faq) {
+    return LANDING_INTERNAL_LINKS.faq;
   }
   if (raw === "/") {
     return "/";
@@ -24,6 +29,9 @@ export function resolveMarketingRoute(pathname: string): MarketingRoute {
   }
   if (normalized === PRIVACY_POLICY_SEO.pathname) {
     return "privacy";
+  }
+  if (normalized === LANDING_INTERNAL_LINKS.faq) {
+    return "faq";
   }
   return "home";
 }

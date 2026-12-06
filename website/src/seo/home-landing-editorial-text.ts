@@ -1,7 +1,5 @@
 import {
-  LANDING_FAQ,
   LANDING_PDR_FRAMEWORK,
-  landingFaqAnswerPlainText,
 } from "../content/landing-editorial";
 import { COMMERCIAL_SECTION, HERO_CONTENT, LANDING_SEO, SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../content/landing-content";
 import {
@@ -13,7 +11,8 @@ import {
   stripVisibleHtmlForEditorial,
 } from "./cleaning-landing-editorial-text";
 
-export const HOME_MIN_EDITORIAL_WORDS = 380;
+// El mínimo cubre el contenido propio de Home tras mover las diez FAQ.
+export const HOME_MIN_EDITORIAL_WORDS = 280;
 
 export function buildHomeEditorialPlainText(): string {
   const chunks: string[] = [
@@ -27,8 +26,6 @@ export function buildHomeEditorialPlainText(): string {
     COMMERCIAL_SECTION.title,
     COMMERCIAL_SECTION.lead,
     ...COMMERCIAL_SECTION.plan.features,
-    LANDING_FAQ.sectionTitle,
-    ...LANDING_FAQ.items.flatMap((item) => [item.question, landingFaqAnswerPlainText(item)]),
     ...SITUATIONS.flatMap((s) => [s.title, s.line]),
   ];
   return normalizeEditorialWhitespace(chunks.join(" "));
@@ -61,7 +58,7 @@ export function validateHomeEditorialText(text: string, label: string): void {
 export function assertHomePrerenderReactParity(prerenderHtml: string, reactPlainText: string): void {
   const prerenderText = stripVisibleHtmlForEditorial(prerenderHtml);
   const reactText = normalizeEditorialWhitespace(reactPlainText);
-  const probes = [HERO_CONTENT.title, LANDING_FAQ.sectionTitle, LANDING_FAQ.items[0].question];
+  const probes = [HERO_CONTENT.title, COMMERCIAL_SECTION.title];
   for (const probe of probes) {
     if (!prerenderText.includes(probe)) {
       throw new Error(`Prerender sin probe: ${probe.slice(0, 48)}`);

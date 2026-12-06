@@ -88,7 +88,9 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
     const sitemap = parse(appendEditorialSitemap(read("public/sitemap-pages.xml")), "text/xml");
     const sitemapPaths = [...sitemap.querySelectorAll("loc")].map((loc) => loc.textContent);
     assert.equal(new Set(sitemapPaths).size, sitemapPaths.length);
-    assert.equal(sitemapPaths.length, pages.length + 3);
+    assert.equal(sitemapPaths.length, pages.length + 4);
+    assert.ok(sitemapPaths.includes(`${origin}${LANDING_INTERNAL_LINKS.faq}`));
+    assert.ok(robots.includes(`Allow: ${LANDING_INTERNAL_LINKS.faq}$\n`));
     assert.match(robots, /^Disallow: \/$/m);
     for (const [path, html] of pages) {
       assert.ok(sitemapPaths.includes(`${origin}${path}`), path);

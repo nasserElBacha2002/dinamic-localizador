@@ -131,8 +131,8 @@ async function assertCases(label, portNum, extra = []) {
       if (!r.body.includes('id="home-seo-prerender"')) {
         throw new Error("home prerender missing in HTML");
       }
-      if (!r.body.includes("preguntas-frecuentes")) {
-        throw new Error("home FAQ anchor missing in HTML");
+      if (!r.body.includes('href="/preguntas-frecuentes/"')) {
+        throw new Error("home FAQ link missing in HTML");
       }
     }
   }

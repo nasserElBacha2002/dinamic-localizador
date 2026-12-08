@@ -147,8 +147,11 @@ describe("WorkTeamAiCreationPanel", () => {
   }> = [];
   const originalPost = scopedApiClient.post;
   const originalGet = scopedApiClient.get;
+  // DIN-593 (Q-36): colaboradores activos; null = el GET de employees falla.
+  let activeEmployeesTotal: number | null = 10;
 
   beforeEach(() => {
+    activeEmployeesTotal = 10;
     setRuntimeCompanyId("company-1");
     postBodies = [];
     getCalls = [];
@@ -159,6 +162,18 @@ describe("WorkTeamAiCreationPanel", () => {
         params,
         scopeCompanyId: config?.scopeCompanyId,
       });
+
+      if (String(path) === "employees") {
+        if (activeEmployeesTotal === null) {
+          throw new ApiError("falló employees", "UNEXPECTED", 500);
+        }
+        return {
+          data: {
+            data: [],
+            meta: { page: 1, limit: 1, total: activeEmployeesTotal, totalPages: activeEmployeesTotal },
+          },
+        };
+      }
 
       if (String(path) === "clients") {
         return {
@@ -310,6 +325,57 @@ describe("WorkTeamAiCreationPanel", () => {
     await user.click(view.getByRole("button", { name: /Aplicar sugerencia/i }));
     await waitFor(() => assert.ok(view.getByText(/Equipo aplicado/i)));
     assert.equal(postBodies.length, postsBeforeApply);
+  });
+
+  it("DIN-593: acota el teamSize default a los colaboradores activos (5 activos → teamSize 5, sin 409)", async () => {
+    activeEmployeesTotal = 5;
+    renderPanel();
+    await waitFor(() => assert.ok(postBodies.length >= 1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(postBodies.length, 1);
+    assert.equal((postBodies[0] as { teamSize: number }).teamSize, 5);
+    const countCalls = getCalls.filter((call) => call.path === "employees");
+    assert.equal(countCalls.length, 1);
+    assert.equal(String(countCalls[0]?.params.active), "true");
+    assert.equal(countCalls[0]?.scopeCompanyId, "company-1");
+  });
+
+  it("DIN-593: mantiene teamSize 6 cuando hay 6 o más colaboradores activos", async () => {
+    activeEmployeesTotal = 12;
+    renderPanel();
+    await waitFor(() => assert.ok(postBodies.length >= 1));
+    assert.equal((postBodies[0] as { teamSize: number }).teamSize, 6);
+  });
+
+  it("DIN-593: con menos de 2 colaboradores activos no pide la sugerencia", async () => {
+    activeEmployeesTotal = 1;
+    const view = renderPanel();
+    await waitFor(() =>
+      assert.ok(view.getByText(/No hay suficientes colaboradores activos para sugerir un equipo/i)),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(postBodies.length, 0);
+  });
+
+  it("DIN-593: respeta el tamaño elegido por el usuario (tope 20) aunque supere los activos", async () => {
+    activeEmployeesTotal = 5;
+    const user = userEvent.setup({ document: globalThis.document });
+    const view = renderPanel();
+    await waitFor(() => assert.ok(postBodies.length >= 1));
+    const input = view.getByLabelText("Tamaño deseado del grupo");
+    await user.clear(input);
+    await user.type(input, "7");
+    await user.tab();
+    await waitFor(() =>
+      assert.ok(postBodies.some((body) => (body as { teamSize: number }).teamSize === 20)),
+    );
+  });
+
+  it("DIN-593: si falla el conteo de activos mantiene el default 6", async () => {
+    activeEmployeesTotal = null;
+    renderPanel();
+    await waitFor(() => assert.ok(postBodies.length >= 1));
+    assert.equal((postBodies[0] as { teamSize: number }).teamSize, 6);
   });
 
   it("keeps showing retry when backend errors", async () => {

@@ -14,6 +14,7 @@ import type {
   CreateCompanyUserInput,
   UpdateCompanyUserInput,
 } from "../types/company-user";
+import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
 
 export function useCompanyPermissions(extraEnabled = true) {
@@ -23,7 +24,7 @@ export function useCompanyPermissions(extraEnabled = true) {
     queryKey: ["company-permissions", companyId],
     queryFn: () => getCompanyMembership(companyId!),
     enabled: enabled && Boolean(companyId),
-    staleTime: 60_000,
+    staleTime: QUERY_STALE_TIMES.companyMembership,
   });
 }
 

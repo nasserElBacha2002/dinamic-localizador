@@ -10,6 +10,7 @@ import {
   type PublicUser,
 } from "../api/auth.api";
 import { setUnauthorizedHandler } from "../api/client";
+import { queryClient } from "../lib/query-client";
 import { AuthContext, type AuthContextValue } from "./auth-context";
 
 export function AuthProvider({ children }: PropsWithChildren) {
@@ -18,12 +19,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isLoading, setIsLoading] = useState(true);
 
   const logout = useCallback(() => {
+    // DIN-595: vaciar la caché de React Query al cerrar sesión (también por 401) para no mostrar
+    // datos de este usuario a la próxima sesión. Se cancela lo que esté en vuelo y se vacía de nuevo
+    // al terminar, por si algo se volvió a pedir mientras se esperaba la revocación remota.
+    void queryClient.cancelQueries();
+    queryClient.clear();
     void (async () => {
       const result = await logoutRequest();
       // Always clear local session — never keep JWT for retry after logout.
       clearStoredToken();
       setToken(null);
       setUser(null);
+      queryClient.clear();
       if (!result.serverRevoked) {
         // Local logout succeeded; remote revocation was not confirmed.
         console.info("[auth] Sesión local cerrada; revocación remota no confirmada.", {
@@ -34,6 +41,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   const establishSession = useCallback((sessionToken: string, sessionUser: PublicUser) => {
+    // DIN-595: una sesión nueva nunca arranca con caché de otra sesión.
+    queryClient.clear();
     setStoredToken(sessionToken);
     setToken(sessionToken);
     setUser(sessionUser);

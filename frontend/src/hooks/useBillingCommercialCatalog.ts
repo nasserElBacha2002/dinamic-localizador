@@ -16,6 +16,7 @@ import type {
   UpdateBillingPlanInput,
   UpdateBillingPlanTierInput,
 } from "../types/billing-commercial-catalog";
+import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { useAuth } from "./useAuth";
 
 const catalogKey = (query?: ListCommercialCatalogQuery) =>
@@ -32,6 +33,8 @@ export function useCommercialCatalog(query?: ListCommercialCatalogQuery, enabled
     queryKey: catalogKey(query),
     queryFn: () => getCommercialCatalog(query),
     enabled: enabled && !authLoading && isPlatformAdmin,
+    // DIN-595 (Q-42): se comparte entre vistas; las mutaciones del catálogo lo invalidan.
+    staleTime: QUERY_STALE_TIMES.commercialCatalog,
   });
 }
 

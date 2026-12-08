@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildren } from "react";
 import { getCompanies } from "../api/companies.api";
 import {
   getActiveCompanyId,
@@ -8,6 +8,7 @@ import {
 } from "../api/company-path";
 import { useAuth } from "../hooks/useAuth";
 import { queryClient } from "../lib/query-client";
+import { shouldClearQueryCacheOnMembershipChange } from "./company-cache";
 import { CompanyContext, type CompanyContextValue } from "./company-context";
 import type { CompanyMembershipSummary } from "../types/company";
 
@@ -49,8 +50,24 @@ export function CompanyProvider({ children }: PropsWithChildren) {
   const [companies, setCompanies] = useState<CompanyMembershipSummary[]>([]);
   const [activeCompany, setActiveCompany] = useState<CompanyMembershipSummary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const activeCompanyRef = useRef<CompanyMembershipSummary | null>(null);
+
+  useEffect(() => {
+    activeCompanyRef.current = activeCompany;
+  }, [activeCompany]);
+
+  /** DIN-595: aplica la membresía activa y vacía la caché si cambió la empresa o el rol. */
+  const applyActiveCompany = useCallback((next: CompanyMembershipSummary | null) => {
+    if (shouldClearQueryCacheOnMembershipChange(activeCompanyRef.current, next)) {
+      queryClient.clear();
+    }
+    activeCompanyRef.current = next;
+    setActiveCompany(next);
+    setRuntimeCompanyId(next?.companyId ?? null);
+  }, []);
 
   const clearActiveCompany = useCallback(() => {
+    activeCompanyRef.current = null;
     setActiveCompany(null);
     setRuntimeCompanyId(null);
     queryClient.clear();
@@ -66,16 +83,13 @@ export function CompanyProvider({ children }: PropsWithChildren) {
         (membership) => membership.companyId === currentCompanyId,
       );
       if (currentMembership) {
-        setActiveCompany(currentMembership);
-        setRuntimeCompanyId(currentMembership.companyId);
+        applyActiveCompany(currentMembership);
         return;
       }
     }
 
-    const resolved = resolveInitialCompany(memberships);
-    setActiveCompany(resolved);
-    setRuntimeCompanyId(resolved?.companyId ?? null);
-  }, []);
+    applyActiveCompany(resolveInitialCompany(memberships));
+  }, [applyActiveCompany]);
 
   useEffect(() => {
     setCompanySelectionRequiredHandler(() => {
@@ -118,8 +132,10 @@ export function CompanyProvider({ children }: PropsWithChildren) {
   const selectCompany = useCallback(
     (companyId: string) => {
       const selected = companies.find((company) => company.companyId === companyId) ?? null;
+      activeCompanyRef.current = selected;
       setActiveCompany(selected);
       setRuntimeCompanyId(selected?.companyId ?? null);
+      // Cambio de empresa: nunca reutilizar datos de la empresa anterior.
       queryClient.clear();
     },
     [companies],

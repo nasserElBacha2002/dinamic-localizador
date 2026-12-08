@@ -7,6 +7,7 @@ import {
   listAbsenceAttachments,
   uploadAbsenceAttachment,
 } from "../api/absences.api";
+import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
 
 function invalidateAttachmentQueries(
@@ -79,5 +80,6 @@ export function useAbsenceAttachmentStorageHealth(queryEnabled = true) {
     queryKey: absenceAttachmentKeys.storageHealth(companyId),
     queryFn: getAbsenceAttachmentStorageHealth,
     enabled,
+    staleTime: QUERY_STALE_TIMES.storageHealth,
   });
 }

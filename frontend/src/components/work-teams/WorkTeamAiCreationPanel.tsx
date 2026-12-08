@@ -4,6 +4,11 @@ import {
   AiSuggestionAppliedNotice,
   AiSuggestionCard,
 } from "../ai/AiSuggestionCard";
+import { useQuery } from "@tanstack/react-query";
+import { getEmployees } from "../../api/employees.api";
+import { requireCompanyId } from "../../hooks/require-company-id";
+import { useOperationalQueryEnabled } from "../../hooks/useOperationalQueryEnabled";
+import { employeeKeys } from "../../queryKeys/employees";
 import { useWorkTeamTeamRecommendation } from "../../hooks/useOperationRecommendations";
 import { ClientSearchAutocomplete } from "../clients/ClientSearchAutocomplete";
 import type { TeamRecommendationOption } from "../../types/recommendation";
@@ -14,6 +19,13 @@ import {
   formatRecommendationReasons,
 } from "../../utils/recommendation-reasons";
 import { WorkTeamServiceSearchAutocomplete } from "./WorkTeamServiceSearchAutocomplete";
+
+/** Tamaño deseado por defecto de la sugerencia (histórico). */
+const DEFAULT_TEAM_SIZE = 6;
+/** Mínimo que acepta el backend (`WORKFORCE_TEAM_RECOMMENDATION_V1_LIMITS.minTeamSize`). */
+const MIN_TEAM_SIZE = 2;
+/** Filtro estable para contar colaboradores activos (meta.total). */
+const ACTIVE_EMPLOYEES_COUNT_FILTERS = { active: true, page: 1, limit: 1 } as const;
 
 function idsFingerprint(ids: string[]): string {
   return [...ids].sort((a, b) => a.localeCompare(b)).join("|");
@@ -51,7 +63,36 @@ export function WorkTeamAiCreationPanel({
   selectedEmployeeIds,
   onApplyMembers,
 }: WorkTeamAiCreationPanelProps) {
-  const [teamSize, setTeamSize] = useState(6);
+  // null = el usuario no eligió tamaño: se usa el default acotado a los colaboradores activos.
+  const [teamSizeOverride, setTeamSizeOverride] = useState<number | null>(null);
+  const { companyId, enabled: companyReady } = useOperationalQueryEnabled();
+  const activeEmployeesCountQuery = useQuery({
+    queryKey: employeeKeys.list(companyId, ACTIVE_EMPLOYEES_COUNT_FILTERS),
+    queryFn: () =>
+      getEmployees(ACTIVE_EMPLOYEES_COUNT_FILTERS, {
+        scopeCompanyId: requireCompanyId(companyId),
+      }),
+    enabled: companyReady,
+  });
+  const activeEmployeesCount = activeEmployeesCountQuery.data?.meta.total;
+  // Mientras no se conoce la cantidad de activos se espera, para no pedir una sugerencia
+  // con teamSize 6 que el backend rechazaría con 409 INSUFFICIENT_ELIGIBLE_EMPLOYEES.
+  // Si el conteo falla, se mantiene el comportamiento anterior (default 6).
+  const activeCountPending =
+    !activeEmployeesCountQuery.isSuccess && !activeEmployeesCountQuery.isError;
+  const defaultTeamSize =
+    activeEmployeesCount === undefined
+      ? DEFAULT_TEAM_SIZE
+      : Math.min(DEFAULT_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, activeEmployeesCount));
+  const teamSize = teamSizeOverride ?? defaultTeamSize;
+  const notEnoughActiveEmployees =
+    teamSizeOverride === null &&
+    activeEmployeesCount !== undefined &&
+    activeEmployeesCount < MIN_TEAM_SIZE;
+
+  const setTeamSize = (next: number | ((size: number) => number)) => {
+    setTeamSizeOverride(typeof next === "function" ? next(teamSize) : next);
+  };
   const [clientId, setClientId] = useState<string | null>(null);
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
@@ -73,8 +114,14 @@ export function WorkTeamAiCreationPanel({
       lockedEmployeeIds: lockedIds,
       serviceId,
     },
-    !suggestionFullyApplied && !teamFilledWithoutSuggestion && slotsRemain && teamSize >= 2,
+    !suggestionFullyApplied &&
+      !teamFilledWithoutSuggestion &&
+      slotsRemain &&
+      teamSize >= MIN_TEAM_SIZE &&
+      !activeCountPending &&
+      !notEnoughActiveEmployees,
   );
+  const recommendationLoading = activeCountPending || recommendationQuery.isPending;
 
   const recommendations = useMemo(
     () => recommendationQuery.data?.recommendations ?? [],
@@ -177,7 +224,13 @@ export function WorkTeamAiCreationPanel({
         />
       </Group>
 
-      {recommendationQuery.isPending ? <AiSuggestionCard title={title} loading /> : null}
+      {recommendationLoading && !notEnoughActiveEmployees ? <AiSuggestionCard title={title} loading /> : null}
+
+      {notEnoughActiveEmployees ? (
+        <Text size="sm" c="dimmed" role="status">
+          No hay suficientes colaboradores activos para sugerir un equipo.
+        </Text>
+      ) : null}
 
       {recommendationQuery.isError ? (
         <AiSuggestionCard

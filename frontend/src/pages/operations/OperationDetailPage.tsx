@@ -355,6 +355,9 @@ export function OperationDetailPage() {
               onFeedback={(message, severity) => showFeedback(message, severity)}
               coverageDeepLink={coverageDeepLink}
               onCoverageDeepLinkConsumed={clearCoverageDeepLinkFromUrl}
+              allowManualAttendanceCorrections={
+                companySettingsQuery.data?.allowManualAttendanceCorrections ?? false
+              }
             />
           </Box>
         </Box>

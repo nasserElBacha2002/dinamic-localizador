@@ -13,7 +13,6 @@ import {
   useEditManualAttendance,
   useReviewAttendance,
 } from "../../hooks/useAttendance";
-import { useCompanySettings } from "../../hooks/useCompanySettings";
 import { useCompanyPermissions } from "../../hooks/useCompanyUsers";
 import {
   useAssignOperationEmployee,
@@ -82,6 +81,11 @@ interface OperationTeamSectionProps {
   onFeedback: (message: string, severity: "success" | "error") => void;
   coverageDeepLink?: ParsedOperationCoverageDeepLink | null;
   onCoverageDeepLinkConsumed?: () => void;
+  /**
+   * DIN-594: viene de la query `["company-settings", companyId]` de OperationDetailPage.
+   * La sección no abre su propio observer para no refetchear /settings al montarse.
+   */
+  allowManualAttendanceCorrections: boolean;
 }
 
 export function OperationTeamSection({
@@ -97,6 +101,7 @@ export function OperationTeamSection({
   onFeedback,
   coverageDeepLink = null,
   onCoverageDeepLinkConsumed,
+  allowManualAttendanceCorrections,
 }: OperationTeamSectionProps) {
   const isRecurring = operationKind === "RECURRING";
   const isMultiShift = scheduleMode === "MULTI_SHIFT";
@@ -135,7 +140,6 @@ export function OperationTeamSection({
   const createManualMutation = useCreateManualAttendance();
   const editManualMutation = useEditManualAttendance();
   const permissionsQuery = useCompanyPermissions();
-  const companySettingsQuery = useCompanySettings(true);
 
   const [manageDialogOpen, setManageDialogOpen] = useState(false);
   const [coverageTarget, setCoverageTarget] = useState<CoverageAssignmentTarget | null>(null);
@@ -691,7 +695,7 @@ export function OperationTeamSection({
         manualAttendance={{
           permissions: permissionsQuery.data?.permissions,
           allowManualAttendanceCorrections:
-            companySettingsQuery.data?.allowManualAttendanceCorrections ?? false,
+            allowManualAttendanceCorrections,
           onAction: openManualAction,
         }}
         assignmentById={assignmentById}

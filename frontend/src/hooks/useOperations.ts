@@ -71,7 +71,6 @@ export function useOperations(filters: OperationFilters, extraEnabled = true) {
     queryKey: operationKeys.list(companyId, filters),
     queryFn: () => getOperations(filters),
     enabled,
-    retry: 1,
   });
 }
 

@@ -28,7 +28,6 @@ export function useShiftTemplates(
         scopeCompanyId: requireCompanyId(companyId),
       }),
     enabled,
-    retry: 1,
   });
 }
 

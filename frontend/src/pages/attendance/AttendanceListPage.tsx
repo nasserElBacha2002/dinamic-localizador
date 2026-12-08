@@ -101,7 +101,6 @@ export function AttendanceListPage() {
           scopeCompanyId: requireCompanyId(companyId),
         }),
       enabled: operationalEnabled && Boolean(companyId),
-      retry: 1,
     })),
   });
 

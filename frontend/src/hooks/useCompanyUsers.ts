@@ -45,7 +45,6 @@ export function useCompanyUsers(filters: CompanyUserFilters, extraEnabled = true
     queryKey: ["company-users", companyId, filters],
     queryFn: () => getCompanyUsers(filters),
     enabled,
-    retry: 1,
   });
 }
 

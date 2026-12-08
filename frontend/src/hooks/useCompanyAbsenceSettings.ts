@@ -16,7 +16,6 @@ export function useCompanyAbsenceSettings(extraEnabled = true) {
     queryKey: companyAbsenceSettingsQueryKey(companyId),
     queryFn: () => getCompanyAbsenceSettings(),
     enabled,
-    retry: 1,
   });
 }
 

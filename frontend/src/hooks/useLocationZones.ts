@@ -27,7 +27,6 @@ export function useLocationZones(
     queryKey: locationZoneKeys.list(companyId, filters),
     queryFn: () => getLocationZones(filters),
     enabled,
-    retry: 1,
   });
 }
 
@@ -42,7 +41,6 @@ export function useSearchLocationZones(
     queryKey: locationZoneKeys.search(companyId, { ...filters, q }),
     queryFn: () => searchLocationZones({ ...filters, q }),
     enabled: enabled && q.length >= 1,
-    retry: 1,
   });
 }
 
@@ -53,7 +51,6 @@ export function useLocationZonesGeocodingSummary(extraEnabled = true) {
     queryKey: locationZoneKeys.geocodingSummary(companyId),
     queryFn: () => getLocationZonesGeocodingSummary(),
     enabled,
-    retry: 1,
   });
 }
 

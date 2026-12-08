@@ -29,7 +29,6 @@ export function useEmployeeCategories(
     queryKey: employeeCategoryKeys.list(companyId, filters),
     queryFn: () => getEmployeeCategories(filters),
     enabled,
-    retry: 1,
   });
 }
 

@@ -19,7 +19,6 @@ export function useCompanyInvitations(filters: UserInvitationFilters, extraEnabl
     queryKey: ["company-invitations", getActiveCompanyId(), filters],
     queryFn: () => listCompanyInvitations(filters),
     enabled,
-    retry: 1,
   });
 }
 

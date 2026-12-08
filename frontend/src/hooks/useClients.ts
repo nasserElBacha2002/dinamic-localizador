@@ -37,7 +37,6 @@ export function useClients(filters: Omit<ClientFilters, "page" | "limit"> = {}) 
     queryKey: clientsQueryKey(companyId, filters),
     queryFn: () => getAllClients(filters, { scopeCompanyId: requireCompanyId(companyId) }),
     enabled,
-    retry: 1,
   });
 }
 
@@ -47,7 +46,6 @@ export function useClientsList(filters: ClientFilters) {
     queryKey: clientsQueryKey(companyId, filters),
     queryFn: () => getClients(filters, { scopeCompanyId: requireCompanyId(companyId) }),
     enabled,
-    retry: 1,
   });
 
   return { ...query, isCompanyLoading };

@@ -4,16 +4,11 @@ import {
   AiSuggestionAppliedNotice,
   AiSuggestionCard,
 } from "../ai/AiSuggestionCard";
-import { useQuery } from "@tanstack/react-query";
-import { getEmployees } from "../../api/employees.api";
-import { requireCompanyId } from "../../hooks/require-company-id";
-import { useOperationalQueryEnabled } from "../../hooks/useOperationalQueryEnabled";
-import { employeeKeys } from "../../queryKeys/employees";
 import { useWorkTeamTeamRecommendation } from "../../hooks/useOperationRecommendations";
 import { ClientSearchAutocomplete } from "../clients/ClientSearchAutocomplete";
 import type { TeamRecommendationOption } from "../../types/recommendation";
 import type { Service } from "../../types/service";
-import { getApiErrorMessage } from "../../utils/errors";
+import { ApiError, getApiErrorMessage } from "../../utils/errors";
 import {
   formatAffinityLabel,
   formatRecommendationReasons,
@@ -24,8 +19,41 @@ import { WorkTeamServiceSearchAutocomplete } from "./WorkTeamServiceSearchAutoco
 const DEFAULT_TEAM_SIZE = 6;
 /** Mínimo que acepta el backend (`WORKFORCE_TEAM_RECOMMENDATION_V1_LIMITS.minTeamSize`). */
 const MIN_TEAM_SIZE = 2;
-/** Filtro estable para contar colaboradores activos (meta.total). */
-const ACTIVE_EMPLOYEES_COUNT_FILTERS = { active: true, page: 1, limit: 1 } as const;
+const INSUFFICIENT_ELIGIBLE_EMPLOYEES = "INSUFFICIENT_ELIGIBLE_EMPLOYEES";
+
+function readCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * DIN-604 (Q-36): si el error es 409 INSUFFICIENT_ELIGIBLE_EMPLOYEES y trae `details`
+ * (eligibleCount + fixedCount), devuelve cuántos colaboradores pueden formar el equipo.
+ * Devuelve null si no es ese error o si no hay details utilizables.
+ */
+function insufficientTeamCapacity(error: unknown): number | null {
+  if (
+    !(error instanceof ApiError) ||
+    error.status !== 409 ||
+    error.code !== INSUFFICIENT_ELIGIBLE_EMPLOYEES ||
+    error.details === undefined
+  ) {
+    return null;
+  }
+  const eligibleCount = readCount(error.details.eligibleCount);
+  const fixedCount = readCount(error.details.fixedCount);
+  if (eligibleCount === null || fixedCount === null) {
+    return null;
+  }
+  return eligibleCount + fixedCount;
+}
+
+function isInsufficientEligibleError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    error.code === INSUFFICIENT_ELIGIBLE_EMPLOYEES
+  );
+}
 
 function idsFingerprint(ids: string[]): string {
   return [...ids].sort((a, b) => a.localeCompare(b)).join("|");
@@ -63,35 +91,25 @@ export function WorkTeamAiCreationPanel({
   selectedEmployeeIds,
   onApplyMembers,
 }: WorkTeamAiCreationPanelProps) {
-  // null = el usuario no eligió tamaño: se usa el default acotado a los colaboradores activos.
+  // null = el usuario no eligió tamaño: se usa el default (6), o el default ajustado una sola
+  // vez si el backend respondió 409 INSUFFICIENT_ELIGIBLE_EMPLOYEES con details.
   const [teamSizeOverride, setTeamSizeOverride] = useState<number | null>(null);
-  const { companyId, enabled: companyReady } = useOperationalQueryEnabled();
-  const activeEmployeesCountQuery = useQuery({
-    queryKey: employeeKeys.list(companyId, ACTIVE_EMPLOYEES_COUNT_FILTERS),
-    queryFn: () =>
-      getEmployees(ACTIVE_EMPLOYEES_COUNT_FILTERS, {
-        scopeCompanyId: requireCompanyId(companyId),
-      }),
-    enabled: companyReady,
-  });
-  const activeEmployeesCount = activeEmployeesCountQuery.data?.meta.total;
-  // Mientras no se conoce la cantidad de activos se espera, para no pedir una sugerencia
-  // con teamSize 6 que el backend rechazaría con 409 INSUFFICIENT_ELIGIBLE_EMPLOYEES.
-  // Si el conteo falla, se mantiene el comportamiento anterior (default 6).
-  const activeCountPending =
-    !activeEmployeesCountQuery.isSuccess && !activeEmployeesCountQuery.isError;
+  // DIN-604 (Q-36): sin GET de conteo de activos. Se pide la sugerencia con 6; si el backend
+  // responde 409 con details, se reintenta UNA vez con min(6, max(2, eligibleCount + fixedCount)).
+  // Si esa capacidad es < 2, no hay details, o el reintento vuelve a fallar, se muestra el aviso.
+  const [capacityAdjustment, setCapacityAdjustment] = useState<
+    number | "insufficient" | "user" | null
+  >(null);
   const defaultTeamSize =
-    activeEmployeesCount === undefined
-      ? DEFAULT_TEAM_SIZE
-      : Math.min(DEFAULT_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, activeEmployeesCount));
+    typeof capacityAdjustment === "number" ? capacityAdjustment : DEFAULT_TEAM_SIZE;
   const teamSize = teamSizeOverride ?? defaultTeamSize;
-  const notEnoughActiveEmployees =
-    teamSizeOverride === null &&
-    activeEmployeesCount !== undefined &&
-    activeEmployeesCount < MIN_TEAM_SIZE;
 
   const setTeamSize = (next: number | ((size: number) => number)) => {
     setTeamSizeOverride(typeof next === "function" ? next(teamSize) : next);
+    // El usuario elige tamaño: se vuelve a pedir la sugerencia aunque antes se mostró el aviso.
+    if (capacityAdjustment === "insufficient") {
+      setCapacityAdjustment("user");
+    }
   };
   const [clientId, setClientId] = useState<string | null>(null);
   const [serviceId, setServiceId] = useState<string | null>(null);
@@ -118,10 +136,34 @@ export function WorkTeamAiCreationPanel({
       !teamFilledWithoutSuggestion &&
       slotsRemain &&
       teamSize >= MIN_TEAM_SIZE &&
-      !activeCountPending &&
-      !notEnoughActiveEmployees,
+      capacityAdjustment !== "insufficient",
   );
-  const recommendationLoading = activeCountPending || recommendationQuery.isPending;
+
+  const insufficientError =
+    recommendationQuery.isError && isInsufficientEligibleError(recommendationQuery.error);
+  // Ajuste durante el render (patrón recomendado por React para derivar estado de un resultado):
+  // solo cambia capacityAdjustment, que pasa de null a un número o a "insufficient" y nunca vuelve,
+  // así que hay como máximo un reintento y no hay bucles.
+  if (insufficientError && capacityAdjustment !== "insufficient") {
+    if (capacityAdjustment === null && teamSizeOverride === null) {
+      const capacity = insufficientTeamCapacity(recommendationQuery.error);
+      const adjusted =
+        capacity === null
+          ? null
+          : Math.min(DEFAULT_TEAM_SIZE, Math.max(MIN_TEAM_SIZE, capacity));
+      setCapacityAdjustment(
+        capacity !== null && capacity >= MIN_TEAM_SIZE && adjusted !== null && adjusted < teamSize
+          ? adjusted
+          : "insufficient",
+      );
+    } else {
+      setCapacityAdjustment("insufficient");
+    }
+  }
+
+  const notEnoughActiveEmployees = capacityAdjustment === "insufficient";
+  const adjustingTeamSize = insufficientError && !notEnoughActiveEmployees;
+  const recommendationLoading = recommendationQuery.isPending || adjustingTeamSize;
 
   const recommendations = useMemo(
     () => recommendationQuery.data?.recommendations ?? [],
@@ -232,7 +274,7 @@ export function WorkTeamAiCreationPanel({
         </Text>
       ) : null}
 
-      {recommendationQuery.isError ? (
+      {recommendationQuery.isError && !insufficientError ? (
         <AiSuggestionCard
           title={title}
           errorMessage={getApiErrorMessage(recommendationQuery.error)}

@@ -9,6 +9,7 @@ import {
   marketingDemoLeadMailer,
   marketingDemoLeadService,
   fingerprint,
+  MARKETING_DEMO_OUTCOME,
 } from "./demo-lead.service";
 import {
   resetRateLimitBucketsForTests,
@@ -56,6 +57,7 @@ describe("marketingDemoLeadService dedup and delivery", () => {
 
     const result = await marketingDemoLeadService.submit(baseLead);
     assert.equal(result.delivered, true);
+    assert.equal(result.outcome, MARKETING_DEMO_OUTCOME.DELIVERED);
     assert.equal(attempts, 2);
   });
 
@@ -144,6 +146,41 @@ describe("marketingDemoLeadService dedup and delivery", () => {
       (error: unknown) =>
         error instanceof AppError && error.code === "MARKETING_DEMO_DELIVERY_FAILED",
     );
+  });
+});
+
+describe("honeypot handling", () => {
+  afterEach(() => {
+    mock.reset();
+    resetRateLimitBucketsForTests();
+    setRateLimitStoreForTests(null);
+  });
+
+  it("responde spam_rejected sin enviar correo ni registrar dedup", async () => {
+    const sendMock = mock.method(marketingDemoLeadMailer, "send", async () => {
+      throw new Error("should not send for honeypot");
+    });
+    const info = mock.method(console, "info", () => {});
+
+    const result = await marketingDemoLeadService.submit({
+      ...baseLead,
+      email: "honeypot@example.com",
+      companyWebsite: "https://spam.invalid",
+    });
+
+    assert.equal(result.delivered, false);
+    assert.equal(result.outcome, "spam_rejected");
+    assert.equal(sendMock.mock.callCount(), 0);
+
+    const outcomeLog = info.mock.calls.find(
+      (call) => call.arguments[0] === "[marketing-demo] submit outcome",
+    );
+    assert.ok(outcomeLog);
+    assert.deepEqual(outcomeLog.arguments[1], {
+      delivered: false,
+      honeypotFilled: true,
+      rejectionReason: "honeypot",
+    });
   });
 });
 

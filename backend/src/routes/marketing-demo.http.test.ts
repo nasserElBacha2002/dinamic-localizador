@@ -218,6 +218,9 @@ describe("marketing demo HTTP", () => {
     });
     assert.equal(response.status, 200);
     assert.equal(sendMock.mock.callCount(), 0);
+    const data = response.body.data as { delivered?: boolean; outcome?: string };
+    assert.equal(data.delivered, false);
+    assert.equal(data.outcome, "spam_rejected");
   });
 
   it("rate-limits repeated submissions by email", async () => {

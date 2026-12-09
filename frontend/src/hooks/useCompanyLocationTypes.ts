@@ -21,7 +21,6 @@ export function useCompanyLocationTypes(activeOnly = false) {
     queryKey: companyLocationTypesQueryKey(companyId, activeOnly),
     queryFn: () => listCompanyLocationTypes(activeOnly),
     enabled,
-    retry: 1,
   });
 }
 

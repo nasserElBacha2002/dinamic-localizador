@@ -29,7 +29,18 @@ import type {
   UpsertEmployeeAbsenceBalanceInput,
 } from "../types/absence";
 import type { ResolveAbsenceOperationalConflictInput } from "../types/absence-operational-impact";
+import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
+
+/**
+ * Sub-keys de `absenceKeys.company` que NO dependen de las solicitudes de ausencia, así que una
+ * mutación de solicitudes no las invalida (DIN-595, Q-37): el catálogo de tipos, los calendarios
+ * y la previsualización `calculate` (el diálogo de alta sigue montado y repetiría el POST).
+ */
+const ABSENCE_KEYS_NOT_AFFECTED_BY_REQUESTS = new Set(["types", "calendars", "calculate"]);
+
+export const isAbsenceRequestDependentKey = (queryKey: readonly unknown[]): boolean =>
+  !ABSENCE_KEYS_NOT_AFFECTED_BY_REQUESTS.has(String(queryKey[3]));
 
 function invalidateAbsenceDomain(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -38,7 +49,10 @@ function invalidateAbsenceDomain(
   if (!companyId) {
     return;
   }
-  void queryClient.invalidateQueries({ queryKey: absenceKeys.company(companyId) });
+  void queryClient.invalidateQueries({
+    queryKey: absenceKeys.company(companyId),
+    predicate: (query) => isAbsenceRequestDependentKey(query.queryKey),
+  });
   // Prefix matches operationWorkdayKeys.list/detail for this company only.
   void queryClient.invalidateQueries({ queryKey: ["operation-workdays", companyId] });
   void queryClient.invalidateQueries({ queryKey: ["operation-workday-detail", companyId] });
@@ -53,6 +67,7 @@ export function useAbsenceTypes() {
     queryKey: absenceKeys.types(companyId),
     queryFn: getAbsenceTypes,
     enabled,
+    staleTime: QUERY_STALE_TIMES.catalog,
   });
 }
 

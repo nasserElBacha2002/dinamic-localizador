@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getCompanyCommercialWorkspace } from "../api/company-commercial-workspace.api";
+import { shouldRetryRequest } from "../lib/query-client";
+import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { useAuth } from "./useAuth";
 import { useCompany } from "./useCompany";
 
@@ -14,13 +16,7 @@ export function useCompanyCommercialWorkspace() {
     queryKey: workspaceKey(companyId),
     queryFn: () => getCompanyCommercialWorkspace(companyId!),
     enabled: Boolean(companyId) && isReady && !authLoading,
-    retry: (failureCount, error) => {
-      const status = (error as { response?: { status?: number } })?.response?.status;
-      if (status === 404 || status === 501) {
-        return false;
-      }
-      return failureCount < 1;
-    },
-    staleTime: 60_000,
+    retry: shouldRetryRequest,
+    staleTime: QUERY_STALE_TIMES.commercialWorkspace,
   });
 }

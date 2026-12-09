@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getPlatformServerStatus } from "../api/platform-server-status.api";
+import { shouldRetryRequest } from "../lib/query-client";
 import { useAuth } from "./useAuth";
 
 const REFETCH_INTERVAL_MS = 30_000;
@@ -18,7 +19,7 @@ export function usePlatformServerStatus(enabled = true) {
     queryKey: ["platform", "servers", "status"],
     queryFn: getPlatformServerStatus,
     enabled: enabled && !authLoading && isPlatformAdmin,
-    retry: isTestRuntime ? false : 1,
+    retry: isTestRuntime ? false : shouldRetryRequest,
     retryDelay: 1_000,
     refetchInterval: isTestRuntime ? false : REFETCH_INTERVAL_MS,
     refetchIntervalInBackground: false,

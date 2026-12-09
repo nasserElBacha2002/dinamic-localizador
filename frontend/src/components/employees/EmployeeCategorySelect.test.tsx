@@ -326,7 +326,8 @@ describe("EmployeeCategorySelect behavior", () => {
     let attempts = 0;
     scopedApiClient.get = (async () => {
       attempts += 1;
-      if (attempts <= 2) {
+      // El harness usa retry: false en el QueryClient; ya no hay retry: 1 en el hook.
+      if (attempts === 1) {
         throw new ApiError("Fallo de catálogo", "INTERNAL_ERROR", 500);
       }
       return {

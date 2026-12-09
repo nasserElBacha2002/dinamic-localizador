@@ -60,11 +60,6 @@ export function HeroSection() {
                   </a>
                 ) : null}
               </div>
-              {trialHref ? (
-                <p className={classes.heroTrialNote} data-testid="hero-trial-note">
-                  {HERO_CONTENT.ctaTrial.note}
-                </p>
-              ) : null}
             </div>
             <div className={classes.heroChaos}>
               <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />

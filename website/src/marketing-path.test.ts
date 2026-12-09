@@ -22,4 +22,10 @@ describe("marketing path", () => {
     assert.equal(normalizeMarketingPathname("/privacidad"), PRIVACY_POLICY_SEO.pathname);
     assert.equal(normalizeMarketingPathname("/privacidad/"), PRIVACY_POLICY_SEO.pathname);
   });
+
+  it("resuelve las preguntas frecuentes con o sin barra final", () => {
+    assert.equal(resolveMarketingRoute("/preguntas-frecuentes"), "faq");
+    assert.equal(resolveMarketingRoute("/preguntas-frecuentes/"), "faq");
+    assert.equal(normalizeMarketingPathname("/preguntas-frecuentes"), "/preguntas-frecuentes/");
+  });
 });

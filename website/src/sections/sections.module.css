@@ -11,12 +11,6 @@
   margin-top: 1.75rem;
 }
 
-.heroTrialNote {
-  margin: 0.5rem 0 0;
-  font-size: 0.875rem;
-  color: var(--landing-muted, #5c6670);
-}
-
 .heroSplit {
   display: flex;
   flex-direction: column;
@@ -2452,6 +2446,48 @@
 
 .footerNav a:focus-visible,
 .footerNav button:focus-visible {
+  outline: 2px solid var(--m-brand);
+  outline-offset: 2px;
+}
+
+.footerBrand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.footerLinkedIn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--m-border);
+  border-radius: 999px;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.footerLinkedIn svg {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.footerLinkedIn:hover {
+  border-color: var(--m-brand);
+  background: var(--m-brand-soft);
+  color: var(--m-ink);
+}
+
+.footerLinkedIn:focus-visible {
   outline: 2px solid var(--m-brand);
   outline-offset: 2px;
 }

@@ -1,0 +1,18 @@
+#faq-seo-prerender {
+  box-sizing: border-box;
+  width: min(100%, 46rem);
+  margin: 2rem auto;
+  padding: 0 1rem;
+  color: #082433;
+  font: 1rem/1.55 Inter, system-ui, sans-serif;
+}
+
+#faq-seo-prerender details {
+  border-bottom: 1px solid #e8eef2;
+  padding: 0.75rem 0;
+  overflow-wrap: anywhere;
+}
+
+#faq-seo-prerender summary {
+  cursor: pointer;
+}

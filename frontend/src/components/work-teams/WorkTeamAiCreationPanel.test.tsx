@@ -147,7 +147,6 @@ describe("WorkTeamAiCreationPanel", () => {
   }> = [];
   const originalPost = scopedApiClient.post;
   const originalGet = scopedApiClient.get;
-
   beforeEach(() => {
     setRuntimeCompanyId("company-1");
     postBodies = [];
@@ -310,6 +309,77 @@ describe("WorkTeamAiCreationPanel", () => {
     await user.click(view.getByRole("button", { name: /Aplicar sugerencia/i }));
     await waitFor(() => assert.ok(view.getByText(/Equipo aplicado/i)));
     assert.equal(postBodies.length, postsBeforeApply);
+  });
+
+  it("DIN-604: no hace el GET de conteo de colaboradores activos", async () => {
+    const view = renderPanel();
+    await waitFor(() => view.getByText("81% de afinidad"));
+    assert.equal(postBodies.length, 1);
+    assert.equal((postBodies[0] as { teamSize: number }).teamSize, 6);
+    assert.equal(getCalls.filter((call) => call.path === "employees").length, 0);
+  });
+
+  it("DIN-604: ante 409 con details reintenta una sola vez con min(6, eligibleCount + fixedCount)", async () => {
+    scopedApiClient.post = (async (_url: string, body?: unknown) => {
+      postBodies.push(body);
+      if ((body as { teamSize: number }).teamSize > 5) {
+        throw new ApiError("No hay suficientes colaboradores", "INSUFFICIENT_ELIGIBLE_EMPLOYEES", 409, {
+          requestedTeamSize: 6,
+          fixedCount: 0,
+          eligibleCount: 5,
+        });
+      }
+      return { data: { data: teamResponse() } };
+    }) as typeof scopedApiClient.post;
+    const view = renderPanel();
+    await waitFor(() => view.getByText("81% de afinidad"));
+    assert.deepEqual(
+      postBodies.map((body) => (body as { teamSize: number }).teamSize),
+      [6, 5],
+    );
+    assert.equal(getCalls.filter((call) => call.path === "employees").length, 0);
+    assert.equal(view.queryByText(/No hay suficientes colaboradores activos/i), null);
+  });
+
+  it("DIN-604: si el reintento vuelve a dar 409 muestra el aviso y no reintenta más", async () => {
+    scopedApiClient.post = (async (_url: string, body?: unknown) => {
+      postBodies.push(body);
+      throw new ApiError("No hay suficientes colaboradores", "INSUFFICIENT_ELIGIBLE_EMPLOYEES", 409, {
+        fixedCount: 0,
+        eligibleCount: 5,
+      });
+    }) as typeof scopedApiClient.post;
+    const view = renderPanel();
+    await waitFor(() =>
+      assert.ok(view.getByText(/No hay suficientes colaboradores activos para sugerir un equipo/i)),
+    );
+    assert.deepEqual(
+      postBodies.map((body) => (body as { teamSize: number }).teamSize),
+      [6, 5],
+    );
+    assert.equal(view.queryByRole("button", { name: /Reintentar/i }), null);
+  });
+
+  it("DIN-604: 409 con capacidad < 2 o sin details muestra el aviso sin reintentar ni tarjeta de error", async () => {
+    for (const details of [{ fixedCount: 0, eligibleCount: 1 }, undefined]) {
+      postBodies = [];
+      scopedApiClient.post = (async (_url: string, body?: unknown) => {
+        postBodies.push(body);
+        throw new ApiError(
+          "No hay suficientes colaboradores",
+          "INSUFFICIENT_ELIGIBLE_EMPLOYEES",
+          409,
+          details,
+        );
+      }) as typeof scopedApiClient.post;
+      const view = renderPanel();
+      await waitFor(() =>
+        assert.ok(view.getByText(/No hay suficientes colaboradores activos para sugerir un equipo/i)),
+      );
+      assert.equal(postBodies.length, 1, JSON.stringify(details));
+      assert.equal(view.queryByRole("button", { name: /Reintentar/i }), null);
+      cleanup();
+    }
   });
 
   it("keeps showing retry when backend errors", async () => {

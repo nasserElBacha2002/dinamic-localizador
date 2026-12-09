@@ -16,7 +16,6 @@ export function useCompanyModules(extraEnabled = true) {
   return useQuery({
     ...options,
     queryFn: () => getCompanyModules(),
-    retry: 1,
   });
 }
 

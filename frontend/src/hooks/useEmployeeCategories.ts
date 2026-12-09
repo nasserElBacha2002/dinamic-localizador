@@ -6,12 +6,23 @@ import {
 } from "../api/employee-categories.api";
 import type {
   CreateEmployeeCategoryInput,
+  EmployeeCategory,
   ListEmployeeCategoriesFilters,
   UpdateEmployeeCategoryInput,
 } from "../types/employee-category";
 import { employeeKeys } from "../queryKeys/employees";
 import { employeeCategoryKeys } from "../queryKeys/employee-categories";
+import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
+
+/**
+ * DIN-595 (Q-21): una sola key por empresa para el catálogo de categorías. Se pide siempre con
+ * `includeInactive=true` (mismo permiso en el backend) y las activas se filtran en el cliente.
+ */
+const EMPLOYEE_CATEGORIES_CATALOG_FILTERS: ListEmployeeCategoriesFilters = { includeInactive: true };
+
+const selectActiveEmployeeCategories = (categories: EmployeeCategory[]): EmployeeCategory[] =>
+  categories.filter((category) => category.isActive !== false);
 
 /** @deprecated Prefer employeeCategoryKeys.list */
 export const employeeCategoriesQueryKey = (
@@ -26,10 +37,11 @@ export function useEmployeeCategories(
   const { companyId, enabled } = useOperationalQueryEnabled(extraEnabled);
 
   return useQuery({
-    queryKey: employeeCategoryKeys.list(companyId, filters),
-    queryFn: () => getEmployeeCategories(filters),
+    queryKey: employeeCategoryKeys.list(companyId, EMPLOYEE_CATEGORIES_CATALOG_FILTERS),
+    queryFn: () => getEmployeeCategories(EMPLOYEE_CATEGORIES_CATALOG_FILTERS),
+    select: filters.includeInactive ? undefined : selectActiveEmployeeCategories,
     enabled,
-    retry: 1,
+    staleTime: QUERY_STALE_TIMES.catalog,
   });
 }
 

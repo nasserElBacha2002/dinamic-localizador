@@ -9,6 +9,8 @@ Allow: /software-empresas-limpieza$
 Allow: /software-empresas-limpieza/$
 Allow: /privacidad$
 Allow: /privacidad/$
+Allow: /preguntas-frecuentes$
+Allow: /preguntas-frecuentes/$
 Allow: /recursos$
 Allow: /recursos/
 Allow: /soluciones/

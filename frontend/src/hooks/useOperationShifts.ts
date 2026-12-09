@@ -56,7 +56,6 @@ export function useOperationShifts(
         scopeCompanyId: requireCompanyId(companyId),
       }),
     enabled,
-    retry: 1,
   });
 }
 

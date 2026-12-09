@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { Window } from "happy-dom";
 import { EDITORIAL_INDEX_PATH, editorialPages, editorialPath } from "../content/editorial";
 import { LANDING_INTERNAL_LINKS } from "../content/landing-editorial";
+import { LINKEDIN_COMPANY_URL, LINKEDIN_FOLLOW_LABEL } from "../content/linkedin-follow";
 import { GA4_MEASUREMENT_ID, GOOGLE_ADS_ID, GTAG_SCRIPT_SRC } from "../analytics/gtag-snippet";
 import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage } from "../../vite-plugins/editorial-html";
 import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
@@ -88,7 +89,9 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
     const sitemap = parse(appendEditorialSitemap(read("public/sitemap-pages.xml")), "text/xml");
     const sitemapPaths = [...sitemap.querySelectorAll("loc")].map((loc) => loc.textContent);
     assert.equal(new Set(sitemapPaths).size, sitemapPaths.length);
-    assert.equal(sitemapPaths.length, pages.length + 3);
+    assert.equal(sitemapPaths.length, pages.length + 4);
+    assert.ok(sitemapPaths.includes(`${origin}${LANDING_INTERNAL_LINKS.faq}`));
+    assert.ok(robots.includes(`Allow: ${LANDING_INTERNAL_LINKS.faq}$\n`));
     assert.match(robots, /^Disallow: \/$/m);
     for (const [path, html] of pages) {
       assert.ok(sitemapPaths.includes(`${origin}${path}`), path);
@@ -98,8 +101,17 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       for (const href of links) {
         assert.ok(href && (published.has(href) || [
           "/", LANDING_INTERNAL_LINKS.solicitarDemo, LANDING_INTERNAL_LINKS.privacidad, LANDING_INTERNAL_LINKS.limpieza,
+          LINKEDIN_COMPANY_URL,
         ].includes(href)), `${path}: ${href}`);
       }
+      const linkedIn = parse(html).querySelector("footer a.footer-linkedin");
+      assert.ok(linkedIn, path);
+      assert.equal(linkedIn.getAttribute("href"), LINKEDIN_COMPANY_URL);
+      assert.equal(linkedIn.getAttribute("target"), "_blank");
+      assert.equal(linkedIn.getAttribute("rel"), "noopener noreferrer");
+      assert.equal(linkedIn.getAttribute("aria-label"), LINKEDIN_FOLLOW_LABEL);
+      assert.equal(linkedIn.textContent, LINKEDIN_FOLLOW_LABEL);
+      assert.equal(linkedIn.closest("main"), null);
       if (path !== EDITORIAL_INDEX_PATH) {
         const related = [...parse(html).querySelectorAll("main article li a")].map((a) => a.getAttribute("href")!);
         assert.equal(new Set(related).size, 2, path);

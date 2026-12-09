@@ -1,4 +1,5 @@
 import { CleaningCompaniesLandingPage } from "./pages/CleaningCompaniesLandingPage";
+import { FaqPage } from "./pages/FaqPage";
 import { LandingPage } from "./pages/LandingPage";
 import { PrivacyPolicyPage } from "./pages/PrivacyPolicyPage";
 import { resolveMarketingRoute } from "./marketing-path";
@@ -10,6 +11,9 @@ export function App() {
   }
   if (route === "privacy") {
     return <PrivacyPolicyPage />;
+  }
+  if (route === "faq") {
+    return <FaqPage />;
   }
   return <LandingPage />;
 }

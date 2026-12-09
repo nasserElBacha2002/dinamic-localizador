@@ -56,7 +56,7 @@ export function CommercialOnboardingDialog({
   onClose,
   onSubmit,
 }: CommercialOnboardingDialogProps) {
-  const catalogQuery = useCommercialCatalog(undefined, true);
+  const catalogQuery = useCommercialCatalog(undefined, open);
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
 
   const [modality, setModality] = useState<CommercialOnboardingModality>("TRIAL");

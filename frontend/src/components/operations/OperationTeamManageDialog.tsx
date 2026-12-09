@@ -5,6 +5,7 @@ import type { OperationKind } from "../../types/operation";
 import type { ScheduleMode } from "../../types/operation-shift";
 import { OperationAiRecommendationsPanel } from "./OperationAiRecommendationsPanel";
 import { OperationInlineAiSuggestion } from "./OperationInlineAiSuggestion";
+import { useAiRecommendationsAccess } from "../../hooks/useAiRecommendationsAccess";
 import {
   OperationIndividualAssignmentPanel,
   type AssignEmployeesResult,
@@ -47,6 +48,7 @@ export function OperationTeamManageDialog({
   onCompleted,
 }: OperationTeamManageDialogProps) {
   const [activeTab, setActiveTab] = useState<string | null>("individual");
+  const aiAccess = useAiRecommendationsAccess();
   const isMultiShift = scheduleMode === "MULTI_SHIFT";
   const defaultShiftId =
     isMultiShift && shiftOptions.length === 1 ? shiftOptions[0]!.value : null;
@@ -172,7 +174,8 @@ export function OperationTeamManageDialog({
                 selectedShiftId={effectiveShiftId}
                 selectedShiftLabel={selectedShiftLabel}
                 excludeEmployeeIds={excludeEmployeeIds}
-                enabled={opened && activeTab === "individual"}
+                enabled={opened && activeTab === "individual" && aiAccess.ready}
+                aiBlocked={aiAccess.blocked}
                 assignLoading={assignLoading}
                 onAssign={handleAssignEmployees}
                 onSeeMore={() => setActiveTab("ai")}
@@ -225,7 +228,8 @@ export function OperationTeamManageDialog({
               selectedShiftLabel={selectedShiftLabel}
               operationWorkDate={operationWorkDate}
               excludeEmployeeIds={excludeEmployeeIds}
-              enabled={opened && activeTab === "ai"}
+              enabled={opened && activeTab === "ai" && aiAccess.ready}
+              aiBlocked={aiAccess.blocked}
               assignLoading={assignLoading}
               onAssign={handleAssignEmployees}
               onResult={(result) => {

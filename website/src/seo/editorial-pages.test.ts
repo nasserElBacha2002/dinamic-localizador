@@ -10,6 +10,8 @@ import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage } from 
 import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 
 const origin = "https://dinamicoperations.com";
+const maintenancePath = "/casos-de-uso/gestion-de-servicios-de-mantenimiento/";
+const trialUrl = "https://app.dinamicoperations.com/registro/prueba-gratis";
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const window = new Window();
 const parse = (html: string, type: "text/html" | "text/xml" = "text/html") =>
@@ -71,8 +73,8 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       assert.equal(main.description, description);
       if (path !== EDITORIAL_INDEX_PATH) {
         assert.equal(schema["@graph"][1].itemListElement.at(-1).item, main.url);
-        assert.equal(doc.querySelectorAll(".faq h3").length, 2);
-        assert.equal(doc.querySelectorAll("main a.cta").length, 2);
+        assert.equal(doc.querySelectorAll(".faq h3").length, path === maintenancePath ? 4 : 2);
+        assert.equal(doc.querySelectorAll("main a.cta").length, path === maintenancePath ? 1 : 2);
         assert.equal(doc.querySelector(".example h2")?.textContent, "Ejemplo ilustrativo");
         for (const item of doc.querySelectorAll(".faq h3")) {
           const question = item.textContent;
@@ -101,7 +103,7 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       for (const href of links) {
         assert.ok(href && (published.has(href) || [
           "/", LANDING_INTERNAL_LINKS.solicitarDemo, LANDING_INTERNAL_LINKS.privacidad, LANDING_INTERNAL_LINKS.limpieza,
-          LINKEDIN_COMPANY_URL,
+          LINKEDIN_COMPANY_URL, ...(path === maintenancePath ? [trialUrl] : []),
         ].includes(href)), `${path}: ${href}`);
       }
       const linkedIn = parse(html).querySelector("footer a.footer-linkedin");
@@ -118,6 +120,29 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
         assert.ok(related.every((href) => published.has(href) && href !== path), path);
       }
     }
+  });
+
+  it("DIN-605: publica el contenido, los CTA y cuatro FAQ equivalentes al JSON-LD", () => {
+    const html = pages.find(([path]) => path === maintenancePath)?.[1];
+    assert.ok(html);
+    const doc = parse(html);
+    const article = doc.querySelector("article");
+    assert.ok(article);
+    assert.ok((article.textContent.match(/[\p{L}\p{N}]+/gu) ?? []).length >= 450);
+    const description = doc.querySelector('meta[name="description"]')?.getAttribute("content");
+    assert.ok(description && description.length <= 160);
+    const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent);
+    const faq = schema["@graph"].find((entry: { "@type": string }) => entry["@type"] === "FAQPage");
+    assert.deepEqual(faq.mainEntity, [...article.querySelectorAll(".faq > div")].map((item) => ({
+      "@type": "Question",
+      name: item.querySelector("h3")?.textContent,
+      acceptedAnswer: { "@type": "Answer", text: item.querySelector("p")?.textContent },
+    })));
+    const heroLinks = [...article.querySelectorAll(".hero a")].map((item) => [item.textContent, item.getAttribute("href")]);
+    assert.deepEqual(heroLinks, [["Solicitar una demo", LANDING_INTERNAL_LINKS.solicitarDemo], ["Probá gratis 15 días", trialUrl]]);
+    assert.equal(doc.querySelectorAll("a.cta").length, 1);
+    assert.equal(article.querySelector('p a[href="/soluciones/planificacion-de-turnos-y-servicios/"]')?.textContent, "planificá las visitas con turnos y servicios");
+    assert.equal(article.querySelector('p a[href="/soluciones/gestion-de-ausencias-y-reemplazos/"]')?.textContent, "si falta un técnico, evaluá un reemplazo");
   });
 
   it("emite el mismo HTML y sitemap en el build", (t) => {

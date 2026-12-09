@@ -311,6 +311,19 @@ describe("LandingPage", () => {
     assert.equal(document.getElementById("home-seo-prerender"), null);
   });
 
+  it("el footer invita a seguir a Dinamic Operations en LinkedIn", () => {
+    const { getByRole } = renderPage(<LandingPage />);
+    const link = getByRole("link", { name: "Seguinos en LinkedIn" });
+    assert.equal(link.tagName, "A");
+    assert.equal(link.getAttribute("href"), "https://www.linkedin.com/company/dinamic-operations/");
+    assert.equal(link.getAttribute("target"), "_blank");
+    assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+    assert.equal(link.getAttribute("aria-label"), "Seguinos en LinkedIn");
+    assert.ok(link.tabIndex >= 0);
+    assert.ok(link.querySelector("svg"));
+    assert.ok(link.closest("footer"));
+  });
+
   it("navbar y footer mantienen Ingresar y solicitar demo", () => {
     const { getAllByRole } = renderPage(<LandingPage />);
     const logins = getAllByRole("link", { name: "Ingresar" });

@@ -4,6 +4,7 @@ import { EDITORIAL_INDEX_PATH, editorialCategories, editorialPages, editorialPat
 import type { EditorialPage } from "../src/content/editorial/types";
 import { buildGtagHeadSnippet } from "../src/analytics/gtag-snippet";
 import { LANDING_INTERNAL_LINKS, LANDING_OG_IMAGE } from "../src/content/landing-editorial";
+import { linkedInFollowLinkHtml } from "../src/content/linkedin-follow";
 
 export const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
 
@@ -78,6 +79,7 @@ function layout({
       ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}
       ${link(LANDING_INTERNAL_LINKS.privacidad, "Política de privacidad")}
       <button type="button" class="cookie-preferences" data-cookie-preferences>Preferencias de cookies</button>
+      ${linkedInFollowLinkHtml()}
     </nav>
   </footer>
   <script type="module" src="/marketing/cookie-consent.js"></script>

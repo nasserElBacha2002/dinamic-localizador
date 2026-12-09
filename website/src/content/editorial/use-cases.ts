@@ -78,8 +78,8 @@ export const useCasePages = [
     slug: "gestion-de-servicios-de-mantenimiento",
     title: "Coordinación de servicios de mantenimiento",
     heading: "Programá visitas de mantenimiento y verificá las llegadas",
-    description: "Coordiná visitas de técnicos y cuadrillas por cliente, fecha y ubicación. Separá la confirmación de llegada del resultado del trabajo.",
-    introduction: "En servicios de mantenimiento, el primer control de la visita es saber quién debía llegar, a qué planta y en qué horario. Dinamic Operations permite programar ese servicio, asignar el equipo y revisar el registro de llegada.",
+    description: "Programá visitas de mantenimiento por cliente y planta, asigná la cuadrilla y verificá cada llegada. Pedí una demo o probá gratis 15 días.",
+    introduction: "Si tus técnicos visitan varias plantas de un mismo cliente, la pregunta de cada mañana es quién va, adónde y en qué ventana de acceso. Dinamic Operations te permite programar cada visita, asignar la cuadrilla y ver si la llegada se registró, sin reconstruirlo desde chats y planillas.",
     problem: "Un cliente puede tener varias plantas y ventanas de acceso que cambian según el día. Si la agenda solo dice «mantenimiento cliente norte», el técnico y la coordinación pueden interpretar direcciones u horarios distintos.",
     workflow: [
       "Prepará la visita con el cliente, la planta y la franja acordada. Confirmá el acceso real con el responsable del lugar.",
@@ -91,9 +91,21 @@ export const useCasePages = [
       "El registro de llegada permite detectar una visita pendiente y consultar al técnico antes de darla por iniciada.",
     ],
     example: "Dos plantas de un cliente tienen mantenimiento el mismo día. Un técnico debe ir a la planta sur durante su ventana de acceso. La coordinación consulta la llegada de esa visita por separado y mantiene el parte técnico en su proceso habitual.",
+    maintenanceDetails: {
+      coverage: [
+        "Cubre: programación de visitas por cliente, planta y franja; asignación de equipos; registro de llegada por WhatsApp con ubicación; tablero con visitas pendientes y reasignación.",
+        "No reemplaza tu sistema de órdenes de trabajo: el diagnóstico, los insumos, el parte técnico y la aprobación del trabajo siguen en el procedimiento de tu empresa.",
+      ],
+      contextualLinks: [
+        ["/soluciones/planificacion-de-turnos-y-servicios/", "planificá las visitas con turnos y servicios"],
+        ["/soluciones/gestion-de-ausencias-y-reemplazos/", "si falta un técnico, evaluá un reemplazo"],
+      ],
+    },
     faq: [
       ["¿Una llegada registrada demuestra que terminó el mantenimiento?", "La llegada acredita el registro de asistencia para la visita. El cierre técnico requiere la evidencia de trabajo acordada con el cliente."],
       ["¿Qué reviso si cambia la ventana de acceso a una planta?", "Coordiná el nuevo horario y actualizá la programación que usa el equipo. Confirmá que el técnico tenga la dirección y la asignación correctas."],
+      ["¿Dinamic Operations reemplaza a mi sistema de órdenes de trabajo?", "No. Organiza quién visita cada planta, cuándo y si llegó. La orden de trabajo, el diagnóstico y la aprobación siguen en tu proceso."],
+      ["¿Qué pasa si un técnico no registra la llegada?", "La visita queda como pendiente en el tablero y coordinación puede consultarlo antes de darla por iniciada."],
     ],
     related: ["coordinacion-de-equipos-en-terreno", "planificacion-de-turnos-y-servicios"],
   },

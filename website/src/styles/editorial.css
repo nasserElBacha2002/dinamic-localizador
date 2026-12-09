@@ -57,6 +57,13 @@ body.editorial {
   background: var(--m-surface-muted);
 }
 
+.editorial .hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
 .editorial .index-hero { margin-top: clamp(1.5rem, 5vw, 3rem); }
 
 .editorial h1,

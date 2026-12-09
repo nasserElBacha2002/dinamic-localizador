@@ -172,6 +172,8 @@ function MarketingBlogArticleEditorWorkspace({
   );
 
   const content = resolveDisplayedContent(session, serverForm);
+  const seoTitle = content.metaTitle?.trim() || content.title;
+  const seoTitleLength = Array.from(`${seoTitle} | Dinamic Operations`).length;
   const isDirty = resolveLocalEditDirty(session);
   const inspectedSnapshot = resolveInspectedSnapshot(session, serverForm);
   const historicalInspectSnapshot = resolveHistoricalInspectSnapshot(session);
@@ -582,6 +584,9 @@ function MarketingBlogArticleEditorWorkspace({
               />
               <TextInput
                 label="Meta título"
+                description={seoTitleLength > 60
+                  ? `El título público tiene ${seoTitleLength}/60 caracteres con el sufijo de marca. Acortá el meta título.`
+                  : `${seoTitleLength}/60 caracteres con el sufijo de marca incluido.`}
                 value={content.metaTitle ?? ""}
                 onChange={(event) =>
                   patchContent((prev) => ({ ...prev, metaTitle: event.currentTarget.value || null }))

@@ -6,6 +6,38 @@ import {
 } from "./marketing-blog-public-analytics";
 const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
 const BRAND_LOGO = "/brand/dinamic-operations-logo.png";
+const BRAND_NAME = "Dinamic Operations";
+const BLOG_DESCRIPTION =
+  "Guías y situaciones reales para coordinar personal, cobertura y reemplazos en limpieza, seguridad, mantenimiento y facility management.";
+
+const attendance = ["/soluciones/control-de-asistencia/", "Control de asistencia"] as const;
+const replacements = ["/soluciones/gestion-de-ausencias-y-reemplazos/", "Gestión de ausencias y reemplazos"] as const;
+const scheduling = ["/soluciones/planificacion-de-turnos-y-servicios/", "Planificación de turnos y servicios"] as const;
+const supervision = ["/soluciones/supervision-de-operaciones/", "Supervisión de operaciones"] as const;
+const security = ["/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", "Gestión de empresas de seguridad privada"] as const;
+const articleSolutions: Record<string, { solution: readonly [string, string]; cleaning?: boolean }> = {
+  "grupo-de-whatsapp-para-coordinar-personal-de-limpieza": {
+    solution: ["/soluciones/control-de-asistencia-por-whatsapp/", "Control de asistencia por WhatsApp"],
+    cleaning: true,
+  },
+  "reporte-de-servicio-de-limpieza-cuando-hubo-una-ausencia": {
+    solution: ["/soluciones/reportes-de-presentismo/", "Reportes de presentismo"],
+    cleaning: true,
+  },
+  "gestion-de-servicios-multirrubro-limpieza-y-seguridad-mismo-cliente": { solution: supervision, cleaning: true },
+  "control-de-vigiladores-garita-sin-relevo-y-ronda": { solution: security },
+  "supervision-de-personal-de-limpieza-primeros-30-minutos": { solution: supervision, cleaning: true },
+  "guardia-de-mantenimiento-en-edificios-tecnico-ausente": {
+    solution: ["/casos-de-uso/gestion-de-servicios-de-mantenimiento/", "Gestión de servicios de mantenimiento"],
+  },
+  "personal-de-limpieza-y-seguridad-en-un-mismo-edificio": { solution: scheduling, cleaning: true },
+  "cobertura-de-puestos-cuando-el-relevo-no-llega": { solution: security },
+  "aviso-de-enfermedad-primera-jornada-cobertura": { solution: replacements },
+  "reemplazo-de-personal-limpieza-cuando-no-llega": { solution: replacements, cleaning: true },
+  "cuando-excel-no-alcanza-para-gestionar-turnos-de-personal": { solution: scheduling },
+  "control-asistencia-personal-limpieza-varios-edificios": { solution: attendance, cleaning: true },
+};
+
 const BRAND_FAVICON = "/brand/dinamic-operations-favicon.png";
 
 export const PUBLIC_MARKETING_BLOG_CACHE_CONTROL = "private, no-cache, must-revalidate";
@@ -72,19 +104,16 @@ const pageShell = (input: {
   headExtras?: string;
   cspNonce?: string | null;
   ogType: string;
-  ogImage?: string | null;
+  ogImage: string;
   body: string;
   jsonLd?: Record<string, unknown>;
 }): string => {
-  const socialTitle = `${input.title} | Dinamic Operations`;
+  const socialTitle = `${input.title} | ${BRAND_NAME}`;
   const jsonLdNonce = input.cspNonce?.trim()
     ? ` nonce="${escapeHtml(input.cspNonce.trim())}"`
     : "";
   const jsonLd = input.jsonLd
     ? `<script type="application/ld+json"${jsonLdNonce}>${JSON.stringify(input.jsonLd).replace(/</g, "\\u003c")}</script>`
-    : "";
-  const ogImage = input.ogImage
-    ? `<meta property="og:image" content="${escapeHtml(input.ogImage)}" />`
     : "";
 
   return `<!doctype html>
@@ -103,7 +132,8 @@ const pageShell = (input: {
   <meta property="og:title" content="${escapeHtml(input.title)}" />
   <meta property="og:description" content="${escapeHtml(input.description)}" />
   <meta property="og:url" content="${escapeHtml(input.canonicalUrl)}" />
-  ${ogImage}
+  <meta property="og:image" content="${escapeHtml(input.ogImage)}" />
+  <meta name="twitter:image" content="${escapeHtml(input.ogImage)}" />
   <meta name="twitter:card" content="summary_large_image" />
   ${jsonLd}
 </head>
@@ -136,14 +166,25 @@ export const resolveMarketingBlogPublicListPage = (input: {
   return { page: input.page, totalPages };
 };
 
-export const buildMarketingBlogArticleStructuredData = (
+const buildMarketingBlogArticleStructuredData = (
   article: MarketingBlogPublicArticleRevision,
   canonicalUrl: string,
+  description: string,
+  imageUrl: string,
+  publicOrigin: string,
 ): Record<string, unknown> => ({
   "@context": "https://schema.org",
   "@type": "Article",
   headline: article.title,
-  description: article.metaDescription ?? article.summary ?? article.title,
+  description,
+  image: imageUrl,
+  author: { "@type": "Organization", name: BRAND_NAME, url: `${publicOrigin}/` },
+  publisher: {
+    "@type": "Organization",
+    name: BRAND_NAME,
+    url: `${publicOrigin}/`,
+    logo: { "@type": "ImageObject", url: `${publicOrigin}${BRAND_LOGO}` },
+  },
   datePublished: article.publishedAt ?? undefined,
   dateModified: article.publishedContentAt ?? article.publishedAt ?? undefined,
   mainEntityOfPage: canonicalUrl,
@@ -153,6 +194,7 @@ export const renderMarketingBlogArticlePageHtml = (input: {
   article: MarketingBlogPublicArticleRevision;
   publicOrigin: string;
   imageUrl?: string | null;
+  relatedArticle?: Pick<MarketingBlogPublicArticleRevision, "slug" | "title">;
   cspNonce?: string | null;
 }): string => {
   const { article } = input;
@@ -161,6 +203,11 @@ export const renderMarketingBlogArticlePageHtml = (input: {
   const description =
     article.metaDescription?.trim() || article.summary?.trim() || article.title;
   const summary = article.summary?.trim() ?? "";
+  const imageUrl = input.imageUrl || `${input.publicOrigin}${BRAND_LOGO}`;
+  const links = Object.hasOwn(articleSolutions, article.slug)
+    ? articleSolutions[article.slug]
+    : { solution: supervision };
+  const [solutionPath, solutionTitle] = links.solution;
   const bodyHtml = renderMarketingBlogMarkdownToSafeHtml(
     prepareMarketingBlogArticleBodyMarkdown(article.bodyMarkdown),
   );
@@ -195,7 +242,17 @@ export const renderMarketingBlogArticlePageHtml = (input: {
         ${publishedLine}
       </header>
       ${heroBlock}
-      <div class="marketing-blog-markdown-body">${bodyHtml}</div>
+      <div class="marketing-blog-markdown-body">
+        ${bodyHtml}
+        <section aria-labelledby="blog-related">
+          <h2 id="blog-related">Recursos relacionados</h2>
+          <ul>
+            <li><a href="${solutionPath}">${solutionTitle}</a></li>
+            ${links.cleaning ? '<li><a href="/software-empresas-limpieza/">Software para empresas de limpieza</a></li>' : ""}
+            ${input.relatedArticle ? `<li><a href="/blog/${encodeURIComponent(input.relatedArticle.slug)}/">${escapeHtml(input.relatedArticle.title)}</a></li>` : ""}
+          </ul>
+        </section>
+      </div>
     </article>
   </main>`;
 
@@ -205,8 +262,8 @@ export const renderMarketingBlogArticlePageHtml = (input: {
     canonicalUrl,
     cspNonce: input.cspNonce,
     ogType: "article",
-    ogImage: input.imageUrl ?? null,
-    jsonLd: buildMarketingBlogArticleStructuredData(article, canonicalUrl),
+    ogImage: imageUrl,
+    jsonLd: buildMarketingBlogArticleStructuredData(article, canonicalUrl, description, imageUrl, input.publicOrigin),
     body,
   });
 };
@@ -285,16 +342,16 @@ export const renderMarketingBlogListPageHtml = (input: {
   <main class="frame marketing-blog-public-list">
     <header class="hero index-hero">
       <h1>Blog</h1>
-      <p class="lead">Artículos sobre gestión operativa y control de asistencia.</p>
+      <h2>Guías de gestión operativa</h2>
+      <p class="lead">${BLOG_DESCRIPTION}</p>
     </header>
     <ul class="cards marketing-blog-public-cards">${listItems || "<li><p>No hay artículos publicados.</p></li>"}</ul>
     ${renderPaginationNav({ publicOrigin: input.publicOrigin, page: input.page, totalPages })}
   </main>`;
 
   return pageShell({
-    title: "Blog",
-    description:
-      "Artículos y recursos sobre gestión operativa y control de asistencia con Dinamic Operations.",
+    title: "Blog de gestión operativa",
+    description: BLOG_DESCRIPTION,
     canonicalUrl,
     headExtras: `${prev}\n  ${next}`,
     cspNonce: input.cspNonce,

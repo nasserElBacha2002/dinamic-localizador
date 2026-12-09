@@ -76,6 +76,8 @@ ${renderLandingCommercialFeaturesHtml()}
     ·
     <a href="${EDITORIAL_INDEX_PATH}">Recursos</a>
     ·
+    <a href="/blog/">Blog de gestión operativa</a>
+    ·
     <a href="${LANDING_INTERNAL_LINKS.faq}">${LANDING_FAQ.sectionTitle}</a>
   </nav>
 </article>`;

@@ -10,7 +10,6 @@ import { resetCookieBannerForTests } from "./cookie-consent-banner";
 import { LINKEDIN_DEMO_REQUEST_CONVERSION_ID, LINKEDIN_INSIGHT_SCRIPT_SRC } from "./linkedin-insight-ids";
 import {
   loadLinkedInInsightTag,
-  removeLinkedInInsightTag,
   resetLinkedInInsightForTests,
   trackLinkedInDemoRequestConversion,
 } from "./linkedin-insight";

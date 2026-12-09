@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolveIntegrationPlatformAdminEmail } from "../../test-helpers/integration-platform-admin";
 import { randomUUID } from "node:crypto";
-import { after, before, it, mock } from "node:test";
+import { after, afterEach, before, it, mock } from "node:test";
 import sql from "mssql";
 import { getPool } from "../../database/connection";
 import { adminAlertNotificationRepository } from "../../repositories/admin-alerts/admin-alert-notification.repository";
@@ -82,6 +82,12 @@ describeDatabaseIntegration("admin alert absence created integration", () => {
     await teardownDatabaseIntegration();
   });
 
+  // Si un test falla antes de su propio mock.restoreAll(), el mock de emit no
+  // debe filtrarse a los tests siguientes.
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
   const countOutboxForDedup = async (companyId: string, deduplicationKey: string): Promise<number> => {
     const result = await getPool()
       .request()
@@ -160,12 +166,16 @@ describeDatabaseIntegration("admin alert absence created integration", () => {
     });
 
     const year = Number((await resolveCompanyTodayIso(companyId)).slice(0, 4));
-    await absenceBalanceRepository.upsert(companyId, {
-      employeeId: employee.id,
-      absenceTypeId: vacation.id,
-      year,
-      totalDays: 20,
-    });
+    // Las solicitudes se crean con fechas relativas (hoy + N) que, a fin de año,
+    // caen en el año siguiente; el saldo se valida por año de inicio.
+    for (const balanceYear of [year, year + 1]) {
+      await absenceBalanceRepository.upsert(companyId, {
+        employeeId: employee.id,
+        absenceTypeId: vacation.id,
+        year: balanceYear,
+        totalDays: 20,
+      });
+    }
 
     return { companyId, vacation, personal, employee };
   };

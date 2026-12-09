@@ -55,6 +55,8 @@ describe("LandingPage", () => {
     const videoCta = heroCopy.querySelector('a[href="#como-funciona"]');
     assert.ok(videoCta);
     assert.equal(videoCta?.textContent, HERO_CONTENT.ctaSecondary.label);
+    assert.equal(queryByText(/sin tarjeta de cr[eé]dito/i), null);
+    assert.equal(container.querySelector("[data-testid='hero-trial-note']"), null);
 
     assert.equal(container.querySelector("#como-funciona")?.tagName.toLowerCase(), "section");
   });
@@ -309,6 +311,19 @@ describe("LandingPage", () => {
       assert.equal(document.querySelectorAll(`#${id}`).length, 1, `id duplicado: ${id}`);
     }
     assert.equal(document.getElementById("home-seo-prerender"), null);
+  });
+
+  it("el footer invita a seguir a Dinamic Operations en LinkedIn", () => {
+    const { getByRole } = renderPage(<LandingPage />);
+    const link = getByRole("link", { name: "Seguinos en LinkedIn" });
+    assert.equal(link.tagName, "A");
+    assert.equal(link.getAttribute("href"), "https://www.linkedin.com/company/dinamic-operations/");
+    assert.equal(link.getAttribute("target"), "_blank");
+    assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+    assert.equal(link.getAttribute("aria-label"), "Seguinos en LinkedIn");
+    assert.ok(link.tabIndex >= 0);
+    assert.ok(link.querySelector("svg"));
+    assert.ok(link.closest("footer"));
   });
 
   it("navbar y footer mantienen Ingresar y solicitar demo", () => {

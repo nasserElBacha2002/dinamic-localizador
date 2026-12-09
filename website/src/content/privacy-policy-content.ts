@@ -12,7 +12,7 @@ export const PRIVACY_COMMERCIAL_DATA_GUARANTEE =
 
 export const PRIVACY_POLICY = {
   heading: "Política de Privacidad — Dinamic Operations",
-  updated: "Última actualización: 3 de diciembre de 2026",
+  updated: "Última actualización: 9 de diciembre de 2026",
   sections: [
     {
       title: "1. Responsable",
@@ -34,11 +34,11 @@ export const PRIVACY_POLICY = {
     },
     {
       title: "5. Proveedores",
-      body: "Haulmer (ZAM Ltda., Chile) para el hosting; Hostinger para correo y DNS (UE); Let's Encrypt para el certificado HTTPS (EE. UU.); y Google LLC (EE. UU.) a través de Google Analytics y Google Ads. Cada uno trata los datos según su propia política de privacidad.",
+      body: "Haulmer (ZAM Ltda., Chile) para el hosting; Hostinger para correo y DNS (UE); Let's Encrypt para el certificado HTTPS (EE. UU.); Google LLC (EE. UU.) a través de Google Analytics y Google Ads; y LinkedIn Corporation (EE. UU.) a través del Insight Tag en dinamicoperations.com para medir visitas y conversiones del sitio. Cada uno trata los datos según su propia política de privacidad.",
     },
     {
       title: "6. Cookies y medición",
-      body: "Usamos Google Analytics 4 y la etiqueta de conversiones de Google Ads de Dinamic Operations en dinamicoperations.com, con el modo de consentimiento de Google. La aplicación en app.dinamicoperations.com usa Google Analytics 4 con ese mismo modo de consentimiento para medir las visitas y el alta exitosa de la prueba gratuita, y no carga la etiqueta de Google Ads. Mientras no aceptes las cookies de medición, ya sea porque no elegiste o porque rechazaste, estas herramientas no guardan ni leen cookies en tu navegador, y Google solo recibe avisos sin cookies, por ejemplo que se vio una página, que se envió una solicitud de demo o que se activó una prueba gratuita, junto con datos técnicos como el tipo de navegador, la hora y la dirección IP de conexión. Google usa esos avisos de forma agregada para estimar resultados. Si aceptás, además pueden guardar cookies como _ga y _ga_* y, en el sitio, _gcl_* para medir las visitas, su origen, las solicitudes de demo y el alta de la prueba. En ningún caso les enviamos tu nombre, email, teléfono, empresa, identificadores de la cuenta ni ningún otro dato que cargues en un formulario. La elección se guarda por separado en el sitio y en la aplicación: podés cambiarla desde «Preferencias de cookies», al pie del sitio o en la aplicación.",
+      body: "Usamos Google Analytics 4 y la etiqueta de conversiones de Google Ads de Dinamic Operations en dinamicoperations.com, con el modo de consentimiento de Google, y el Insight Tag de LinkedIn en el mismo sitio. El Insight Tag no se carga ni registra medición hasta que aceptás las cookies de medición; si rechazás o revocás el consentimiento, dejamos de cargarlo y borramos en nuestro dominio las cookies de medición que podamos alcanzar desde el navegador (las que LinkedIn deposite en sus propios dominios quedan sujetas a sus políticas). La aplicación en app.dinamicoperations.com usa Google Analytics 4 con ese mismo modo de consentimiento para medir las visitas y el alta exitosa de la prueba gratuita, y no carga la etiqueta de Google Ads ni herramientas de LinkedIn. Mientras no aceptes las cookies de medición en el sitio, ya sea porque no elegiste o porque rechazaste, Google y LinkedIn no guardan ni leen cookies de medición en tu navegador desde nuestras páginas; Google puede recibir avisos sin cookies, por ejemplo que se vio una página o que se envió una solicitud de demo, junto con datos técnicos como el tipo de navegador, la hora y la dirección IP de conexión. Google usa esos avisos de forma agregada para estimar resultados. Si aceptás en el sitio, Google puede guardar cookies como _ga y _ga_* y _gcl_*, y LinkedIn puede cargar su script desde snap.licdn.com y guardar cookies de medición (por ejemplo con prefijo li_) para atribuir visitas y conversiones como una solicitud de demo aceptada. En ningún caso les enviamos tu nombre, email, teléfono, empresa, identificadores de la cuenta ni ningún otro dato que cargues en un formulario. La elección se guarda por separado en el sitio y en la aplicación: podés cambiarla desde «Preferencias de cookies», al pie del sitio o en la aplicación.",
     },
     {
       title: "7. Cuánto tiempo los guardamos",

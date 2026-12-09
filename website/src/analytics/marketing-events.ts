@@ -1,4 +1,5 @@
 import { EMPLOYEE_COUNT_RANGES } from "../content/landing-content";
+import { trackLinkedInDemoRequestConversion } from "./linkedin-insight";
 
 export type MarketingEventName =
   | "landing_view"
@@ -121,6 +122,7 @@ export function trackMarketingEvent(name: MarketingEventName, payload?: Marketin
         params.employee_range = employeeRange;
       }
       send("demo_request", params);
+      trackLinkedInDemoRequestConversion();
       return;
     }
     case "cta_demo_click":

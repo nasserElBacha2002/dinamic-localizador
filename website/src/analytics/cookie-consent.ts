@@ -2,7 +2,7 @@ import { COOKIE_CONSENT_STORAGE_KEY, type CookieConsentChoice } from "./cookie-c
 
 export { COOKIE_CONSENT_STORAGE_KEY, type CookieConsentChoice };
 
-const MEASUREMENT_COOKIE_NAME = /^(?:_ga|_ga_.+|_gcl_.+)$/;
+const MEASUREMENT_COOKIE_NAME = /^(?:_ga|_ga_.+|_gcl_.+|li_[a-z0-9_]+)$/;
 
 export function readCookieConsent(): CookieConsentChoice | null {
   try {

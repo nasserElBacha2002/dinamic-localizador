@@ -13,6 +13,7 @@ export function startCookieConsent(): void {
   initCookieBanner(choose);
   const choice = readCookieConsent();
   if (choice === "accepted" || choice === "rejected") {
+    applyMeasurementChoice(choice);
     hideCookieBanner();
     return;
   }

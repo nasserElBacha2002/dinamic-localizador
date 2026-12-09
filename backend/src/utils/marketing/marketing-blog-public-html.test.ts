@@ -33,6 +33,16 @@ describe("marketing blog public html", () => {
       article,
       publicOrigin: "http://127.0.0.1:8085",
     });
+    assert.match(html, /property="og:image" content="http:\/\/127\.0\.0\.1:8085\/brand\/dinamic-operations-logo\.png"/);
+    assert.match(html, /name="twitter:card" content="summary_large_image"/);
+    const structuredData = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1]);
+    assert.equal(structuredData.headline, article.title);
+    assert.equal(structuredData.description, article.summary);
+    assert.equal(structuredData.image, "http://127.0.0.1:8085/brand/dinamic-operations-logo.png");
+    assert.equal(structuredData.datePublished, article.publishedAt);
+    assert.equal(structuredData.dateModified, article.publishedAt);
+    assert.equal(structuredData.author.name, "Dinamic Operations");
+    assert.equal(structuredData.publisher.logo.url, structuredData.image);
     assert.match(html, /marketing-blog-article-deck/);
     assert.match(html, /Bajada editorial/);
     assert.match(html, /marketing-blog-article-card/);

@@ -54,6 +54,14 @@ const article = (status: MarketingBlogArticle["publicationStatus"] = "DRAFT"): M
   }) as MarketingBlogArticle;
 
 describe("marketing blog editor form sync", () => {
+  it("coerces null title and bodyMarkdown from revision rows into editable strings", () => {
+    const mapped = revisionToMarketingBlogContent(
+      revision({ title: null as unknown as string, bodyMarkdown: null as unknown as string }),
+    );
+    assert.equal(mapped.title, "");
+    assert.equal(mapped.bodyMarkdown, "");
+  });
+
   it("derives baseline and inspected snapshot from pending revision", () => {
     const pending = revision();
     const state = deriveFormStateFromArticleDetail({

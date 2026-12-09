@@ -55,7 +55,11 @@ ${renderCleaningFaqHtml()}
     <p>${escapeHtml(CLEANING_LANDING_FINAL_CTA.lead)}</p>
     <p><a href="${escapeHtml(CLEANING_LANDING_HERO.ctaPrimary.href)}">${escapeHtml(CLEANING_LANDING_HERO.ctaPrimary.label)}</a></p>
   </section>
-  <p><a href="/">Volver al inicio de Dinamic Operations</a></p>
+  <footer>
+    <a href="/">Volver al inicio de Dinamic Operations</a>
+    ·
+    <a href="/blog/">Blog de gestión operativa</a>
+  </footer>
 </article>`;
 }
 

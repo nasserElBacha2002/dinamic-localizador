@@ -17,6 +17,13 @@ const window = new Window();
 const parse = (html: string, type: "text/html" | "text/xml" = "text/html") =>
   new window.DOMParser().parseFromString(html, type);
 const hrefs = (html: string) => [...parse(html).querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+// The backend owns these routes, so they do not appear in the website sitemap.
+const blogPaths = [
+  "/blog/",
+  "/blog/grupo-de-whatsapp-para-coordinar-personal-de-limpieza/",
+  "/blog/reporte-de-servicio-de-limpieza-cuando-hubo-una-ausencia/",
+  "/blog/gestion-de-servicios-multirrubro-limpieza-y-seguridad-mismo-cliente/",
+];
 const pages = [
   [EDITORIAL_INDEX_PATH, buildEditorialIndex()],
   ...editorialPages.map((page) => [editorialPath(page), buildEditorialPage(page)] as const),
@@ -32,6 +39,7 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
     const indexLinks = hrefs(buildEditorialIndex());
     for (const path of paths) assert.ok(indexLinks.includes(path), path);
     assert.ok(indexLinks.includes(LANDING_INTERNAL_LINKS.limpieza));
+    assert.deepEqual(indexLinks.filter((href) => href?.startsWith("/blog/")).sort(), [...blogPaths].sort());
   });
 
   it("mantiene títulos, descripciones, H1 y FAQ únicos con canonicals y datos estructurados coherentes", () => {
@@ -103,9 +111,11 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       for (const href of links) {
         assert.ok(href && (published.has(href) || [
           "/", LANDING_INTERNAL_LINKS.solicitarDemo, LANDING_INTERNAL_LINKS.privacidad, LANDING_INTERNAL_LINKS.limpieza,
-          LINKEDIN_COMPANY_URL, ...(path === maintenancePath ? [trialUrl] : []),
+          LINKEDIN_COMPANY_URL, ...(path === EDITORIAL_INDEX_PATH ? blogPaths : ["/blog/"]),
+          ...(path === maintenancePath ? [trialUrl] : []),
         ].includes(href)), `${path}: ${href}`);
       }
+      assert.equal(parse(html).querySelector('footer a[href="/blog/"]')?.textContent, "Blog de gestión operativa");
       const linkedIn = parse(html).querySelector("footer a.footer-linkedin");
       assert.ok(linkedIn, path);
       assert.equal(linkedIn.getAttribute("href"), LINKEDIN_COMPANY_URL);
@@ -160,5 +170,8 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
     assert.equal(read("dist/sitemap.xml"), read("public/sitemap.xml"));
     assert.match(read("dist/marketing/editorial.css"), /\.editorial \.cards/);
     assert.ok(hrefs(read("dist/index.html")).includes(EDITORIAL_INDEX_PATH));
+    for (const path of ["dist/index.html", "dist/software-empresas-limpieza/index.html"]) {
+      assert.equal(parse(read(path)).querySelector('a[href="/blog/"]')?.textContent, "Blog de gestión operativa");
+    }
   });
 });

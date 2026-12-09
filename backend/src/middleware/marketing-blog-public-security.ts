@@ -35,6 +35,7 @@ export const marketingBlogPublicCsp = (req: Request, res: Response, next: NextFu
           "https://www.googletagmanager.com",
           "https://googleads.g.doubleclick.net",
           "https://www.google.com",
+          "https://px.ads.linkedin.com",
           "data:",
         ]
       : ["'self'", "data:"],
@@ -45,6 +46,7 @@ export const marketingBlogPublicCsp = (req: Request, res: Response, next: NextFu
           (_req: IncomingMessage, response: ServerResponse) =>
             nonceDirective(response as unknown as Response),
           "https://www.googletagmanager.com",
+          "https://snap.licdn.com",
         ]
       : [
           "'self'",
@@ -63,6 +65,7 @@ export const marketingBlogPublicCsp = (req: Request, res: Response, next: NextFu
           "https://www.googleadservices.com",
           "https://googleads.g.doubleclick.net",
           "https://www.google.com",
+          "https://px.ads.linkedin.com",
         ]
       : ["'self'"],
   };

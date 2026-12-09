@@ -46,6 +46,7 @@ describe("demo-request.api", () => {
       json: async () => ({
         data: {
           delivered: false,
+          outcome: "spam_rejected",
           message: "Recibimos tu solicitud. Te contactaremos a la brevedad.",
         },
       }),
@@ -66,7 +67,11 @@ describe("demo-request.api", () => {
       ok: true,
       status: 200,
       json: async () => ({
-        data: { delivered: true, message: "Recibimos tu solicitud. Te contactaremos a la brevedad." },
+        data: {
+          delivered: true,
+          outcome: "delivered",
+          message: "Recibimos tu solicitud. Te contactaremos a la brevedad.",
+        },
       }),
     })) as typeof fetch;
 

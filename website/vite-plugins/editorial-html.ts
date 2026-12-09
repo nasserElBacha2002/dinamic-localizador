@@ -78,6 +78,7 @@ function layout({
     <nav class="frame footer-inner" aria-label="Enlaces del sitio">
       ${link("/", "Inicio")}
       ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}
+      ${link("/blog/", "Blog de gestión operativa")}
       ${link(LANDING_INTERNAL_LINKS.privacidad, "Política de privacidad")}
       <button type="button" class="cookie-preferences" data-cookie-preferences>Preferencias de cookies</button>
       ${linkedInFollowLinkHtml()}
@@ -175,6 +176,14 @@ export function buildEditorialIndex() {
       <ul class="cards">${editorialPages.filter((page) => page.category === category).map((page) => `
         <li><h3>${link(editorialPath(page), page.title)}</h3><p>${escapeHtml(page.description)}</p></li>`).join("")}</ul>
     </section>`).join("")}
+    <section class="index-group">
+      <h2>Últimos artículos</h2>
+      <ul>
+        <li>${link("/blog/grupo-de-whatsapp-para-coordinar-personal-de-limpieza/", "Grupo de WhatsApp para coordinar limpieza")}</li>
+        <li>${link("/blog/reporte-de-servicio-de-limpieza-cuando-hubo-una-ausencia/", "Cómo reportar un servicio de limpieza cuando hubo una ausencia")}</li>
+        <li>${link("/blog/gestion-de-servicios-multirrubro-limpieza-y-seguridad-mismo-cliente/", "Cómo coordinar limpieza y seguridad para un mismo cliente")}</li>
+      </ul>
+    </section>
     <section class="index-industry"><h2>Software para empresas de limpieza</h2><p>${link(CLEANING_LANDING_SEO.pathname, "Ver la solución para servicios de limpieza")}</p></section>`,
     schema: {
       "@context": schemaContext,

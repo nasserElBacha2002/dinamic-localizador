@@ -12,4 +12,6 @@ interface ImportMeta {
 interface Window {
   dataLayer?: unknown[];
   gtag?: (...args: unknown[]) => void;
+  lintrk?: ((action: string, payload: Record<string, unknown>) => void) & { q?: unknown[] };
+  _linkedin_data_partner_ids?: string[];
 }

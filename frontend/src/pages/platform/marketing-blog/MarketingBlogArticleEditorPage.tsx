@@ -61,6 +61,8 @@ import {
   shouldMarkRemoteConflictWhileDirty,
   canRunInspectedEditorialAction,
 } from "./marketing-blog-editor-form";
+import { MarketingBlogEditorErrorBoundary } from "./MarketingBlogEditorErrorBoundary";
+import { marketingBlogPublicSeoTitleDescription } from "./marketing-blog-editor-seo";
 
 const HISTORY_PAGE_SIZE = 10;
 const REVISIONS_PAGE_SIZE = 8;
@@ -86,15 +88,17 @@ export function MarketingBlogArticleEditorPage() {
   }
 
   return (
-    <MarketingBlogArticleEditorWorkspace
-      key={articleId ?? "new"}
-      articleId={articleId}
-      isNew={isNew}
-      detail={detail}
-      isPlatformAdmin={isPlatformAdmin}
-      refetchFailed={!isNew && detail.isError && hasLoadedArticle}
-      refetchErrorMessage={detail.isError ? getApiErrorMessage(detail.error) : undefined}
-    />
+    <MarketingBlogEditorErrorBoundary>
+      <MarketingBlogArticleEditorWorkspace
+        key={articleId ?? "new"}
+        articleId={articleId}
+        isNew={isNew}
+        detail={detail}
+        isPlatformAdmin={isPlatformAdmin}
+        refetchFailed={!isNew && detail.isError && hasLoadedArticle}
+        refetchErrorMessage={detail.isError ? getApiErrorMessage(detail.error) : undefined}
+      />
+    </MarketingBlogEditorErrorBoundary>
   );
 }
 
@@ -172,8 +176,7 @@ function MarketingBlogArticleEditorWorkspace({
   );
 
   const content = resolveDisplayedContent(session, serverForm);
-  const seoTitle = content.metaTitle?.trim() || content.title;
-  const seoTitleLength = Array.from(`${seoTitle} | Dinamic Operations`).length;
+  const metaTitleDescription = marketingBlogPublicSeoTitleDescription(content);
   const isDirty = resolveLocalEditDirty(session);
   const inspectedSnapshot = resolveInspectedSnapshot(session, serverForm);
   const historicalInspectSnapshot = resolveHistoricalInspectSnapshot(session);
@@ -225,7 +228,7 @@ function MarketingBlogArticleEditorWorkspace({
     dispatchSession({ type: "reload_success" });
   };
 
-  const previewHtml = renderSanitizedMarkdownPreview(content.bodyMarkdown);
+  const previewHtml = renderSanitizedMarkdownPreview(content.bodyMarkdown ?? "");
 
   const notifyEditorialBlock = () => {
     const reason =
@@ -463,7 +466,7 @@ function MarketingBlogArticleEditorWorkspace({
               )}
               <TextInput
                 label="Título"
-                value={content.title}
+                value={content.title ?? ""}
                 onChange={(event) => patchContent((prev) => ({ ...prev, title: event.currentTarget.value }))}
                 required
                 disabled={formFieldsDisabled}
@@ -485,7 +488,7 @@ function MarketingBlogArticleEditorWorkspace({
                   <Textarea
                     label="Cuerpo"
                     minRows={14}
-                    value={content.bodyMarkdown}
+                    value={content.bodyMarkdown ?? ""}
                     onChange={(event) =>
                       patchContent((prev) => ({ ...prev, bodyMarkdown: event.currentTarget.value }))
                     }
@@ -584,9 +587,7 @@ function MarketingBlogArticleEditorWorkspace({
               />
               <TextInput
                 label="Meta título"
-                description={seoTitleLength > 60
-                  ? `El título público tiene ${seoTitleLength}/60 caracteres con el sufijo de marca. Acortá el meta título.`
-                  : `${seoTitleLength}/60 caracteres con el sufijo de marca incluido.`}
+                description={metaTitleDescription}
                 value={content.metaTitle ?? ""}
                 onChange={(event) =>
                   patchContent((prev) => ({ ...prev, metaTitle: event.currentTarget.value || null }))

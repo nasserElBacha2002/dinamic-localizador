@@ -181,17 +181,16 @@ describeDatabaseIntegration("absence approve with insufficient balance", () => {
       categoryId: null,
     });
 
-    const year = Number((await resolveCompanyTodayIso(companyId)).slice(0, 4));
-    await absenceBalanceRepository.upsert(companyId, {
-      employeeId: employee.id,
-      absenceTypeId: vacation.id,
-      year,
-      totalDays: 20,
-    });
-
     const today = await resolveCompanyTodayIso(companyId);
     const startDate = addDaysToDateIso(today, 25);
     const endDate = addDaysToDateIso(today, 26);
+    const startYear = Number(startDate.slice(0, 4));
+    await absenceBalanceRepository.upsert(companyId, {
+      employeeId: employee.id,
+      absenceTypeId: vacation.id,
+      year: startYear,
+      totalDays: 20,
+    });
     const createdRequest = await absenceRequestService.createFromAdmin(
       companyId,
       {

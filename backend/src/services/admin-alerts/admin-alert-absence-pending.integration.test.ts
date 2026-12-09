@@ -159,13 +159,16 @@ describeDatabaseIntegration("admin alert absence created integration", () => {
       categoryId: null,
     });
 
-    const year = Number((await resolveCompanyTodayIso(companyId)).slice(0, 4));
-    await absenceBalanceRepository.upsert(companyId, {
-      employeeId: employee.id,
-      absenceTypeId: vacation.id,
-      year,
-      totalDays: 20,
-    });
+    const todayIso = await resolveCompanyTodayIso(companyId);
+    const year = Number(todayIso.slice(0, 4));
+    for (const balanceYear of [year, year + 1]) {
+      await absenceBalanceRepository.upsert(companyId, {
+        employeeId: employee.id,
+        absenceTypeId: vacation.id,
+        year: balanceYear,
+        totalDays: 20,
+      });
+    }
 
     return { companyId, vacation, personal, employee };
   };

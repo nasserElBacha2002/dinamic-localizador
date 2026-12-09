@@ -56,6 +56,15 @@ describe("LinkedIn Insight Tag", () => {
     assert.equal(window.lintrk, undefined);
   });
 
+  it("rechazar borra cookies li_* de medición en nuestro dominio", () => {
+    document.cookie = "li_sugr=1; path=/";
+    document.cookie = "dop_session=keep; path=/";
+    localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, "rejected");
+    applyMeasurementChoice("rejected");
+    assert.equal(document.cookie.includes("li_sugr"), false);
+    assert.equal(document.cookie.includes("dop_session=keep"), true);
+  });
+
   it("startCookieConsent carga LinkedIn solo con aceptación previa", () => {
     startCookieConsent();
     assert.equal(document.querySelector('script[data-dop-linkedin-insight="1"]'), null);

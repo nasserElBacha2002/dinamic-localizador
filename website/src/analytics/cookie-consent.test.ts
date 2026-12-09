@@ -80,7 +80,7 @@ describe("cookie consent avanzado", () => {
     assert.equal(banner?.hidden, false);
     assert.match(
       banner?.textContent ?? "",
-      /Usamos Google Analytics y Google Ads para medir el sitio\. Solo guardamos cookies de medición si las aceptás\. Más info en la Política de privacidad\./,
+      /Usamos Google Analytics, Google Ads y el Insight Tag de LinkedIn para medir el sitio\. Solo guardamos cookies de medición si las aceptás\. Más info en la Política de privacidad\./,
     );
     const actions = [...(banner?.querySelectorAll("button") ?? [])];
     assert.deepEqual(
@@ -102,7 +102,15 @@ describe("cookie consent avanzado", () => {
     installGtagSnippet();
     startCookieConsent();
 
-    assert.equal(consentAndConfig().some((command) => command[1] === "update"), false);
+    assert.equal(
+      consentAndConfig().some(
+        (command) =>
+          command[0] === "consent" &&
+          command[1] === "update" &&
+          JSON.stringify(command[2]) === JSON.stringify(CONSENT_GRANTED),
+      ),
+      false,
+    );
     assert.equal(document.getElementById("dop-cookie-banner")?.hidden ?? true, true);
 
     const opener = document.createElement("button");

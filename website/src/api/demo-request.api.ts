@@ -3,6 +3,7 @@ import type { DemoRequestValues } from "./DemoRequestForm.types";
 export type DemoRequestSubmitResult = {
   message: string;
   delivered: boolean;
+  outcome?: "delivered" | "spam_rejected";
 };
 
 const DEMO_REQUEST_SUCCESS_PREFIX = "Recibimos tu solicitud";

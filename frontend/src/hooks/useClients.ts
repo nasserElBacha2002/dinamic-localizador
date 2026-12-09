@@ -21,6 +21,7 @@ import type {
   UpdateCompanyLocationTypeInput,
 } from "../types/company-location-type";
 import type { ClientFilters } from "../types/client";
+import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { requireCompanyId } from "./require-company-id";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
 
@@ -37,6 +38,8 @@ export function useClients(filters: Omit<ClientFilters, "page" | "limit"> = {}) 
     queryKey: clientsQueryKey(companyId, filters),
     queryFn: () => getAllClients(filters, { scopeCompanyId: requireCompanyId(companyId) }),
     enabled,
+    // DIN-595: catálogo para selects; las mutaciones de clientes invalidan ["clients", companyId].
+    staleTime: QUERY_STALE_TIMES.catalog,
   });
 }
 

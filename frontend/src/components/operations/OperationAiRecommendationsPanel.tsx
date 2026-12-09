@@ -44,6 +44,8 @@ export interface OperationAiRecommendationsPanelProps {
   excludeEmployeeIds: string[];
   /** Lazy: only fetch while the AI tab is visible. */
   enabled: boolean;
+  /** DIN-595 (Q-35): el plan no permite IA (prueba); no se pide nada y se muestra un aviso. */
+  aiBlocked?: boolean;
   assignLoading?: boolean;
   onAssign: (input: {
     employeeIds: string[];
@@ -63,6 +65,7 @@ export function OperationAiRecommendationsPanel({
   operationWorkDate,
   excludeEmployeeIds,
   enabled,
+  aiBlocked = false,
   assignLoading = false,
   onAssign,
   onResult,
@@ -95,7 +98,7 @@ export function OperationAiRecommendationsPanel({
       effectiveDate: isRecurring && recommendationDateReady ? validFrom : null,
       dateReady: recommendationDateReady,
     },
-    enabled && aiMode === "people",
+    enabled && !aiBlocked && aiMode === "people",
   );
 
   const excluded = useMemo(() => new Set(excludeEmployeeIds), [excludeEmployeeIds]);
@@ -154,6 +157,14 @@ export function OperationAiRecommendationsPanel({
       setAssigningId(null);
     }
   };
+
+  if (aiBlocked) {
+    return (
+      <Alert color="gray" title="Sugerencias con IA" withCloseButton={false}>
+        Las recomendaciones con IA no están disponibles durante la prueba.
+      </Alert>
+    );
+  }
 
   return (
     <Stack gap="md">

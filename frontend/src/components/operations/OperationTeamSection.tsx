@@ -60,6 +60,7 @@ import type { ManualAttendanceAction } from "../../utils/manual-attendance-actio
 import type { OperationAttendanceSummaryEmployee } from "../../types/operation-attendance-summary";
 import { notifications } from "@mantine/notifications";
 import { OperationAiRecommendationsPanel } from "./OperationAiRecommendationsPanel";
+import { useAiRecommendationsAccess } from "../../hooks/useAiRecommendationsAccess";
 import {
   buildCoverageTargetFromDeepLink,
   newCoverageCommandId,
@@ -106,6 +107,7 @@ export function OperationTeamSection({
   const isRecurring = operationKind === "RECURRING";
   const isMultiShift = scheduleMode === "MULTI_SHIFT";
   const pagination = usePaginationState(10);
+  const aiAccess = useAiRecommendationsAccess();
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch] = useDebouncedValue(searchQuery, 300);
   const trimmedSearch = debouncedSearch.trim();
@@ -809,7 +811,8 @@ export function OperationTeamSection({
                   ...currentlyAssignedEmployeeIds,
                   coverageTarget.replacedEmployeeId,
                 ]}
-                enabled
+                enabled={aiAccess.ready}
+                aiBlocked={aiAccess.blocked}
                 assignLoading={assignEmployeeMutation.isPending}
                 onAssign={async (input) =>
                   handleAssignEmployees({

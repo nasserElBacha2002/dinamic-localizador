@@ -24,6 +24,8 @@ export interface OperationInlineAiSuggestionProps {
   selectedShiftLabel?: string | null;
   excludeEmployeeIds: string[];
   enabled: boolean;
+  /** DIN-595 (Q-35): el plan no permite IA (prueba); no se pide nada y no se muestra la tarjeta. */
+  aiBlocked?: boolean;
   assignLoading?: boolean;
   onAssign: (input: {
     employeeIds: string[];
@@ -46,6 +48,7 @@ export function OperationInlineAiSuggestion({
   selectedShiftLabel = null,
   excludeEmployeeIds,
   enabled,
+  aiBlocked = false,
   assignLoading = false,
   onAssign,
   onResult,
@@ -67,7 +70,7 @@ export function OperationInlineAiSuggestion({
       effectiveDate: isRecurring ? validFrom : null,
       dateReady: true,
     },
-    enabled,
+    enabled && !aiBlocked,
   );
 
   const excluded = useMemo(() => new Set(excludeEmployeeIds), [excludeEmployeeIds]);
@@ -111,7 +114,7 @@ export function OperationInlineAiSuggestion({
     }
   };
 
-  if (!enabled) {
+  if (!enabled || aiBlocked) {
     return null;
   }
 

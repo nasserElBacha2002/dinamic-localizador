@@ -14,6 +14,7 @@ import { normalizeMarketingBlogPagination } from "../utils/marketing/marketing-b
 import { MARKETING_BLOG_CSP_NONCE_LOCAL } from "../middleware/marketing-blog-public-security";
 
 const PAGE_SIZE = 10;
+const HTML_PAGE_SIZE = 12;
 
 const readBlogCspNonce = (res: Response): string | undefined =>
   typeof res.locals[MARKETING_BLOG_CSP_NONCE_LOCAL] === "string"
@@ -87,17 +88,17 @@ export const marketingBlogPublicController = {
     const publicOrigin = resolveMarketingWebsitePublicOrigin();
     try {
       const { limit, offset } = normalizeMarketingBlogPagination({
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
+        limit: HTML_PAGE_SIZE,
+        offset: (page - 1) * HTML_PAGE_SIZE,
       });
       const data = await marketingBlogPublicService.listPublishedArticles({ limit, offset });
-      resolveMarketingBlogPublicListPage({ total: data.total, page, pageSize: PAGE_SIZE });
+      resolveMarketingBlogPublicListPage({ total: data.total, page, pageSize: HTML_PAGE_SIZE });
       const html = renderMarketingBlogListPageHtml({
         publicOrigin,
         items: data.items,
         total: data.total,
         page,
-        pageSize: PAGE_SIZE,
+        pageSize: HTML_PAGE_SIZE,
         buildImageUrl: (objectKey) => marketingBlogMediaService.buildPublicMediaUrl(objectKey),
         cspNonce: readBlogCspNonce(res),
       });
@@ -121,6 +122,12 @@ export const marketingBlogPublicController = {
     const publicOrigin = resolveMarketingWebsitePublicOrigin();
     try {
       const article = await marketingBlogPublicService.getPublishedArticleBySlug(slug);
+      const { items } = await marketingBlogPublicService.listPublishedArticles({
+        limit: HTML_PAGE_SIZE,
+        offset: 0,
+      });
+      const articleIndex = items.findIndex((item) => item.slug === article.slug);
+      const relatedArticle = items[articleIndex + 1] ?? items[0];
       const imageUrl = article.heroImageObjectKey
         ? marketingBlogMediaService.buildPublicMediaUrl(article.heroImageObjectKey)
         : null;
@@ -128,6 +135,7 @@ export const marketingBlogPublicController = {
         article,
         publicOrigin,
         imageUrl,
+        relatedArticle: relatedArticle?.slug !== article.slug ? relatedArticle : undefined,
         cspNonce: readBlogCspNonce(res),
       });
       res.setHeader("Cache-Control", PUBLIC_MARKETING_BLOG_CACHE_CONTROL);

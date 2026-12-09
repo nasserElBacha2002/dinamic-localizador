@@ -33,7 +33,7 @@ export function MarketingFooter({ marketingRoot = "", demoHref = "#solicitar-dem
             Solicitar una demo
           </a>
           <a href={EDITORIAL_INDEX_PATH}>Recursos</a>
-          <a href="/blog/">Blog</a>
+          <a href="/blog/">Blog de gestión operativa</a>
           <a href={LANDING_INTERNAL_LINKS.faq}>{LANDING_FAQ.sectionTitle}</a>
           <a href={PRIVACY_POLICY_SEO.pathname}>Política de privacidad</a>
           <button type="button" data-cookie-preferences>

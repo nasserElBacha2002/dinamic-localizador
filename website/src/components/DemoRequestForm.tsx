@@ -7,7 +7,10 @@ import { isDemoSubmitEnabled, submitDemoRequest } from "../api/demo-request.api"
 import { EMPLOYEE_COUNT_RANGES } from "../content/landing-content";
 import { PRIVACY_POLICY_SEO } from "../content/privacy-policy-content";
 import { readSelectedCommercialPlan } from "../content/selected-commercial-plan";
-import { marketingDemoHoneypotValue } from "./demo-request-honeypot";
+import {
+  marketingDemoHoneypotValue,
+  shouldMarkHoneypotTouchedByInput,
+} from "./demo-request-honeypot";
 import { isMeasurableDemoSuccess } from "./demo-request-measurement";
 import classes from "./demo-request-form.module.css";
 
@@ -18,7 +21,6 @@ const demoSchema = z.object({
   employeeRange: z.string().min(1, "Seleccioná un rango"),
   phone: z.string().trim().optional(),
   serviceLocations: z.string().trim().optional(),
-  leadHpToken: z.string().optional(),
 });
 
 type DemoRequestFormValues = z.infer<typeof demoSchema>;
@@ -32,6 +34,7 @@ type SubmitState = "idle" | "loading" | "success" | "error";
 export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormProps) {
   const startedRef = useRef(false);
   const submitLock = useRef(false);
+  const honeypotRef = useRef<HTMLInputElement>(null);
   const [honeypotTouched, setHoneypotTouched] = useState(false);
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -52,7 +55,6 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
       employeeRange: "",
       phone: "",
       serviceLocations: "",
-      leadHpToken: "",
     },
   });
 
@@ -66,7 +68,7 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
     submitLock.current = true;
     setSubmitState("loading");
     setSubmitError(null);
-    const companyWebsite = marketingDemoHoneypotValue(values.leadHpToken, honeypotTouched);
+    const companyWebsite = marketingDemoHoneypotValue(honeypotRef.current?.value, honeypotTouched);
 
     try {
       const result = await submitDemoRequest({
@@ -81,7 +83,7 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
         companyWebsite,
         selectedPlanId: readSelectedCommercialPlan(),
       });
-      if (isMeasurableDemoSuccess(result.delivered, companyWebsite)) {
+      if (isMeasurableDemoSuccess(result)) {
         trackMarketingEvent("demo_form_submitted", { employee_range: values.employeeRange });
       }
       setSubmitState("success");
@@ -93,8 +95,10 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
         employeeRange: "",
         phone: "",
         serviceLocations: "",
-        leadHpToken: "",
       });
+      if (honeypotRef.current) {
+        honeypotRef.current.value = "";
+      }
     } catch (error) {
       submitLock.current = false;
       const message =
@@ -125,18 +129,21 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
         <div className={classes.hpField} aria-hidden="true">
           <label htmlFor={`${id}-leadHpToken`}>
             <input
+              ref={honeypotRef}
               id={`${id}-leadHpToken`}
+              name="leadHpToken"
+              type="text"
               tabIndex={-1}
               autoComplete="off"
+              defaultValue=""
               readOnly
               data-1p-ignore="true"
               data-lpignore="true"
-              {...register("leadHpToken")}
-              onKeyDown={() => {
-                setHoneypotTouched(true);
-              }}
-              onPointerDown={() => {
-                setHoneypotTouched(true);
+              aria-hidden="true"
+              onInput={(event) => {
+                if (shouldMarkHoneypotTouchedByInput(event.nativeEvent.isTrusted)) {
+                  setHoneypotTouched(true);
+                }
               }}
             />
           </label>

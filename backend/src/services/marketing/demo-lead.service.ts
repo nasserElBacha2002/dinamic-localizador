@@ -12,6 +12,7 @@ import {
   classifyMarketingSmtpResult,
   isDefinitiveMarketingDeliveryError,
 } from "./demo-lead-smtp-outcome";
+import { logMarketingDemoSubmitOutcome } from "./demo-lead-submit-log";
 
 /** Test seam */
 export const marketingDemoLeadMailer = {
@@ -21,10 +22,35 @@ export const marketingDemoLeadMailer = {
 export const DEMO_LEAD_SUCCESS_MESSAGE =
   "Recibimos tu solicitud. Te contactaremos a la brevedad.";
 
+export const MARKETING_DEMO_OUTCOME = {
+  DELIVERED: "delivered",
+  SPAM_REJECTED: "spam_rejected",
+} as const;
+
+export type MarketingDemoSubmitOutcome =
+  (typeof MARKETING_DEMO_OUTCOME)[keyof typeof MARKETING_DEMO_OUTCOME];
+
 export type DemoLeadSubmitResult = {
   message: string;
   delivered: boolean;
+  outcome: MarketingDemoSubmitOutcome;
 };
+
+function deliveredResult(): DemoLeadSubmitResult {
+  return {
+    message: DEMO_LEAD_SUCCESS_MESSAGE,
+    delivered: true,
+    outcome: MARKETING_DEMO_OUTCOME.DELIVERED,
+  };
+}
+
+function spamRejectedResult(): DemoLeadSubmitResult {
+  return {
+    message: DEMO_LEAD_SUCCESS_MESSAGE,
+    delivered: false,
+    outcome: MARKETING_DEMO_OUTCOME.SPAM_REJECTED,
+  };
+}
 
 const inFlightByFingerprint = new Map<string, Promise<DemoLeadSubmitResult>>();
 
@@ -115,7 +141,7 @@ async function deliverLead(lead: MarketingDemoRequestInput): Promise<DemoLeadSub
       transport: outcome.result.transport,
       hasMessageId: Boolean(outcome.result.messageId),
     });
-    return { message: DEMO_LEAD_SUCCESS_MESSAGE, delivered: true };
+    return deliveredResult();
   }
 
   if (outcome.kind === "rejected") {
@@ -131,8 +157,14 @@ async function deliverLead(lead: MarketingDemoRequestInput): Promise<DemoLeadSub
 }
 
 async function submitInternal(lead: MarketingDemoRequestInput): Promise<DemoLeadSubmitResult> {
-  if (lead.companyWebsite.trim().length > 0) {
-    return { message: DEMO_LEAD_SUCCESS_MESSAGE, delivered: false };
+  const honeypotFilled = lead.companyWebsite.trim().length > 0;
+  if (honeypotFilled) {
+    logMarketingDemoSubmitOutcome({
+      delivered: false,
+      honeypotFilled: true,
+      rejectionReason: "honeypot",
+    });
+    return spamRejectedResult();
   }
 
   const fp = fingerprint(lead);
@@ -140,7 +172,13 @@ async function submitInternal(lead: MarketingDemoRequestInput): Promise<DemoLead
   await beginDedupAttempt(fp);
 
   try {
-    return await deliverLead(lead);
+    const result = await deliverLead(lead);
+    logMarketingDemoSubmitOutcome({
+      delivered: true,
+      honeypotFilled: false,
+      rejectionReason: null,
+    });
+    return result;
   } catch (error) {
     if (error instanceof AppError && isDefinitiveMarketingDeliveryError(error.code)) {
       await releaseRateLimitBucket(dedupKey);

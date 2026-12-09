@@ -55,6 +55,8 @@ describe("LandingPage", () => {
     const videoCta = heroCopy.querySelector('a[href="#como-funciona"]');
     assert.ok(videoCta);
     assert.equal(videoCta?.textContent, HERO_CONTENT.ctaSecondary.label);
+    assert.equal(queryByText(/sin tarjeta de cr[eé]dito/i), null);
+    assert.equal(container.querySelector("[data-testid='hero-trial-note']"), null);
 
     assert.equal(container.querySelector("#como-funciona")?.tagName.toLowerCase(), "section");
   });

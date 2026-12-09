@@ -38,7 +38,6 @@ export function buildHomePrerenderHtml(): string {
       ·
       <a href="${escapeHtml(buildOperationsTrialRegistrationUrl())}">${escapeHtml(HERO_CONTENT.ctaTrial.label)}</a>
     </p>
-    <p>${escapeHtml(HERO_CONTENT.ctaTrial.note)}</p>
   </header>
   <section aria-labelledby="home-prerender-pdr">
     <h2 id="home-prerender-pdr">${escapeHtml(LANDING_PDR_FRAMEWORK.sectionTitle)}</h2>

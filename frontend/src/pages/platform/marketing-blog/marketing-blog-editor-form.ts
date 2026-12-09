@@ -45,9 +45,9 @@ export function revisionToMarketingBlogContent(
   revision: MarketingBlogRevision,
 ): MarketingBlogContentInput {
   return {
-    title: revision.title,
+    title: revision.title ?? "",
     summary: revision.summary,
-    bodyMarkdown: revision.bodyMarkdown,
+    bodyMarkdown: revision.bodyMarkdown ?? "",
     heroImageObjectKey: revision.heroImageObjectKey,
     heroImageAlt: revision.heroImageAlt,
     metaTitle: revision.metaTitle,

@@ -1,6 +1,9 @@
 import type { MarketingBlogPublicArticleRevision } from "../../types/marketing-blog";
 import { renderMarketingBlogMarkdownToSafeHtml } from "./marketing-blog-markdown";
-import { buildMarketingBlogPublicHeadExtras } from "./marketing-blog-public-analytics";
+import {
+  buildMarketingBlogCookieConsentScriptTag,
+  buildMarketingBlogPublicHeadExtras,
+} from "./marketing-blog-public-analytics";
 const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
 const BRAND_LOGO = "/brand/dinamic-operations-logo.png";
 const BRAND_FAVICON = "/brand/dinamic-operations-favicon.png";
@@ -56,6 +59,7 @@ const siteFooter = (): string => `
       <a href="/recursos/">Recursos</a>
       <a href="/blog/">Blog</a>
       <a href="/privacidad/">Política de privacidad</a>
+      <button type="button" class="cookie-preferences" data-cookie-preferences>Preferencias de cookies</button>
       <a href="/#solicitar-demo">Solicitar una demo</a>
       <a class="footer-linkedin" href="${LINKEDIN_COMPANY_URL}" target="_blank" rel="noopener noreferrer" aria-label="${LINKEDIN_FOLLOW_LABEL}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="${LINKEDIN_ICON_PATH}"></path></svg>${LINKEDIN_FOLLOW_LABEL}</a>
     </nav>
@@ -107,6 +111,7 @@ const pageShell = (input: {
   ${siteHeader()}
   ${input.body}
   ${siteFooter()}
+  ${buildMarketingBlogCookieConsentScriptTag()}
 </body>
 </html>`;
 };

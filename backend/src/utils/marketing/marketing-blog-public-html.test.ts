@@ -43,4 +43,28 @@ describe("marketing blog public html", () => {
       /<footer class="site-footer">[\s\S]*<a class="footer-linkedin" href="https:\/\/www\.linkedin\.com\/company\/dinamic-operations\/" target="_blank" rel="noopener noreferrer" aria-label="Seguinos en LinkedIn">[\s\S]*Seguinos en LinkedIn<\/a>/,
     );
   });
+
+  it("incluye banner de cookies compartido y preferencias en el pie", () => {
+    const article: MarketingBlogPublicArticleRevision = {
+      slug: "cookies",
+      publicationStatus: "PUBLISHED",
+      publishedAt: "2025-12-05T12:00:00.000Z",
+      publishedContentAt: null,
+      revisionNumber: 1,
+      title: "Cookies",
+      summary: null,
+      bodyMarkdown: "Texto",
+      heroImageObjectKey: null,
+      heroImageAlt: null,
+      metaTitle: null,
+      metaDescription: null,
+    };
+    const html = renderMarketingBlogArticlePageHtml({
+      article,
+      publicOrigin: "https://dinamicoperations.com",
+    });
+    assert.match(html, /\/marketing\/cookie-consent\.js/);
+    assert.match(html, /data-cookie-preferences/);
+    assert.match(html, /Preferencias de cookies/);
+  });
 });

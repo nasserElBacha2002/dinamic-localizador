@@ -193,7 +193,6 @@ describeDatabaseIntegration("absence approve with insufficient balance", () => {
       year,
       totalDays: 20,
     });
-
     const createdRequest = await absenceRequestService.createFromAdmin(
       companyId,
       {

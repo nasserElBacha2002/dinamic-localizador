@@ -1,4 +1,8 @@
 import { env } from "../../config/env";
+import {
+  MARKETING_COOKIE_CONSENT_STORAGE_KEY,
+  MARKETING_GOOGLE_ADS_ID,
+} from "./marketing-public-measurement-ids";
 
 const escapeHtml = (value: string): string =>
   value
@@ -7,7 +11,24 @@ const escapeHtml = (value: string): string =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-const COOKIE_CONSENT_STORAGE_KEY = "dop-cookie-consent";
+const CONSENT_DENIED = {
+  ad_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+  analytics_storage: "denied",
+} as const;
+
+const CONSENT_GRANTED = {
+  ad_storage: "granted",
+  ad_user_data: "granted",
+  ad_personalization: "granted",
+  analytics_storage: "granted",
+} as const;
+
+export const MARKETING_BLOG_COOKIE_CONSENT_SCRIPT_PATH = "/marketing/cookie-consent.js";
+
+export const buildMarketingBlogCookieConsentScriptTag = (): string =>
+  `<script type="module" src="${MARKETING_BLOG_COOKIE_CONSENT_SCRIPT_PATH}"></script>`;
 
 const buildGtagSnippet = (measurementId: string, cspNonce?: string | null): string => {
   const nonceAttr = cspNonce?.trim() ? ` nonce="${escapeHtml(cspNonce.trim())}"` : "";
@@ -15,25 +36,16 @@ const buildGtagSnippet = (measurementId: string, cspNonce?: string | null): stri
   const boot = `
 window.dataLayer = window.dataLayer || [];
 window.gtag = window.gtag || function gtag(){window.dataLayer.push(arguments);};
-window.gtag('consent','default',${JSON.stringify({
-    ad_storage: "denied",
-    ad_user_data: "denied",
-    ad_personalization: "denied",
-    analytics_storage: "denied",
-  })});
+window.gtag('consent','default',${JSON.stringify(CONSENT_DENIED)});
 window.gtag('set','ads_data_redaction',true);
 try {
-  if (localStorage.getItem(${JSON.stringify(COOKIE_CONSENT_STORAGE_KEY)}) === 'accepted') {
-    window.gtag('consent','update',${JSON.stringify({
-      ad_storage: "granted",
-      ad_user_data: "granted",
-      ad_personalization: "granted",
-      analytics_storage: "granted",
-    })});
+  if (localStorage.getItem(${JSON.stringify(MARKETING_COOKIE_CONSENT_STORAGE_KEY)}) === 'accepted') {
+    window.gtag('consent','update',${JSON.stringify(CONSENT_GRANTED)});
   }
 } catch (e) {}
 window.gtag('js', new Date());
 window.gtag('config',${JSON.stringify(measurementId)});
+window.gtag('config',${JSON.stringify(MARKETING_GOOGLE_ADS_ID)});
 `.trim();
 
   return `<script data-dop-gtag-loader${nonceAttr}>

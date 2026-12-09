@@ -1,7 +1,10 @@
+import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "./home-prerender-html";
 import { LANDING_OG_IMAGE } from "../src/content/landing-editorial";
 import { LANDING_SEO } from "../src/content/landing-content";
+
+const homeIndex = fileURLToPath(new URL("../index.html", import.meta.url));
 
 export function homePrerenderPlugin(): Plugin {
   return {
@@ -10,7 +13,7 @@ export function homePrerenderPlugin(): Plugin {
       order: "pre",
       handler(html, ctx) {
         const path = ctx.filename ?? "";
-        if (!path.endsWith("/index.html") || path.includes("software-empresas-limpieza") || path.includes("privacidad")) {
+        if (path !== homeIndex) {
           return html;
         }
         const prerender = buildHomePrerenderHtml();

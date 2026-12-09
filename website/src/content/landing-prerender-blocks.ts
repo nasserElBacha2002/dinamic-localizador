@@ -1,7 +1,6 @@
 import {
   LANDING_FAQ,
   LANDING_PDR_FRAMEWORK,
-  landingFaqAnswerPlainText,
   type LandingFaqAnswerSegments,
   type LandingFaqItem,
 } from "./landing-editorial";
@@ -47,15 +46,11 @@ export function renderLandingFaqHtml(): string {
   return LANDING_FAQ.items
     .map(
       (item) => `    <details data-faq-id="${escapeHtml(item.id)}">
-      <summary><h3>${escapeHtml(item.question)}</h3></summary>
-      <div class="home-faq-answer"><p>${renderFaqAnswerHtml(item)}</p></div>
+      <summary>${escapeHtml(item.question)}</summary>
+      <div class="faq-answer"><p>${renderFaqAnswerHtml(item)}</p></div>
     </details>`,
     )
     .join("\n");
-}
-
-export function landingFaqAnswerById(): Record<string, string> {
-  return Object.fromEntries(LANDING_FAQ.items.map((item) => [item.id, landingFaqAnswerPlainText(item)]));
 }
 
 export function renderLandingCommercialFeaturesHtml(): string {
@@ -69,7 +64,5 @@ export function buildLandingPrerenderPlainTextProbes(): string[] {
     HERO_CONTENT.title,
     HERO_CONTENT.lead,
     LANDING_PDR_FRAMEWORK.sectionTitle,
-    LANDING_FAQ.sectionTitle,
-    ...LANDING_FAQ.items.map((item) => item.question),
   ];
 }

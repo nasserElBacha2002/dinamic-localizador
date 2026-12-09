@@ -5,7 +5,6 @@ import { useLandingDocumentMeta } from "../hooks/useLandingDocumentMeta";
 import { CommercialSection } from "../sections/CommercialSection";
 import { DemoSection } from "../sections/DemoSection";
 import { HeroSection } from "../sections/HeroSection";
-import { HomeFaqSection } from "../sections/HomeFaqSection";
 import { OperationsTodaySection } from "../sections/OperationsTodaySection";
 import { SituationsCarousel } from "../sections/SituationsCarousel";
 import { VideoSection } from "../sections/VideoSection";
@@ -32,7 +31,6 @@ export function LandingPage() {
         <CommercialSection />
         <SituationsCarousel />
         <OperationsTodaySection />
-        <HomeFaqSection />
         <DemoSection />
       </main>
       <MarketingFooter />

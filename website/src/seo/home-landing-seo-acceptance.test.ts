@@ -13,7 +13,7 @@ import { cleanup } from "@testing-library/react";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 import { LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
-import { landingFaqAnswerById } from "../content/landing-prerender-blocks";
+import { FaqPage } from "../pages/FaqPage";
 import { renderPage } from "../test/render-page";
 import React from "react";
 import { LandingPage } from "../pages/LandingPage";
@@ -35,13 +35,14 @@ import {
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const distIndex = join(websiteRoot, "dist/index.html");
+const distFaq = join(websiteRoot, "dist/preguntas-frecuentes/index.html");
 
 afterEach(() => {
   cleanup();
 });
 
 describe("home landing SEO (DIN-471)", () => {
-  it("prerender incluye H1, PDR, FAQ y reglas CSS sin ocultar el fallback sin JS", () => {
+  it("prerender incluye H1, PDR, enlace FAQ y reglas CSS sin ocultar el fallback sin JS", () => {
     const previousUrl = process.env.VITE_OPERATIONS_APP_URL;
     const globalEnv = globalThis as { __VITE_OPERATIONS_APP_URL__?: string };
     const previousGlobal = globalEnv.__VITE_OPERATIONS_APP_URL__;
@@ -73,11 +74,8 @@ describe("home landing SEO (DIN-471)", () => {
     );
     assert.doesNotMatch(html, /sin tarjeta de cr[eé]dito/i);
     assert.doesNotMatch(html, /href="\/registro/);
-    for (const item of LANDING_FAQ.items) {
-      assert.match(html, new RegExp(escapeRegex(item.question)));
-      const plain = landingFaqAnswerPlainText(item);
-      assert.ok(articleText.includes(plain.slice(0, Math.min(48, plain.length))), `falta FAQ ${item.id}`);
-    }
+    assert.match(html, /href="\/preguntas-frecuentes\/"/);
+    assert.doesNotMatch(html, /data-faq-id/);
     assertHomePrerenderNotHiddenByDefaultCss(head);
     assertHomePrerenderHiddenWhenJsEnabled(head);
   });
@@ -104,13 +102,6 @@ describe("home landing SEO (DIN-471)", () => {
     validateHomeEditorialText(extractHomePrerenderArticleText(built), "dist index");
   });
 
-  it("paridad FAQ por id", () => {
-    const byId = landingFaqAnswerById();
-    for (const item of LANDING_FAQ.items) {
-      assert.equal(byId[item.id], landingFaqAnswerPlainText(item));
-    }
-  });
-
   it("paridad prerender vs React (texto principal)", () => {
     const prerender = buildHomePrerenderHtml();
     const { container } = renderPage(React.createElement(LandingPage));
@@ -120,15 +111,6 @@ describe("home landing SEO (DIN-471)", () => {
     assertHomePrerenderReactParity(prerender, `${HERO_CONTENT.lead} ${reactText}`);
     assert.equal(document.getElementById("home-seo-prerender"), null);
     assert.equal(container.querySelectorAll("h1").length, 1);
-  });
-
-  it("ancla FAQ accesible en DOM", () => {
-    const { container, getByRole } = renderPage(React.createElement(LandingPage));
-    assert.ok(container.querySelector("#preguntas-frecuentes"));
-    assert.ok(getByRole("heading", { level: 2, name: LANDING_FAQ.sectionTitle }));
-    for (const item of LANDING_FAQ.items) {
-      assert.ok(container.querySelector(`[data-faq-id="${item.id}"]`));
-    }
   });
 
   it("editorial plano alcanza mínimo sin inflar", () => {
@@ -143,8 +125,16 @@ describe("home landing SEO (DIN-471)", () => {
     assertHomeInitialHtmlFragmentTargets(wrapped);
   });
 
-  it("paridad completa de las 10 FAQ entre prerender y fuente editorial", () => {
-    const prerender = buildHomePrerenderHtml();
+  it("paridad completa de las 10 FAQ entre prerender y DOM", (t) => {
+    const skip = requireDistOrGate(existsSync(distFaq), "dist FAQ prerender");
+    if (skip) {
+      t.skip(skip);
+      return;
+    }
+    assert.equal(LANDING_FAQ.items.length, 10);
+    const prerender = readFileSync(distFaq, "utf8");
+    assert.match(prerender, /rel="canonical" href="https:\/\/dinamicoperations\.com\/preguntas-frecuentes\/"/);
+    assert.doesNotMatch(prerender, /home-seo-prerender|FAQPage/);
     for (const item of LANDING_FAQ.items) {
       const plain = landingFaqAnswerPlainText(item);
       assert.ok(prerender.includes(item.question), `pregunta ${item.id}`);
@@ -152,11 +142,13 @@ describe("home landing SEO (DIN-471)", () => {
         prerender.match(new RegExp(`<details data-faq-id="${item.id}"[\\s\\S]*?</details>`))?.[0] ?? "";
       assert.ok(detailBlock, `bloque FAQ prerender ${item.id}`);
       const answerOnly =
-        detailBlock.match(/<div class="home-faq-answer">[\s\S]*?<\/div>/)?.[0] ?? detailBlock;
+        detailBlock.match(/<div class="faq-answer">[\s\S]*?<\/div>/)?.[0] ?? detailBlock;
       const answerText = normalizeFaqAnswerText(stripHtmlForEditorial(answerOnly));
       assert.equal(answerText, normalizeFaqAnswerText(plain), `respuesta completa FAQ ${item.id}`);
     }
-    const { container } = renderPage(React.createElement(LandingPage));
+    const { container, getByRole } = renderPage(React.createElement(FaqPage));
+    assert.ok(getByRole("heading", { level: 1, name: LANDING_FAQ.sectionTitle }));
+    assert.equal(container.querySelectorAll("[data-faq-id]").length, 10);
     for (const item of LANDING_FAQ.items) {
       const node = container.querySelector(`[data-faq-id="${item.id}"]`);
       assert.ok(node, `React FAQ nodo ${item.id}`);

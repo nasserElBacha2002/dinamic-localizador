@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { editorialPrerenderPlugin } from "./vite-plugins/editorial-prerender-plugin";
 import { cleaningLandingPrerenderPlugin } from "./vite-plugins/cleaning-landing-prerender-plugin";
+import { faqPrerenderPlugin } from "./vite-plugins/faq-prerender-plugin";
 import { homePrerenderPlugin } from "./vite-plugins/home-prerender-plugin";
 import { privacyPolicyPrerenderPlugin } from "./vite-plugins/privacy-prerender-plugin";
 import { cookieConsentDevPlugin } from "./vite-plugins/cookie-consent-dev-plugin";
@@ -13,6 +14,7 @@ export default defineConfig({
     cookieConsentDevPlugin(),
     gtagSnippetPlugin(),
     homePrerenderPlugin(),
+    faqPrerenderPlugin(),
     cleaningLandingPrerenderPlugin(),
     privacyPolicyPrerenderPlugin(),
     editorialPrerenderPlugin(),
@@ -37,6 +39,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, "index.html"),
+        faq: resolve(__dirname, "preguntas-frecuentes/index.html"),
         cleaningLanding: resolve(__dirname, "software-empresas-limpieza/index.html"),
         privacyPolicy: resolve(__dirname, "privacidad/index.html"),
         cookieConsent: resolve(__dirname, "src/analytics/cookie-consent-bootstrap.ts"),

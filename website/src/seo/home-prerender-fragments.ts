@@ -64,7 +64,6 @@ export function assertMarketingInternalLinkFragmentsResolvable(): void {
     LANDING_INTERNAL_LINKS.comoFunciona,
     LANDING_INTERNAL_LINKS.situaciones,
     LANDING_INTERNAL_LINKS.solicitarDemo,
-    LANDING_INTERNAL_LINKS.faq,
   ];
   for (const href of links) {
     const frag = fragmentFromHref(href);

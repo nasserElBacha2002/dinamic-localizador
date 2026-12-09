@@ -12,7 +12,6 @@ import { buildOperationsTrialRegistrationUrl } from "../src/config/operations-ap
 import { COMMERCIAL_SECTION, HERO_CONTENT, SITUATIONS_SUPPORTING_TEXT } from "../src/content/landing-content";
 import {
   renderLandingCommercialFeaturesHtml,
-  renderLandingFaqHtml,
   renderLandingPdrHtml,
 } from "../src/content/landing-prerender-blocks";
 
@@ -68,10 +67,6 @@ ${renderLandingCommercialFeaturesHtml()}
     <h2 id="home-prerender-solicitar-demo">${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.title)}</h2>
     <p>${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.body)} <a href="mailto:${escapeHtml(LANDING_PUBLIC_CONTACT_EMAIL)}">${escapeHtml(LANDING_PUBLIC_CONTACT_EMAIL)}</a> ${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.emailSuffix)} <a href="${escapeHtml(LANDING_INTERNAL_LINKS.privacidad)}">Política de privacidad</a>.</p>
   </section>
-  <section id="${escapeHtml(LANDING_FAQ.sectionId)}" aria-labelledby="home-prerender-faq">
-    <h2 id="home-prerender-faq">${escapeHtml(LANDING_FAQ.sectionTitle)}</h2>
-${renderLandingFaqHtml()}
-  </section>
   <nav aria-label="Enlaces del sitio (contenido estático)">
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.comoFunciona)}">Cómo funciona</a>
     ·
@@ -80,6 +75,8 @@ ${renderLandingFaqHtml()}
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.privacidad)}">Privacidad</a>
     ·
     <a href="${EDITORIAL_INDEX_PATH}">Recursos</a>
+    ·
+    <a href="${LANDING_INTERNAL_LINKS.faq}">${LANDING_FAQ.sectionTitle}</a>
   </nav>
 </article>`;
 }
@@ -98,7 +95,4 @@ export const HOME_PRERENDER_STYLE_SNIPPET = `<script>document.documentElement.cl
   .home-seo-prerender a { color: #ff5a00; }
   .home-seo-prerender h2 { font-size: 1.35rem; margin: 1.75rem 0 0.75rem; }
   .home-seo-prerender h3 { font-size: 1.05rem; margin: 1rem 0 0.35rem; display: inline; font-weight: 600; }
-  .home-seo-prerender summary { cursor: pointer; list-style: revert; margin: 0.75rem 0; }
-  .home-seo-prerender details { border-bottom: 1px solid #e8eef2; padding-bottom: 0.5rem; margin-bottom: 0.5rem; }
-  .home-seo-prerender .home-faq-answer { margin: 0.35rem 0 0.5rem; }
 </style>`;

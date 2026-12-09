@@ -3,6 +3,7 @@ import { getOperationsLoginUrl } from "../config/operations-app-url";
 import { EDITORIAL_INDEX_PATH } from "../content/editorial/index-path";
 import { PRIVACY_POLICY_SEO } from "../content/privacy-policy-content";
 import classes from "../sections/sections.module.css";
+import { LinkedInFollowLink } from "./LinkedInFollowLink";
 
 type MarketingFooterProps = {
   marketingRoot?: string;
@@ -16,7 +17,10 @@ export function MarketingFooter({ marketingRoot = "", demoHref = "#solicitar-dem
   return (
     <footer className={classes.footer}>
       <div className={classes.footerInner}>
-        <span>© {new Date().getFullYear()} Dinamic Operations</span>
+        <div className={classes.footerBrand}>
+          <span>© {new Date().getFullYear()} Dinamic Operations</span>
+          <LinkedInFollowLink className={classes.footerLinkedIn} />
+        </div>
         <nav className={classes.footerNav} aria-label="Enlaces del sitio">
           <a href={section("#como-funciona")}>Cómo funciona</a>
           <a href={section("#situaciones")}>Situaciones</a>

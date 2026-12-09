@@ -38,6 +38,10 @@ describe("marketing blog public html", () => {
     assert.match(html, /marketing-blog-article-card/);
     assert.match(html, /marketing-blog-article-breadcrumbs/);
     assert.doesNotMatch(html, /<h1>[^<]*<\/h1>[\s\S]*<h1>/);
+    assert.match(
+      html,
+      /<footer class="site-footer">[\s\S]*<a class="footer-linkedin" href="https:\/\/www\.linkedin\.com\/company\/dinamic-operations\/" target="_blank" rel="noopener noreferrer" aria-label="Seguinos en LinkedIn">[\s\S]*Seguinos en LinkedIn<\/a>/,
+    );
   });
 
   it("incluye banner de cookies compartido y preferencias en el pie", () => {

@@ -71,6 +71,7 @@ describe("home landing SEO (DIN-471)", () => {
       html,
       /<a href="https:\/\/app\.dinamicoperations\.com\/registro\/prueba-gratis">Probá gratis 15 días<\/a>/,
     );
+    assert.doesNotMatch(html, /sin tarjeta de cr[eé]dito/i);
     assert.doesNotMatch(html, /href="\/registro/);
     for (const item of LANDING_FAQ.items) {
       assert.match(html, new RegExp(escapeRegex(item.question)));
@@ -93,6 +94,7 @@ describe("home landing SEO (DIN-471)", () => {
       built,
       /<a href="https:\/\/app\.dinamicoperations\.com\/registro\/prueba-gratis">Probá gratis 15 días<\/a>/,
     );
+    assert.doesNotMatch(built, /sin tarjeta de cr[eé]dito/i);
     assert.doesNotMatch(built, /href="\/registro/);
     assert.match(built, new RegExp(escapeRegex(LANDING_SEO.title)));
     assert.match(built, /rel="canonical" href="https:\/\/dinamicoperations\.com\/"/);

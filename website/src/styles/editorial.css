@@ -157,6 +157,43 @@ body.editorial {
   outline-offset: 4px;
 }
 
+.editorial .site-footer a.footer-linkedin {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-start: auto;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--m-border);
+  border-radius: 999px;
+  background: var(--m-surface);
+  color: var(--m-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.editorial .site-footer a.footer-linkedin svg {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.editorial .site-footer a.footer-linkedin:hover {
+  border-color: var(--m-brand);
+  background: var(--m-brand-soft);
+  color: var(--m-ink);
+}
+
+@media (max-width: 640px) {
+  .editorial .site-footer a.footer-linkedin {
+    margin-inline-start: 0;
+  }
+}
+
 /* DIN-590 — blog público servido dinámicamente por el backend */
 .marketing-blog-public .header-inner nav {
   display: flex;

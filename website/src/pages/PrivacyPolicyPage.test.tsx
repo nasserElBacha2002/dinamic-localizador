@@ -32,7 +32,7 @@ describe("PrivacyPolicyPage", () => {
       assert.equal(document.body.textContent?.includes(section.body), true);
     }
     assert.ok(document.body.textContent?.includes("LinkedIn"));
-    assert.equal(document.body.textContent?.includes("Última actualización: 3 de diciembre de 2026"), true);
+    assert.equal(document.body.textContent?.includes("Última actualización: 9 de diciembre de 2026"), true);
     assert.equal(document.body.textContent?.includes("app.dinamicoperations.com"), true);
     assert.equal(document.body.textContent?.includes("alta exitosa de la prueba gratuita"), true);
     assert.equal(document.body.textContent?.includes("no carga la etiqueta de Google Ads"), true);
@@ -49,8 +49,8 @@ describe("PrivacyPolicyPage", () => {
     assert.equal(document.body.textContent?.includes("avisos sin cookies"), true);
     const providers = PRIVACY_POLICY.sections.find((section) => section.title === "5. Proveedores");
     const cookies = PRIVACY_POLICY.sections.find((section) => section.title === "6. Cookies y medición");
-    assert.equal(providers?.body.includes("LinkedIn"), false);
-    assert.equal(cookies?.body.includes("LinkedIn"), false);
+    assert.equal(providers?.body.includes("LinkedIn Corporation"), true);
+    assert.equal(cookies?.body.includes("Insight Tag de LinkedIn"), true);
     assert.ok(document.body.textContent?.includes(PRIVACY_COMMERCIAL_DATA_GUARANTEE));
     assert.ok(document.body.textContent?.includes("nombre, apellido y email laboral"));
     assert.match(document.body.textContent ?? "", /Solo accede Nasser El Bacha/);

@@ -4,7 +4,10 @@ setupDomEnvironment();
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
+import { COOKIE_CONSENT_STORAGE_KEY } from "../analytics/cookie-consent";
 import { installGtagSnippet, resetGtagSnippetForTests } from "../analytics/gtag-snippet-dom";
+import { LINKEDIN_DEMO_REQUEST_CONVERSION_ID } from "../analytics/linkedin-insight-ids";
+import { resetLinkedInInsightForTests } from "../analytics/linkedin-insight";
 import { resetMarketingEventsForTests, trackMarketingEvent } from "../analytics/marketing-events";
 import { isMeasurableDemoSuccess } from "./demo-request-measurement";
 import { marketingDemoHoneypotValue } from "./demo-request-honeypot";
@@ -15,9 +18,20 @@ function demoRequestEvents(): unknown[][] {
     .filter((command) => command[0] === "event" && command[1] === "demo_request");
 }
 
+const linkedInTrackCalls: Array<[string, Record<string, unknown>]> = [];
+
+function installLintrkRecorder(): void {
+  window.lintrk = (action, payload) => {
+    linkedInTrackCalls.push([action, payload]);
+  };
+}
+
 describe("demo request measurement flow", () => {
   beforeEach(() => {
+    localStorage.clear();
+    linkedInTrackCalls.length = 0;
     resetGtagSnippetForTests();
+    resetLinkedInInsightForTests();
     resetMarketingEventsForTests();
   });
 
@@ -32,6 +46,8 @@ describe("demo request measurement flow", () => {
 
   it("dispara un solo demo_request en entrega real", () => {
     installGtagSnippet();
+    localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, "accepted");
+    installLintrkRecorder();
 
     const apiResult = { delivered: true, outcome: "delivered" as const };
     if (isMeasurableDemoSuccess(apiResult)) {
@@ -40,10 +56,14 @@ describe("demo request measurement flow", () => {
     }
 
     assert.equal(demoRequestEvents().length, 1);
+    assert.equal(linkedInTrackCalls.length, 1);
+    assert.deepEqual(linkedInTrackCalls[0], ["track", { conversion_id: LINKEDIN_DEMO_REQUEST_CONVERSION_ID }]);
   });
 
   it("no dispara demo_request cuando el backend rechaza spam", () => {
     installGtagSnippet();
+    localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, "accepted");
+    installLintrkRecorder();
 
     const apiResult = { delivered: false, outcome: "spam_rejected" as const };
     if (isMeasurableDemoSuccess(apiResult)) {
@@ -51,5 +71,20 @@ describe("demo request measurement flow", () => {
     }
 
     assert.equal(demoRequestEvents().length, 0);
+    assert.equal(linkedInTrackCalls.length, 0);
+  });
+
+  it("sin consentimiento de marketing no dispara lintrk aunque haya demo_request", () => {
+    installGtagSnippet();
+    installLintrkRecorder();
+
+    const apiResult = { delivered: true, outcome: "delivered" as const };
+    if (isMeasurableDemoSuccess(apiResult)) {
+      trackMarketingEvent("demo_form_submitted", { employee_range: "1-25" });
+    }
+
+    assert.equal(demoRequestEvents().length, 1);
+    assert.equal(linkedInTrackCalls.length, 0);
+    assert.equal(document.querySelector('script[data-dop-linkedin-insight="1"]'), null);
   });
 });

@@ -60,6 +60,8 @@ describe("marketing blog public security", () => {
     assert.match(csp, /www\.googleadservices\.com/);
     assert.match(csp, /googleads\.g\.doubleclick\.net/);
     assert.match(csp, /region1\.google-analytics\.com/);
+    assert.match(csp, /snap\.licdn\.com/);
+    assert.match(csp, /px\.ads\.linkedin\.com/);
     assert.doesNotMatch(csp, /unsafe-inline/);
   });
 });

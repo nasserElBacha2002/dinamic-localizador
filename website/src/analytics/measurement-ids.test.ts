@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { LINKEDIN_DEMO_REQUEST_CONVERSION_ID, LINKEDIN_INSIGHT_PARTNER_ID } from "./linkedin-insight-ids";
 import { GA4_MEASUREMENT_ID, GOOGLE_ADS_ID } from "./gtag-snippet";
 
 const GTAG_MARKER = "googletagmanager.com/gtag/js?id=";
@@ -10,6 +11,8 @@ const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const repoRoot = join(websiteRoot, "..");
 const FORBIDDEN = ["AW-18573101081", "GTM-N7NS8Z47"];
 const ALLOWED = [GA4_MEASUREMENT_ID, GOOGLE_ADS_ID];
+const LINKEDIN_IDS_FILE = "website/src/analytics/linkedin-insight-ids.ts";
+const ALLOWED_ID_FILES = ["website/src/analytics/gtag-snippet.ts", LINKEDIN_IDS_FILE];
 
 function filesUnder(root: string): string[] {
   if (!existsSync(root)) {
@@ -50,17 +53,27 @@ function sourceFiles(): string[] {
 }
 
 describe("measurement ids", () => {
-  it("deja los IDs de Dinamic Operations solo en el cargador y no usa IDs ajenos", () => {
+  it("deja los IDs de Dinamic Operations solo en los módulos de medición y no usa IDs ajenos", () => {
     const hits = new Map<string, string[]>();
+    const trackedIds = [
+      ...FORBIDDEN,
+      ...ALLOWED,
+      LINKEDIN_INSIGHT_PARTNER_ID,
+      String(LINKEDIN_DEMO_REQUEST_CONVERSION_ID),
+    ];
     for (const file of sourceFiles()) {
       const text = readFileSync(file, "utf8");
-      const found = [...FORBIDDEN, ...ALLOWED].filter((id) => text.includes(id));
+      const found = trackedIds.filter((id) => text.includes(id));
       if (found.length > 0) {
         hits.set(relative(repoRoot, file), found);
       }
     }
-    assert.deepEqual([...hits.keys()], ["website/src/analytics/gtag-snippet.ts"]);
+    assert.deepEqual([...hits.keys()].sort(), ALLOWED_ID_FILES.slice().sort());
     assert.deepEqual(hits.get("website/src/analytics/gtag-snippet.ts")?.slice().sort(), ALLOWED.slice().sort());
+    assert.deepEqual(
+      hits.get(LINKEDIN_IDS_FILE)?.slice().sort(),
+      [LINKEDIN_INSIGHT_PARTNER_ID, String(LINKEDIN_DEMO_REQUEST_CONVERSION_ID)].sort(),
+    );
   });
 
   it("en el build los IDs están en el snippet y no en el bundle de la app", (t) => {

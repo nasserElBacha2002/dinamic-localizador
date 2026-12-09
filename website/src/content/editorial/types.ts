@@ -11,6 +11,10 @@ export type EditorialPage = {
   workflow: readonly [string, string, string];
   benefits: readonly [string, string];
   example: string;
-  faq: readonly [readonly [string, string], readonly [string, string]];
+  faq: readonly (readonly [string, string])[];
+  maintenanceDetails?: {
+    coverage: readonly [string, string];
+    contextualLinks: readonly [readonly [string, string], readonly [string, string]];
+  };
   related: readonly [string, string];
 };

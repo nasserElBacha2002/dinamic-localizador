@@ -36,14 +36,12 @@ function layout({
   description,
   body,
   schema,
-  showHeaderDemo = true,
 }: {
   pathname: string;
   title: string;
   description: string;
   body: string;
   schema: object;
-  showHeaderDemo?: boolean;
 }) {
   const canonical = `${origin}${pathname}`;
   const socialTitle = `${title} | ${BRAND_PRODUCT_NAME}`;
@@ -72,7 +70,7 @@ function layout({
   <header class="site-header">
     <div class="frame header-inner">
       <a href="/" aria-label="Inicio Dinamic Operations"><img src="${BRAND_LOGO_HORIZONTAL_SRC}" alt="Dinamic Operations" width="480" height="150"></a>
-      ${showHeaderDemo ? demoCta() : ""}
+      ${demoCta()}
     </div>
   </header>
   <main class="frame">${body}</main>
@@ -105,7 +103,6 @@ export function buildEditorialPage(page: EditorialPage) {
     pathname,
     title: page.title,
     description: page.description,
-    showHeaderDemo: !details,
     body: `
     <nav class="breadcrumbs" aria-label="Ruta de navegación">${link("/", "Inicio")} <span aria-hidden="true">/</span> ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}</nav>
     <article>
@@ -114,8 +111,8 @@ export function buildEditorialPage(page: EditorialPage) {
         <h1>${escapeHtml(page.heading)}</h1>
         <p class="lead">${escapeHtml(page.introduction)}</p>
         ${details ? `<div class="hero-actions">${demoCta()}${link(`${OPERATIONS_APP_PUBLIC_ORIGIN}/registro/prueba-gratis`, "Probá gratis 15 días")}</div>` : demoCta()}
-      </header>
-      ${details ? `<section><h2>Qué cubre y qué no</h2>${details.coverage.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>` : ""}
+      </header>${details ? `
+      <section><h2>Qué cubre y qué no</h2>${details.coverage.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>` : ""}
       <section><h2>El problema operativo</h2><p>${escapeHtml(page.problem)}</p></section>
       <section><h2>${page.category === "recursos" ? "Cómo aplicarlo" : "Cómo funciona"}</h2><ol>${paragraphs(page.workflow)}</ol>${details ? `<p>Para organizar las visitas entre plantas, ${link(...details.contextualLinks[0])}. Y ${link(...details.contextualLinks[1])} para cubrir la visita acordada con el cliente.</p>` : ""}</section>
       <section><h2>Qué podés mejorar</h2><ul>${paragraphs(page.benefits)}</ul></section>
@@ -125,7 +122,7 @@ export function buildEditorialPage(page: EditorialPage) {
         ${page.faq.map(([question, answer]) => `<div><h3>${escapeHtml(question)}</h3><p>${escapeHtml(answer)}</p></div>`).join("\n")}
       </section>
       <section><h2>También te puede interesar</h2><ul>${related}</ul></section>
-      ${details ? "" : `<section class="demo"><h2>Probá este flujo con un servicio tuyo</h2>${demoCta()}</section>`}
+      <section class="demo"><h2>Probá este flujo con un servicio tuyo</h2>${demoCta()}</section>
     </article>`,
     schema: {
       "@context": schemaContext,

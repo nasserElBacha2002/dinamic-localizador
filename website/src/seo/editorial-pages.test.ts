@@ -74,7 +74,7 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       if (path !== EDITORIAL_INDEX_PATH) {
         assert.equal(schema["@graph"][1].itemListElement.at(-1).item, main.url);
         assert.equal(doc.querySelectorAll(".faq h3").length, path === maintenancePath ? 4 : 2);
-        assert.equal(doc.querySelectorAll("main a.cta").length, path === maintenancePath ? 1 : 2);
+        assert.equal(doc.querySelectorAll("main a.cta").length, 2);
         assert.equal(doc.querySelector(".example h2")?.textContent, "Ejemplo ilustrativo");
         for (const item of doc.querySelectorAll(".faq h3")) {
           const question = item.textContent;
@@ -140,7 +140,12 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
     })));
     const heroLinks = [...article.querySelectorAll(".hero a")].map((item) => [item.textContent, item.getAttribute("href")]);
     assert.deepEqual(heroLinks, [["Solicitar una demo", LANDING_INTERNAL_LINKS.solicitarDemo], ["Probá gratis 15 días", trialUrl]]);
-    assert.equal(doc.querySelectorAll("a.cta").length, 1);
+    for (const selector of [".site-header a.cta", ".demo a.cta"]) {
+      const cta = doc.querySelector(selector);
+      assert.equal(cta?.textContent, "Solicitar una demo");
+      assert.equal(cta?.getAttribute("href"), LANDING_INTERNAL_LINKS.solicitarDemo);
+    }
+    assert.equal(article.querySelector(".demo h2")?.textContent, "Probá este flujo con un servicio tuyo");
     assert.equal(article.querySelector('p a[href="/soluciones/planificacion-de-turnos-y-servicios/"]')?.textContent, "planificá las visitas con turnos y servicios");
     assert.equal(article.querySelector('p a[href="/soluciones/gestion-de-ausencias-y-reemplazos/"]')?.textContent, "si falta un técnico, evaluá un reemplazo");
   });

@@ -26,7 +26,6 @@ export function useCompanySettings(
     queryKey: companySettingsQueryKey(companyId),
     queryFn: () => getCompanySettings(),
     enabled,
-    retry: 1,
     ...queryOptions,
   });
 }

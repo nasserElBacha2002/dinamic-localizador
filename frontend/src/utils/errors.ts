@@ -4,12 +4,20 @@ import type { ApiErrorBody } from "../types/api";
 export class ApiError extends Error {
   readonly code: string;
   readonly status?: number;
+  /** `error.details` del body del backend, si vino (p. ej. eligibleCount en 409). */
+  readonly details?: Record<string, unknown>;
 
-  constructor(message: string, code: string, status?: number) {
+  constructor(
+    message: string,
+    code: string,
+    status?: number,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -97,7 +105,15 @@ export function parseApiError(error: unknown): ApiError {
     }
     const code = error.response.data?.error?.code ?? "UNKNOWN_ERROR";
     const message = error.response.data?.error?.message ?? error.message;
-    return new ApiError(message, code, error.response.status);
+    const details = error.response.data?.error?.details;
+    return new ApiError(
+      message,
+      code,
+      error.response.status,
+      details !== null && typeof details === "object" && !Array.isArray(details)
+        ? details
+        : undefined,
+    );
   }
 
   if (error instanceof Error) {

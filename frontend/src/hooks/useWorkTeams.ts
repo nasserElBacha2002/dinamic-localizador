@@ -32,7 +32,6 @@ export function useWorkTeams(filters: WorkTeamFilters, extraEnabled = true) {
     queryKey: workTeamKeys.list(companyId, filters),
     queryFn: () => getWorkTeams(filters),
     enabled,
-    retry: 1,
   });
 
   return { ...query, companyId, isCompanyLoading };

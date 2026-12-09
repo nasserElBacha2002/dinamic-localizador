@@ -77,7 +77,10 @@ describeDatabaseIntegration("absence approve with insufficient balance", () => {
       categoryId: null,
     });
 
-    const year = Number((await resolveCompanyTodayIso(companyId)).slice(0, 4));
+    const today = await resolveCompanyTodayIso(companyId);
+    const startDate = addDaysToDateIso(today, 20);
+    const endDate = addDaysToDateIso(today, 70);
+    const year = Number(startDate.slice(0, 4));
     await absenceBalanceRepository.upsert(companyId, {
       employeeId: employee.id,
       absenceTypeId: vacation.id,
@@ -85,9 +88,6 @@ describeDatabaseIntegration("absence approve with insufficient balance", () => {
       totalDays: 0,
     });
 
-    const today = await resolveCompanyTodayIso(companyId);
-    const startDate = addDaysToDateIso(today, 20);
-    const endDate = addDaysToDateIso(today, 70);
     const createdRequest = await absenceRequestService.createFromAdmin(
       companyId,
       {
@@ -181,7 +181,12 @@ describeDatabaseIntegration("absence approve with insufficient balance", () => {
       categoryId: null,
     });
 
-    const year = Number((await resolveCompanyTodayIso(companyId)).slice(0, 4));
+    const today = await resolveCompanyTodayIso(companyId);
+    const startDate = addDaysToDateIso(today, 25);
+    const endDate = addDaysToDateIso(today, 26);
+    // El saldo se valida por año de inicio de la ausencia (getAbsenceRequestYear),
+    // que puede ser el año siguiente si hoy + 25 cruza el 31/12.
+    const year = Number(startDate.slice(0, 4));
     await absenceBalanceRepository.upsert(companyId, {
       employeeId: employee.id,
       absenceTypeId: vacation.id,
@@ -189,9 +194,6 @@ describeDatabaseIntegration("absence approve with insufficient balance", () => {
       totalDays: 20,
     });
 
-    const today = await resolveCompanyTodayIso(companyId);
-    const startDate = addDaysToDateIso(today, 25);
-    const endDate = addDaysToDateIso(today, 26);
     const createdRequest = await absenceRequestService.createFromAdmin(
       companyId,
       {

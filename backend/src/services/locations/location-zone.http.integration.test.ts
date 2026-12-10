@@ -32,6 +32,8 @@ describeDatabaseIntegration("location zones HTTP API + residence privacy", () =>
   let supervisorEmail = "";
   let readOnlyUserId = "";
   let readOnlyEmail = "";
+  let ownerBUserId = "";
+  let ownerBEmail = "";
 
   before(async () => {
     setupUnitTestEnv();
@@ -71,6 +73,13 @@ describeDatabaseIntegration("location zones HTTP API + residence privacy", () =>
       passwordHash,
       role: "ADMIN",
     });
+    ownerBEmail = `zone-http-owner-b-${suffix}@integration.test`;
+    const ownerB = await userRepository.create({
+      name: "Owner B",
+      email: ownerBEmail,
+      passwordHash,
+      role: "ADMIN",
+    });
     const supervisor = await userRepository.create({
       name: "Supervisor Zone",
       email: `zone-http-sup-${suffix}@integration.test`,
@@ -83,8 +92,9 @@ describeDatabaseIntegration("location zones HTTP API + residence privacy", () =>
       passwordHash,
       role: "ADMIN",
     });
-    createdUserIds.push(owner.id, supervisor.id, readOnly.id);
+    createdUserIds.push(owner.id, ownerB.id, supervisor.id, readOnly.id);
     ownerUserId = owner.id;
+    ownerBUserId = ownerB.id;
     supervisorUserId = supervisor.id;
     supervisorEmail = supervisor.email;
     readOnlyUserId = readOnly.id;
@@ -93,6 +103,12 @@ describeDatabaseIntegration("location zones HTTP API + residence privacy", () =>
     await userCompanyMembershipRepository.create({
       userId: owner.id,
       companyId: companyAId,
+      role: "OWNER",
+      status: "ACTIVE",
+    });
+    await userCompanyMembershipRepository.create({
+      userId: ownerB.id,
+      companyId: companyBId,
       role: "OWNER",
       status: "ACTIVE",
     });
@@ -136,6 +152,8 @@ describeDatabaseIntegration("location zones HTTP API + residence privacy", () =>
 
   const ownerToken = () =>
     signTestToken({ userId: ownerUserId, email: ownerEmail, role: "ADMIN" });
+  const ownerBToken = () =>
+    signTestToken({ userId: ownerBUserId, email: ownerBEmail, role: "ADMIN" });
   const supervisorToken = () =>
     signTestToken({ userId: supervisorUserId, email: supervisorEmail, role: "ADMIN" });
   const readOnlyToken = () =>
@@ -321,7 +339,7 @@ describeDatabaseIntegration("location zones HTTP API + residence privacy", () =>
     const listB = await apiRequest(
       baseUrl,
       `${pathFor(companyBId)}?view=options&includeInactive=true`,
-      { token: ownerToken() },
+      { token: ownerBToken() },
     );
     assert.equal(listB.status, 200);
     assert.equal(

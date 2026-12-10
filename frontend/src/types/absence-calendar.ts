@@ -29,6 +29,14 @@ export type CompanyWorkCalendar = {
   weekdays: CompanyWorkCalendarWeekday[];
 };
 
+/** GET absence-calendars/default (audit fields omitted on the wire). */
+export type DefaultCompanyWorkCalendar = Omit<
+  CompanyWorkCalendar,
+  "createdAt" | "updatedAt"
+> & {
+  weekdays: Omit<CompanyWorkCalendarWeekday, "createdAt" | "updatedAt">[];
+};
+
 export type CompanyCalendarDate = {
   id: string;
   companyId: string;

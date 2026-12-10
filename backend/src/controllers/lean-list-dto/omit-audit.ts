@@ -2,27 +2,19 @@ export const AUDIT_FIELD_NAMES = ["createdAt", "updatedAt", "createdBy", "update
 
 export type AuditFieldName = (typeof AUDIT_FIELD_NAMES)[number];
 
-type PreserveOptions<T extends object, P extends readonly AuditFieldName[]> = {
-  preserve?: P;
+export type OmitAuditOptions = {
+  readonly preserve?: readonly AuditFieldName[];
 };
 
-export type OmitAuditResult<
-  T extends object,
-  P extends readonly AuditFieldName[],
-> = Omit<T, Exclude<AuditFieldName, P[number]>>;
-
-/**
- * Shallow copy that drops top-level audit keys present on `source`.
- * Does not mutate `source` and does not walk nested objects.
- * Use `preserve` to keep specific audit fields on this response.
- */
+export function omitAudit<T extends object>(source: T): Omit<T, AuditFieldName>;
 export function omitAudit<
   T extends object,
-  const P extends readonly AuditFieldName[] = [],
->(
+  const P extends readonly AuditFieldName[],
+>(source: T, options: { preserve: P }): Omit<T, Exclude<AuditFieldName, P[number]>>;
+export function omitAudit<T extends object>(
   source: T,
-  options?: PreserveOptions<T, P>,
-): OmitAuditResult<T, P> {
+  options?: OmitAuditOptions,
+): Omit<T, AuditFieldName> {
   const preserve = new Set<AuditFieldName>(options?.preserve ?? []);
   const result: Record<string, unknown> = {};
 
@@ -34,5 +26,5 @@ export function omitAudit<
     result[key] = value;
   }
 
-  return result as OmitAuditResult<T, P>;
+  return result as Omit<T, AuditFieldName>;
 }

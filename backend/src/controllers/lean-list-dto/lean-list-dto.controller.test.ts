@@ -7,9 +7,16 @@ import type { EmployeeCategory } from "../../types/employee-category";
 import { companyModuleService } from "../../services/companies/company-module.service";
 import { clientService } from "../../services/client.service";
 import { employeeCategoryService } from "../../services/employees/employee-category.service";
+import { absenceCalendarController } from "../absence-calendar.controller";
+import { absenceRequestController } from "../absence-request.controller";
+import { absenceTypeController } from "../absence-type.controller";
 import { companyController } from "../company.controller";
 import { clientController } from "../client.controller";
 import { employeeCategoryController } from "../employee-category.controller";
+import { absenceCalendarService } from "../../services/absence/absence-calendar.service";
+import { absenceTypeRepository } from "../../repositories/absence/absence-type.repository";
+import { absenceTypeService } from "../../services/absence/absence-type.service";
+import type { CompanyWorkCalendar } from "../../types/absence-calendar";
 import { AUDIT_FIELD_NAMES } from "./omit-audit";
 
 const companyId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -18,6 +25,9 @@ const mockResponse = (): { res: Response; readBody: () => unknown; readStatus: (
   let statusCode = 0;
   let body: unknown = null;
   const res = {
+    setHeader() {
+      return this;
+    },
     status(code: number) {
       statusCode = code;
       return this;
@@ -44,7 +54,7 @@ const assertAuditFieldsAbsent = (row: Record<string, unknown>, label: string) =>
   }
 };
 
-describe("lean list DTO HTTP responses (C-09, C-13, C-15)", () => {
+describe("lean list DTO controllers (unit)", () => {
   afterEach(() => {
     mock.restoreAll();
   });
@@ -270,5 +280,84 @@ describe("lean list DTO HTTP responses (C-09, C-13, C-15)", () => {
       assert.equal(patchBody.updatedAt, updated.updatedAt);
       assert.equal(patchBody.isActive, false);
     });
+  });
+
+  describe("subfase 3 (C-03, C-04, C-12)", () => {
+    it("C-03 getDefault omits audit on calendar and weekdays", async () => {
+      const calendar: CompanyWorkCalendar = {
+        id: "cal-1",
+        companyId,
+        name: "Default",
+        isDefault: true,
+        timezone: "America/Argentina/Buenos_Aires",
+        isActive: true,
+        version: 2,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-02T00:00:00.000Z",
+        weekdays: [
+          {
+            id: "wd-1",
+            companyId,
+            calendarId: "cal-1",
+            dayOfWeek: 1,
+            isWorkingDay: true,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-02T00:00:00.000Z",
+          },
+        ],
+      };
+      mock.method(absenceCalendarService, "getDefaultCalendar", async () => calendar);
+      const { res, readBody } = mockResponse();
+      await absenceCalendarController.getDefault(baseReq(), res);
+      const data = (readBody() as { data: Record<string, unknown> }).data;
+      assert.equal(data.version, 2);
+      assert.equal("createdAt" in data, false);
+      const weekdays = data.weekdays as Array<Record<string, unknown>>;
+      assert.equal("createdAt" in weekdays[0]!, false);
+    });
+
+    it("C-04 listTypes is lean and PATCH keeps audit", async () => {
+      const types = [
+        {
+          id: "type-1",
+          code: "VACATION",
+          name: "Vacaciones",
+          description: null,
+          requiresApproval: true,
+          requiresAttachment: false,
+          attachmentPolicy: "OPTIONAL" as const,
+          deductsBalance: true,
+          allowsHalfDay: true,
+          dayCountingMode: "BUSINESS_DAYS" as const,
+          calendarId: null,
+          isActive: true,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-02T00:00:00.000Z",
+        },
+      ];
+      mock.method(absenceTypeRepository, "listAll", async () => types);
+      const listRes = mockResponse();
+      await absenceRequestController.listTypes(
+        { ...baseReq(), validatedQuery: { activeOnly: true } } as unknown as Request,
+        listRes.res,
+      );
+      const row = (listRes.readBody() as { data: Array<Record<string, unknown>> }).data[0]!;
+      assert.equal(row.code, "VACATION");
+      assert.equal("createdAt" in row, false);
+
+      mock.method(absenceTypeService, "update", async () => types[0]!);
+      const patchRes = mockResponse();
+      await absenceTypeController.update(
+        {
+          ...baseReq(),
+          params: { id: "type-1" },
+          body: { description: "Updated" },
+        } as unknown as Request,
+        patchRes.res,
+      );
+      const patched = (patchRes.readBody() as { data: { createdAt: string } }).data;
+      assert.equal(patched.createdAt, types[0]!.createdAt);
+    });
+
   });
 });

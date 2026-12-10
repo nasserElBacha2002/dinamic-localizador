@@ -43,6 +43,9 @@ export interface AbsenceType {
   isActive: boolean;
 }
 
+/** GET /absence-types list rows (matches AbsenceType; no audit on wire). */
+export type AbsenceTypeListItem = AbsenceType;
+
 /** Safe DTO — never includes bucket, objectKey, or checksum. */
 export interface AbsenceRequestAttachmentDto {
   id: string;
@@ -106,7 +109,19 @@ export interface AbsenceRequestEvent {
   performerName?: string | null;
 }
 
-export interface AbsenceRequestListItem extends AbsenceRequest {
+/** GET absence-requests list (C-14); detail uses {@link AbsenceRequestDetail}. */
+export interface AbsenceRequestListItem {
+  id: string;
+  employeeId: string;
+  absenceTypeId: string;
+  startDate: string;
+  endDate: string;
+  startPeriod: AbsenceDayPeriod;
+  endPeriod: AbsenceDayPeriod;
+  totalDays: number;
+  status: AbsenceRequestStatus;
+  requestedVia: AbsenceRequestedVia;
+  createdAt: string;
   employee: {
     id: string;
     name: string;
@@ -131,7 +146,10 @@ export interface AffectedOperationWarning {
   status: OperationStatus;
 }
 
-export interface AbsenceRequestDetail extends AbsenceRequestListItem {
+export interface AbsenceRequestDetail extends AbsenceRequest {
+  employee: AbsenceRequestListItem["employee"];
+  absenceType: AbsenceRequestListItem["absenceType"];
+  reviewerName?: string | null;
   events: AbsenceRequestEvent[];
   affectedOperations: AffectedOperationWarning[];
   balanceImpact?: AbsenceBalanceImpact | null;

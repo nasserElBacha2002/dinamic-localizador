@@ -1,14 +1,32 @@
 import type { PaginationMeta } from "./api";
 import type { AssignmentConfirmationStatus } from "./assignment-confirmation";
-import type { AttendanceRecord, OperationalStatus } from "./attendance";
+import type { AttendanceRegistrationSource, OperationalStatus } from "./attendance";
+import type { EmployeeType } from "../constants/employee-types";
 import type { Employee } from "./employee";
-import type { Operation } from "./operation";
-import type { Service } from "./service";
+
+/** Workforce table attendance slice (GET attendance-summary C-02). */
+export type OperationAttendanceSummaryAttendance = {
+  id: string;
+  employeeWorkdayId?: string | null;
+  receivedAt: string | null;
+  checkoutAt: string | null;
+  arrivalSource: AttendanceRegistrationSource | null;
+  checkoutSource: AttendanceRegistrationSource | null;
+  punctualityStatus: import("./attendance").PunctualityStatus;
+  validationStatus: import("./attendance").ValidationStatus;
+  locationStatus: import("./attendance").LocationStatus;
+  checkoutStatus: import("./attendance").CheckoutStatus | null;
+  extraWorkedMinutes: number | null;
+  earlyDepartureMinutes: number | null;
+  reviewedAt: string | null;
+};
 
 export interface OperationAttendanceSummaryEmployee {
   assignmentId: string;
-  employee: Employee;
-  attendance: AttendanceRecord | null;
+  employee: Pick<Employee, "id" | "name" | "phoneNumber" | "employeeType" | "active"> & {
+    employeeType: EmployeeType;
+  };
+  attendance: OperationAttendanceSummaryAttendance | null;
   operationalStatus: OperationalStatus;
   confirmationStatus: AssignmentConfirmationStatus;
   confirmedAt: string | null;
@@ -27,21 +45,8 @@ export interface OperationAttendanceSummaryEmployee {
   }>;
 }
 
+/** GET operations/:id/attendance-summary (lean list payload). */
 export interface OperationAttendanceSummaryResponse {
-  operation: Operation & { service: Service };
-  operationWorkdayId: string | null;
-  workDate: string | null;
-  summary: {
-    assigned: number;
-    checkedIn: number;
-    valid: number;
-    pendingReview: number;
-    rejected: number;
-    withoutCheckIn: number;
-    confirmedEmployees: number;
-    pendingConfirmationEmployees: number;
-    unavailableEmployees: number;
-  };
   employees: OperationAttendanceSummaryEmployee[];
   meta: PaginationMeta;
 }

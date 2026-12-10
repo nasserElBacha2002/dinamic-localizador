@@ -13,14 +13,23 @@ export interface WorkTeam {
   usageCount?: number;
 }
 
+export type WorkTeamMemberEmployeeSummary = NonNullable<WorkTeamMember["employee"]>;
+
 export interface WorkTeamMember {
   workTeamId: string;
   employeeId: string;
-  createdAt: string;
-  employee?: Employee;
+  /** Omitted on GET work-teams/:id (C-07). */
+  createdAt?: string;
+  employee?: Pick<
+    Employee,
+    "id" | "name" | "phoneNumber" | "employeeType" | "active" | "documentNumber" | "categoryId"
+  >;
 }
 
-export interface WorkTeamDetail extends WorkTeam {
+/** GET work-teams/:id — audit trimmed; updatedAt and assignmentVersion preserved. */
+export interface WorkTeamDetail extends Omit<WorkTeam, "createdAt" | "normalizedName"> {
+  createdAt?: string;
+  normalizedName?: string;
   members: WorkTeamMember[];
 }
 

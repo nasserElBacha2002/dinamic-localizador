@@ -47,9 +47,12 @@ export interface OperationEmployeeAssignment {
   employeeId: string;
   validFrom: string;
   validUntil: string | null;
-  assignedAt: string;
-  createdAt: string;
-  updatedAt: string;
+  /** Omitted on GET operations/:id/employees list (C-06). */
+  assignedAt?: string;
+  /** Omitted on GET operations/:id/employees list (C-06). */
+  createdAt?: string;
+  /** Omitted on GET operations/:id/employees list (C-06). */
+  updatedAt?: string;
   cancelledAt?: string | null;
   lifecycleState?: AssignmentLifecycleState;
   assignmentOrigin?: "MANUAL" | "WORK_TEAM" | "SYSTEM" | "COVERAGE";

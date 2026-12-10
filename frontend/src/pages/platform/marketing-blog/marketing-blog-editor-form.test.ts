@@ -11,9 +11,12 @@ import {
   reduceMarketingBlogEditorSession,
   revisionToMarketingBlogContent,
   emptyMarketingBlogEditorSession,
+  normalizeMarketingBlogContentInput,
+  resolveDisplayedContent,
   sanitizeMarketingBlogInspectedSnapshot,
   shouldMarkRemoteConflictWhileDirty,
 } from "./marketing-blog-editor-form";
+import { renderSanitizedMarkdownPreview } from "../../../utils/sanitize-markdown-preview";
 import {
   canApproveAndPublish,
   canSaveDraft,
@@ -58,6 +61,62 @@ const article = (status: MarketingBlogArticle["publicationStatus"] = "DRAFT"): M
   }) as MarketingBlogArticle;
 
 describe("marketing blog editor form sync", () => {
+  it("keeps markdown preview safe after meta-only edit when dirty content carries null bodyMarkdown", () => {
+    const pending = revision({
+      id: "627482C4-57CF-4B82-BCDE-77F0400A4FA9",
+      contentSha256: `1f5b6239${"a".repeat(56)}`,
+      title: "Grupo de WhatsApp para coordinar limpieza: qué resuelve y qué no",
+      bodyMarkdown: "## Cuerpo vigente",
+    });
+    const context = {
+      serverForm: deriveFormStateFromArticleDetail({
+        article: article(),
+        pendingRevision: pending,
+        publishedRevision: null,
+      }),
+      pendingRevision: pending,
+      isMutationPending: false,
+    };
+  const afterMetaEdit = reduceMarketingBlogEditorSession(
+      emptyMarketingBlogEditorSession(),
+      {
+        type: "patch_content",
+        updater: (prev) => ({ ...prev, metaTitle: "WhatsApp para coordinar limpieza" }),
+      },
+      context,
+    );
+    const corrupted = {
+      ...afterMetaEdit,
+      dirtyContent: {
+        ...afterMetaEdit.dirtyContent!,
+        bodyMarkdown: null as unknown as string,
+      },
+    };
+    const displayed = resolveDisplayedContent(corrupted, context.serverForm);
+    assert.equal(displayed.bodyMarkdown, "");
+    assert.doesNotThrow(() => renderSanitizedMarkdownPreview(displayed.bodyMarkdown));
+    assert.equal(displayed.metaTitle, "WhatsApp para coordinar limpieza");
+  });
+
+  it("matches inspected revision hash case-insensitively against live pending", () => {
+    const pending = revision({ contentSha256: sha(3).toUpperCase() });
+    const inspected = createInspectedSnapshotFromRevision(pending);
+    assert.equal(livePendingMatchesInspected(pending, inspected), true);
+  });
+
+  it("normalizes non-string meta title into render-safe text for SEO helpers", () => {
+    const normalized = normalizeMarketingBlogContentInput({
+      title: "Título",
+      summary: null,
+      bodyMarkdown: "",
+      heroImageObjectKey: null,
+      heroImageAlt: null,
+      metaTitle: 12 as unknown as string,
+      metaDescription: null,
+    });
+    assert.equal(normalized.metaTitle, "12");
+  });
+
   it("coerces null title and bodyMarkdown from revision rows into editable strings", () => {
     const mapped = revisionToMarketingBlogContent(
       revision({ title: null as unknown as string, bodyMarkdown: null as unknown as string }),

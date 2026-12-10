@@ -79,7 +79,128 @@ afterEach(() => {
   mock.restoreAll();
 });
 
+function mockMarketingBlogEditorHooks(detailData: {
+  article: MarketingBlogArticle;
+  pendingRevision: MarketingBlogRevision;
+  publishedRevision: MarketingBlogRevision | null;
+}) {
+  mock.module("../../../hooks/useMarketingBlog", {
+    namedExports: {
+      useMarketingBlogCapabilities: () => ({
+        data: { isPublisher: true },
+        isLoading: false,
+      }),
+      useMarketingBlogArticle: () => ({
+        data: detailData,
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: async () => ({ data: detailData, isError: false, error: null }),
+      }),
+      useMarketingBlogActionLogs: () => ({
+        data: { items: [], total: 0 },
+        isLoading: false,
+      }),
+      useMarketingBlogRevisions: () => ({
+        data: { items: detailData.publishedRevision ? [detailData.publishedRevision] : [], total: 1 },
+        isLoading: false,
+      }),
+      useMarketingBlogMutations: () => ({
+        createDraft: { isPending: false, mutateAsync: async () => ({}) },
+        updateDraft: { isPending: false, mutateAsync: async () => ({}) },
+        uploadMedia: { isPending: false, mutateAsync: async () => ({ objectKey: "k" }) },
+        startDraft: { isPending: false, mutateAsync: async () => ({}) },
+        submitReview: { isPending: false, mutateAsync: async () => ({}) },
+        requestChanges: { isPending: false, mutateAsync: async () => ({}) },
+        approve: { isPending: false, mutateAsync: async () => ({}) },
+        unpublish: { isPending: false, mutateAsync: async () => ({}) },
+        archive: { isPending: false, mutateAsync: async () => ({}) },
+      }),
+    },
+  });
+}
+
 describe("MarketingBlogArticleEditorPage", () => {
+  it("pasting Meta título on a draft with revisionId and contentSha256 present does not hit the editor fallback", async () => {
+    const validSha = `1f5b6239${"a".repeat(56)}`;
+    const pendingRevision = revision({
+      id: "627482C4-57CF-4B82-BCDE-77F0400A4FA9",
+      revisionNumber: 2,
+      workflowStatus: "DRAFT",
+      title: "Grupo de WhatsApp para coordinar limpieza: qué resuelve y qué no",
+      bodyMarkdown: "## Cuerpo del borrador",
+      contentSha256: validSha,
+      metaTitle: null,
+      metaDescription: null,
+    });
+    const detailData = {
+      article: {
+        ...articleRow,
+        pendingRevisionId: pendingRevision.id,
+      },
+      pendingRevision,
+      publishedRevision,
+    };
+
+    mockMarketingBlogEditorHooks(detailData);
+
+    const { renderPage, clearActiveTestQueryClients } = await import("../../../test/render-page");
+    const { MarketingBlogArticleEditorPage } = await import("./MarketingBlogArticleEditorPage");
+
+    const platformAdminAuth = {
+      user: {
+        id: "user-1",
+        email: "admin@example.com",
+        name: "Admin",
+        role: "ADMIN",
+        isPlatformAdmin: true,
+      },
+      token: "token",
+      isLoading: false,
+      isAuthenticated: true,
+      login: async () => ({
+        requiresTwoFactor: false,
+        token: "token",
+        user: {
+          id: "user-1",
+          email: "admin@example.com",
+          name: "Admin",
+          role: "ADMIN",
+          isPlatformAdmin: true,
+        },
+      }),
+      completeTwoFactorLogin: () => undefined,
+      logout: () => undefined,
+    };
+
+    const view = renderPage(
+      <Routes>
+        <Route
+          path="/platform/marketing/blog/articles/:articleId"
+          element={<MarketingBlogArticleEditorPage />}
+        />
+      </Routes>,
+      {
+        initialEntries: ["/platform/marketing/blog/articles/art-1"],
+        auth: platformAdminAuth,
+      },
+    );
+
+    assert.match(document.body.textContent ?? "", /627482C4/);
+    assert.match(document.body.textContent ?? "", /1f5b6239/);
+
+    const metaTitleInput = view.getByLabelText("Meta título") as HTMLInputElement;
+    fireEvent.change(metaTitleInput, { target: { value: "WhatsApp para coordinar limpieza" } });
+    await waitFor(() => {
+      assert.equal(metaTitleInput.value, "WhatsApp para coordinar limpieza");
+      assert.equal(view.queryByText("No se pudo mostrar el editor"), null);
+      assert.ok(view.getByLabelText("Meta título"));
+      assert.match(document.body.textContent ?? "", /\/60 caracteres/);
+    });
+
+    clearActiveTestQueryClients();
+  });
+
   it("typing Meta título or Meta descripción on a v2 draft does not unmount the editor and updates the SEO counter", async () => {
     const detailData = {
       article: articleRow,
@@ -87,40 +208,7 @@ describe("MarketingBlogArticleEditorPage", () => {
       publishedRevision,
     };
 
-    mock.module("../../../hooks/useMarketingBlog", {
-      namedExports: {
-        useMarketingBlogCapabilities: () => ({
-          data: { isPublisher: true },
-          isLoading: false,
-        }),
-        useMarketingBlogArticle: () => ({
-          data: detailData,
-          isLoading: false,
-          isError: false,
-          error: null,
-          refetch: async () => ({ data: detailData, isError: false, error: null }),
-        }),
-        useMarketingBlogActionLogs: () => ({
-          data: { items: [], total: 0 },
-          isLoading: false,
-        }),
-        useMarketingBlogRevisions: () => ({
-          data: { items: [publishedRevision], total: 1 },
-          isLoading: false,
-        }),
-        useMarketingBlogMutations: () => ({
-          createDraft: { isPending: false, mutateAsync: async () => ({}) },
-          updateDraft: { isPending: false, mutateAsync: async () => ({}) },
-          uploadMedia: { isPending: false, mutateAsync: async () => ({ objectKey: "k" }) },
-          startDraft: { isPending: false, mutateAsync: async () => ({}) },
-          submitReview: { isPending: false, mutateAsync: async () => ({}) },
-          requestChanges: { isPending: false, mutateAsync: async () => ({}) },
-          approve: { isPending: false, mutateAsync: async () => ({}) },
-          unpublish: { isPending: false, mutateAsync: async () => ({}) },
-          archive: { isPending: false, mutateAsync: async () => ({}) },
-        }),
-      },
-    });
+    mockMarketingBlogEditorHooks(detailData);
 
     const { renderPage, clearActiveTestQueryClients } = await import("../../../test/render-page");
     const { MarketingBlogArticleEditorPage } = await import("./MarketingBlogArticleEditorPage");

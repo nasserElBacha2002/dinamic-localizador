@@ -41,10 +41,46 @@ export const emptyMarketingBlogContent = (): MarketingBlogContentInput => ({
   metaDescription: null,
 });
 
+function coerceOptionalEditorText(value: unknown): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === "string") {
+    return value.length === 0 ? null : value;
+  }
+  const text = String(value);
+  return text.length === 0 ? null : text;
+}
+
+function coerceRequiredText(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (value === null || value === undefined) {
+    return "";
+  }
+  return String(value);
+}
+
+/** Canonical editor content shape: safe for inputs, preview markdown, and save payloads. */
+export function normalizeMarketingBlogContentInput(
+  content: MarketingBlogContentInput,
+): MarketingBlogContentInput {
+  return {
+    title: coerceRequiredText(content.title),
+    summary: content.summary === null || content.summary === undefined ? null : String(content.summary),
+    bodyMarkdown: coerceRequiredText(content.bodyMarkdown),
+    heroImageObjectKey: coerceOptionalEditorText(content.heroImageObjectKey),
+    heroImageAlt: coerceOptionalEditorText(content.heroImageAlt),
+    metaTitle: coerceOptionalEditorText(content.metaTitle),
+    metaDescription: coerceOptionalEditorText(content.metaDescription),
+  };
+}
+
 export function revisionToMarketingBlogContent(
   revision: MarketingBlogRevision,
 ): MarketingBlogContentInput {
-  return {
+  return normalizeMarketingBlogContentInput({
     title: revision.title ?? "",
     summary: revision.summary,
     bodyMarkdown: revision.bodyMarkdown ?? "",
@@ -52,7 +88,7 @@ export function revisionToMarketingBlogContent(
     heroImageAlt: revision.heroImageAlt,
     metaTitle: revision.metaTitle,
     metaDescription: revision.metaDescription,
-  };
+  });
 }
 
 function coerceInspectableRevisionField(value: unknown): string {
@@ -75,7 +111,7 @@ export function sanitizeMarketingBlogInspectedSnapshot(
   return {
     revisionId: coerceInspectableRevisionField(input.revisionId),
     contentSha256: coerceInspectableRevisionField(input.contentSha256).toLowerCase(),
-    content: input.content,
+    content: normalizeMarketingBlogContentInput(input.content),
     workflowStatus: input.workflowStatus,
   };
 }
@@ -112,8 +148,8 @@ export function freezeInspectedSnapshotForLocalEdit(input: {
   return {
     revisionId: fromServer.revisionId || fromPending.revisionId,
     contentSha256: fromServer.contentSha256 || fromPending.contentSha256,
-    content: fromServer.content,
-    workflowStatus: fromServer.workflowStatus,
+    content: fromPending?.content ?? fromServer.content,
+    workflowStatus: fromPending?.workflowStatus ?? fromServer.workflowStatus,
   };
 }
 
@@ -126,7 +162,8 @@ export function livePendingMatchesInspected(
   }
   return (
     livePending.id === inspected.revisionId &&
-    livePending.contentSha256 === inspected.contentSha256
+    coerceInspectableRevisionField(livePending.contentSha256).toLowerCase() ===
+      inspected.contentSha256.trim().toLowerCase()
   );
 }
 
@@ -165,7 +202,9 @@ export function livePendingMatchesFrozenDraft(
     return false;
   }
   return (
-    livePending.id === frozen.revisionId && livePending.contentSha256 === frozen.contentSha256
+    livePending.id === frozen.revisionId &&
+    coerceInspectableRevisionField(livePending.contentSha256).toLowerCase() ===
+      coerceInspectableRevisionField(frozen.contentSha256).toLowerCase()
   );
 }
 
@@ -314,9 +353,9 @@ export function resolveDisplayedContent(
 ): MarketingBlogContentInput {
   const historical = resolveHistoricalDisplayContent(session);
   if (historical) {
-    return historical;
+    return normalizeMarketingBlogContentInput(historical);
   }
-  return resolveLiveEditContent(session, serverForm);
+  return normalizeMarketingBlogContentInput(resolveLiveEditContent(session, serverForm));
 }
 
 export function resolveLocalEditDirty(session: MarketingBlogEditorSessionState): boolean {
@@ -412,12 +451,12 @@ export function reduceMarketingBlogEditorSession(
             serverInspected: context.serverForm?.inspected,
             pendingRevision: context.pendingRevision,
           }),
-          dirtyContent: action.updater(base),
+          dirtyContent: normalizeMarketingBlogContentInput(action.updater(base)),
         };
       }
       return {
         ...session,
-        dirtyContent: action.updater(session.dirtyContent),
+        dirtyContent: normalizeMarketingBlogContentInput(action.updater(session.dirtyContent)),
       };
     }
     case "reload_success":

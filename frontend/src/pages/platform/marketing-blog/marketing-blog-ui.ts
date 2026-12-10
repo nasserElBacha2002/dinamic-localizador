@@ -20,6 +20,15 @@ export const workflowStatusLabel: Record<MarketingBlogWorkflowStatus, string> = 
   APPROVED: "Aprobado",
 };
 
+export function marketingBlogWorkflowStatusLabel(
+  status: MarketingBlogWorkflowStatus | null | undefined,
+): string {
+  if (!status) {
+    return "—";
+  }
+  return workflowStatusLabel[status] ?? String(status);
+}
+
 /** Short revision id or content hash prefix for inspect cards; neutral when missing. */
 export function formatMarketingBlogInspectableToken(
   value: string | null | undefined,

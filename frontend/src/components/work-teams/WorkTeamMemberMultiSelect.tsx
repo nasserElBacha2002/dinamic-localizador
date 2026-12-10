@@ -2,6 +2,7 @@ import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { useEffect, useMemo, useState } from "react";
 import { getEmployeeById } from "../../api/employees.api";
 import type { Employee } from "../../types/employee";
+import type { WorkTeamMemberEmployeeSummary } from "../../types/work-team";
 import {
   buildEmployeeByIdMap,
   getMissingSelectedEmployeeIds,
@@ -12,7 +13,7 @@ import { EmployeeSearchAutocomplete } from "../employees/EmployeeSearchAutocompl
 interface WorkTeamMemberMultiSelectProps {
   selectedEmployeeIds: string[];
   onChange: (employeeIds: string[]) => void;
-  existingMembers?: Employee[];
+  existingMembers?: WorkTeamMemberEmployeeSummary[];
   allowCreate?: boolean;
 }
 

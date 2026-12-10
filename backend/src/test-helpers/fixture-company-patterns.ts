@@ -100,6 +100,7 @@ export const FIXTURE_COMPANY_NAME_PREFIXES = [
   "MigHist ",
   "Mode flip ",
   "Last Owner Concurrent ",
+  "Lean DTO HTTP ",
   "Legacy Only Co",
   "Lifecycle ",
   "Lifecycle Iso ",

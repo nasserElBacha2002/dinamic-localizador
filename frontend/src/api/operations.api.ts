@@ -4,6 +4,7 @@ import type {
   Operation,
   OperationDetail,
   OperationEmployeeAssignment,
+  OperationEmployeeAssignmentListItem,
   OperationFilters,
   OperationWithService,
   UpdateOperationInput,
@@ -79,8 +80,10 @@ export async function reactivateOperation(id: string): Promise<Operation> {
 
 export async function getOperationEmployees(
   operationId: string,
-): Promise<OperationEmployeeAssignment[]> {
-  const { data } = await scopedApiClient.get<SingleResponse<OperationEmployeeAssignment[]>>(
+): Promise<OperationEmployeeAssignmentListItem[]> {
+  const { data } = await scopedApiClient.get<
+    SingleResponse<OperationEmployeeAssignmentListItem[]>
+  >(
     operationAssignmentPath(operationId),
   );
   return data.data;

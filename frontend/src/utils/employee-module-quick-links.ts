@@ -8,7 +8,7 @@ import {
   buildEmployeePayrollReceiptsPath,
   buildEmployeeStatisticsPath,
 } from "./employee-module-links";
-import type { CompanyModule } from "../types/company-module";
+import type { CompanyModuleState } from "../types/company-module";
 
 export interface EmployeeModuleQuickLinkDef {
   accessKey: ModuleRouteAccessKey;
@@ -45,7 +45,7 @@ export function listEmployeeModuleQuickLinkCandidates(
 
 export function filterEmployeeModuleQuickLinks(
   employeeId: string,
-  modules: CompanyModule[] | undefined,
+  modules: CompanyModuleState[] | undefined,
   permissions: string[] | undefined,
 ): EmployeeModuleQuickLinkDef[] {
   return listEmployeeModuleQuickLinkCandidates(employeeId).filter((link) =>

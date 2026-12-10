@@ -1,4 +1,4 @@
-import type { CompanyModule } from "../../types/company-module";
+import type { CompanyModuleState } from "../../types/company-module";
 import {
   isAnyModuleEnabled,
   isModuleEnabled,
@@ -24,7 +24,7 @@ export interface EntityLinkAccessContext {
   isPlatformAdmin: boolean | undefined;
   modulesLoading: boolean;
   modulesError: boolean;
-  modules: CompanyModule[] | undefined;
+  modules: CompanyModuleState[] | undefined;
   permissionsLoading: boolean;
   permissions: readonly string[] | undefined;
 }

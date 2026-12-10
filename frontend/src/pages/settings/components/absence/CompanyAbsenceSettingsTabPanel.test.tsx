@@ -11,7 +11,7 @@ import React from "react";
 import type { CompanyAbsenceSetting } from "../../../../types/company-absence-settings";
 import type { CompanySettings } from "../../../../types/company-settings";
 import type { AbsenceAttachmentStorageHealth } from "../../../../types/absence";
-import type { CompanyWorkCalendar } from "../../../../types/absence-calendar";
+import type { DefaultCompanyWorkCalendar } from "../../../../types/absence-calendar";
 import {
   clearActiveTestQueryClients,
   renderPage,
@@ -42,7 +42,7 @@ const absenceSettings: CompanyAbsenceSetting[] = [
   },
 ];
 
-const calendar: CompanyWorkCalendar = {
+const calendar: DefaultCompanyWorkCalendar = {
   id: "cal-1",
   companyId: "co-1",
   name: "Calendario AR",
@@ -50,8 +50,6 @@ const calendar: CompanyWorkCalendar = {
   timezone: "America/Argentina/Buenos_Aires",
   isActive: true,
   version: 1,
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z",
   weekdays: [
     {
       id: "wd-1",
@@ -59,8 +57,6 @@ const calendar: CompanyWorkCalendar = {
       calendarId: "cal-1",
       dayOfWeek: 1,
       isWorkingDay: true,
-      createdAt: "",
-      updatedAt: "",
     },
   ],
 };

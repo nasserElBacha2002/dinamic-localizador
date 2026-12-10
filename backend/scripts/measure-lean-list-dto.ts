@@ -16,11 +16,14 @@ import {
   toAbsenceTypeListItem,
   toDefaultAbsenceCalendarListItem,
 } from "../src/controllers/lean-list-dto/absence-list-projections";
+import { DEFAULT_GENERIC_LOCATION_ZONE_SEEDS } from "../src/constants/default-location-zones";
 import {
   toClientListItem,
   toCompanyModuleListItem,
   toEmployeeCategoryListItem,
+  toLocationZoneOptionItem,
 } from "../src/controllers/lean-list-dto/list-projections";
+import type { CompanyLocationZoneView } from "../src/types/location-zone";
 import {
   toAbsenceRequestListLeanItem,
   toOperationAttendanceSummaryListResponse,
@@ -403,6 +406,42 @@ for (const count of [10, 25, 50] as const) {
     meta: requestsFull.meta,
   });
 }
+
+const locationZoneSeedsFixture = (): CompanyLocationZoneView[] =>
+  DEFAULT_GENERIC_LOCATION_ZONE_SEEDS.map((seed, index) => ({
+    id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
+    companyId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    associationId: `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`,
+    associationActive: true,
+    globalIsActive: true,
+    name: seed.name,
+    normalizedName: seed.name.toLowerCase(),
+    locality: seed.locality,
+    normalizedLocality: seed.locality.toLowerCase(),
+    centroidLatitude: -34.6,
+    centroidLongitude: -58.4,
+    geocodingStatus: "RESOLVED",
+    geocodingSource: "AUTO",
+    geocodedAt: "2026-01-01T12:00:00.000Z",
+    geocodingLastError: null,
+    isActive: true,
+    createdAt: "2026-01-01T12:00:00.000Z",
+    updatedAt: "2026-01-01T12:00:00.000Z",
+    assignedEmployeesCount: 3,
+  }));
+
+const zonesFull = { data: locationZoneSeedsFixture() };
+line("DIN-597 C-01 default list (76 zones)", zonesFull, {
+  data: zonesFull.data.map(toLocationZoneOptionItem),
+});
+
+console.log(
+  "DIN-597 HTTP request scenarios (mocked in frontend din-595-cache-metrics / useLocationZones.din-597):",
+);
+console.log("  formulario frío: 1x GET location-zones?view=options&includeInactive=true");
+console.log("  ajustes frío: 1x GET location-zones?includeInactive=true (full DTO)");
+console.log("  form + ajustes: 2 requests (una por variante de key)");
+console.log("  reapertura con staleTime vigente: 0 requests adicionales por variante");
 
 console.log("note: gzip_sim is zlib level 6, not nginx/production gzip_real");
 console.log("note: C-12 lean projection pending — service DTO already matches consumer fields");

@@ -163,6 +163,7 @@ export const STATISTICS_API_EXPORTS = [
 
 export const LOCATION_ZONES_API_EXPORTS = [
   "getLocationZones",
+  "getLocationZoneOptions",
   "searchLocationZones",
   "getLocationZonesGeocodingSummary",
   "createLocationZone",

@@ -271,4 +271,111 @@ describeDatabaseIntegration("location zones HTTP API + residence privacy", () =>
     });
     assert.equal(denied.status, 403);
   });
+
+  it("DIN-597: default list preserves geocoding fields; view=options returns lean rows", async () => {
+    const suffix = uniqueSuffix();
+    const createRes = await apiRequest(baseUrl, pathFor(companyAId), {
+      method: "POST",
+      token: ownerToken(),
+      body: { name: `Options View ${suffix}`, locality: "CABA" },
+    });
+    assert.equal(createRes.status, 201);
+    const zoneId = (createRes.body.data as { id: string }).id;
+
+    const fullRes = await apiRequest(baseUrl, `${pathFor(companyAId)}?includeInactive=true`, {
+      token: ownerToken(),
+    });
+    assert.equal(fullRes.status, 200);
+    const fullRow = (fullRes.body.data as Array<Record<string, unknown>>).find(
+      (row) => row.id === zoneId,
+    );
+    assert.ok(fullRow);
+    assert.ok("centroidLatitude" in (fullRow ?? {}));
+    assert.ok("geocodingStatus" in (fullRow ?? {}));
+
+    const optionsRes = await apiRequest(
+      baseUrl,
+      `${pathFor(companyAId)}?includeInactive=true&view=options`,
+      { token: ownerToken() },
+    );
+    assert.equal(optionsRes.status, 200);
+    const optionRow = (optionsRes.body.data as Array<Record<string, unknown>>).find(
+      (row) => row.id === zoneId,
+    );
+    assert.ok(optionRow);
+    assert.deepEqual(Object.keys(optionRow ?? {}).sort(), ["id", "isActive", "locality", "name"]);
+    assert.equal(optionRow?.isActive, true);
+  });
+
+  it("DIN-597: rejects invalid view query on list", async () => {
+    const invalid = await apiRequest(baseUrl, `${pathFor(companyAId)}?view=full`, {
+      token: ownerToken(),
+    });
+    assert.equal(invalid.status, 400);
+  });
+
+  it("DIN-597: options list remains tenant-isolated", async () => {
+    const zoneA = await locationZoneService.create(companyAId, "OWNER", {
+      name: `Options Tenant ${uniqueSuffix()}`,
+    });
+    const listB = await apiRequest(
+      baseUrl,
+      `${pathFor(companyBId)}?view=options&includeInactive=true`,
+      { token: ownerToken() },
+    );
+    assert.equal(listB.status, 200);
+    assert.equal(
+      (listB.body.data as Array<{ id: string }>).some((row) => row.id === zoneA.id),
+      false,
+    );
+  });
+
+  it("DIN-597: view=options denies SUPERVISOR like default list", async () => {
+    const denied = await apiRequest(baseUrl, `${pathFor(companyAId)}?view=options`, {
+      token: supervisorToken(),
+    });
+    assert.equal(denied.status, 403);
+  });
+
+  it("DIN-597: options includeInactive=false omits association-inactive zones", async () => {
+    const suffix = uniqueSuffix();
+    const createRes = await apiRequest(baseUrl, pathFor(companyAId), {
+      method: "POST",
+      token: ownerToken(),
+      body: { name: `Options Inactive ${suffix}`, locality: "CABA" },
+    });
+    assert.equal(createRes.status, 201);
+    const zoneId = (createRes.body.data as { id: string }).id;
+
+    const patchRes = await apiRequest(baseUrl, pathFor(companyAId, `/${zoneId}`), {
+      method: "PATCH",
+      token: ownerToken(),
+      body: { isActive: false },
+    });
+    assert.equal(patchRes.status, 200);
+    assert.equal((patchRes.body.data as { associationActive: boolean }).associationActive, false);
+
+    const activeOnly = await apiRequest(
+      baseUrl,
+      `${pathFor(companyAId)}?view=options&includeInactive=false`,
+      { token: ownerToken() },
+    );
+    assert.equal(activeOnly.status, 200);
+    assert.equal(
+      (activeOnly.body.data as Array<{ id: string }>).some((row) => row.id === zoneId),
+      false,
+    );
+
+    const withInactive = await apiRequest(
+      baseUrl,
+      `${pathFor(companyAId)}?view=options&includeInactive=true`,
+      { token: ownerToken() },
+    );
+    assert.equal(withInactive.status, 200);
+    const inactiveRow = (withInactive.body.data as Array<{ id: string; isActive: boolean }>).find(
+      (row) => row.id === zoneId,
+    );
+    assert.ok(inactiveRow);
+    assert.equal(inactiveRow.isActive, false);
+  });
 });

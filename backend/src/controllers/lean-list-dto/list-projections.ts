@@ -1,7 +1,22 @@
 import type { CompanyModuleDto } from "../../types/company";
 import type { Client } from "../../types/domain";
 import type { EmployeeCategory } from "../../types/employee-category";
+import type { CompanyLocationZoneView } from "../../types/location-zone";
 import { omitAudit } from "./omit-audit";
+
+export type LocationZoneOptionItem = {
+  id: string;
+  name: string;
+  locality: string | null;
+  isActive: boolean;
+};
+
+export const toLocationZoneOptionItem = (zone: CompanyLocationZoneView): LocationZoneOptionItem => ({
+  id: zone.id,
+  name: zone.name,
+  locality: zone.locality,
+  isActive: zone.isActive !== false && zone.associationActive !== false,
+});
 
 export type CompanyModuleListItem = Pick<CompanyModuleDto, "companyId" | "moduleKey" | "isEnabled">;
 

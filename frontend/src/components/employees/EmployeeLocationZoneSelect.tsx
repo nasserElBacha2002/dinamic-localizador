@@ -2,7 +2,8 @@ import { Alert, Box, Button, Group, Stack, Text, TextInput } from "@mantine/core
 import { useMemo, useState } from "react";
 import { Controller, type Control, type FieldPath, type FieldValues } from "react-hook-form";
 import { FilterLookupInput } from "../../design-system";
-import { useCreateLocationZone, useLocationZones } from "../../hooks/useLocationZones";
+import { useCreateLocationZone, useLocationZoneOptions } from "../../hooks/useLocationZones";
+import type { LocationZoneOptionItem } from "../../types/location-zone";
 import { getApiErrorMessage } from "../../utils/errors";
 import { normalizeLocationZoneName } from "../../utils/normalize-location-zone-name";
 import { shouldOfferLocationZoneCreate } from "./employee-location-zone-select-logic";
@@ -34,7 +35,7 @@ export function EmployeeLocationZoneSelect<T extends FieldValues>({
   disabled = false,
   retainedZone = null,
 }: EmployeeLocationZoneSelectProps<T>) {
-  const zonesQuery = useLocationZones({ includeInactive: false });
+  const zonesQuery = useLocationZoneOptions({ includeInactive: false });
   const createMutation = useCreateLocationZone();
 
   const [inputValue, setInputValue] = useState("");
@@ -53,23 +54,13 @@ export function EmployeeLocationZoneSelect<T extends FieldValues>({
 
     const items = [...zonesQuery.data];
     if (retainedZone && !items.some((zone) => zone.id === retainedZone.id)) {
-      items.push({
+      const retained: LocationZoneOptionItem = {
         id: retainedZone.id,
-        companyId: "",
         name: retainedZone.name,
-        normalizedName: normalizeLocationZoneName(retainedZone.name),
         locality: retainedZone.locality ?? null,
-        normalizedLocality: normalizeLocationZoneName(retainedZone.locality ?? ""),
-        centroidLatitude: null,
-        centroidLongitude: null,
-        geocodingStatus: null,
-        geocodingSource: null,
-        geocodedAt: null,
-        geocodingLastError: null,
         isActive: false,
-        createdAt: "",
-        updatedAt: "",
-      });
+      };
+      items.push(retained);
     }
 
     return items.sort((a, b) => {

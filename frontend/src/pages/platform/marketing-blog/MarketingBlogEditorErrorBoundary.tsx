@@ -17,9 +17,7 @@ export class MarketingBlogEditorErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    if (import.meta.env.DEV) {
-      console.error("Marketing blog editor render error", error, info.componentStack);
-    }
+    console.error("Marketing blog editor render error", error.message, info.componentStack);
   }
 
   render(): ReactNode {

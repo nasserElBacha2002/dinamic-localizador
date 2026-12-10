@@ -43,7 +43,7 @@ const articleRow: MarketingBlogArticle = {
   slug: "grupo-de-whatsapp-para-coordinar-personal-de-limpieza",
   publicationStatus: "PUBLISHED",
   publishedRevisionId: "rev-published",
-  pendingRevisionId: "rev-pending",
+  pendingRevisionId: "0BB88670-57CF-4B82-BCDE-77F0400A4FA9",
   publishedAt: "2026-12-01T00:00:00Z",
   publishedContentAt: "2026-12-01T00:00:00Z",
   unpublishedAt: null,
@@ -65,11 +65,13 @@ const publishedRevision = revision({
 
 /** Mirrors human GET detail when revision JSON carries null in required text columns. */
 const pendingRevision = revision({
+  id: "0BB88670-57CF-4B82-BCDE-77F0400A4FA9",
   title: null as unknown as string,
   bodyMarkdown: null as unknown as string,
   summary: null,
   metaTitle: null,
   metaDescription: null,
+  contentSha256: null as unknown as string,
 });
 
 afterEach(() => {
@@ -165,9 +167,12 @@ describe("MarketingBlogArticleEditorPage", () => {
     const metaTitleInput = view.getByLabelText("Meta título") as HTMLInputElement;
     const metaDescriptionInput = view.getByLabelText("Meta descripción") as HTMLTextAreaElement;
 
+    assert.equal(view.queryByText("No se pudo mostrar el editor"), null);
+
     fireEvent.change(metaTitleInput, { target: { value: "x" } });
     await waitFor(() => {
       assert.ok(view.getByLabelText("Meta título"));
+      assert.equal(view.queryByText("No se pudo mostrar el editor"), null);
       assert.match(document.body.textContent ?? "", /\/60 caracteres/);
     });
 

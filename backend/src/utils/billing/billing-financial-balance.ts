@@ -5,14 +5,25 @@ import type {
 } from "../../types/billing-financial-transfer-movement";
 import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
 import {
-  addDecimal18_6,
+  compareFinancialAggregateScaled,
+  formatFinancialAggregateScaled,
+  scaledPersistedMovementAmount,
+  toScaledFinancialAggregate,
+} from "./billing-financial-aggregate-arithmetic";
+import {
+  assertNetPaidDoesNotExceedObligation,
+  assertReversalsDoNotExceedPayments,
+  BillingFinancialInconsistencyError,
+} from "./billing-financial-inconsistency";
+import {
   compareDecimal18_6,
   decimal18_6Equal,
   quantizeToSqlDecimal18_6,
-  subtractBenefitAmounts,
+  toScaledPersistedDecimal18_6,
 } from "./commercial-benefit-decimal";
 
 const ZERO = "0";
+const ZERO_SCALED = 0n;
 
 export type MovementTotals = {
   totalPayments: string;
@@ -20,27 +31,33 @@ export type MovementTotals = {
   netPaidAmount: string;
 };
 
+export { BillingFinancialInconsistencyError };
+
 export const aggregateMovementTotals = (
   movements: BillingFinancialTransferMovement[],
 ): MovementTotals => {
-  let totalPayments = ZERO;
-  let totalReversals = ZERO;
+  let totalPaymentsScaled = ZERO_SCALED;
+  let totalReversalsScaled = ZERO_SCALED;
   for (const movement of movements) {
-    const amount = quantizeToSqlDecimal18_6(movement.amount);
+    const amountScaled = scaledPersistedMovementAmount(movement.amount);
     if (movement.movementKind === "PAYMENT") {
-      totalPayments = addDecimal18_6(totalPayments, amount);
+      totalPaymentsScaled += amountScaled;
     } else if (movement.movementKind === "REVERSAL") {
-      totalReversals = addDecimal18_6(totalReversals, amount);
+      totalReversalsScaled += amountScaled;
     }
   }
-  const netPaidRaw =
-    compareDecimal18_6(totalPayments, totalReversals) >= 0
-      ? subtractBenefitAmounts(totalPayments, totalReversals)
-      : ZERO;
+
+  assertReversalsDoNotExceedPayments(
+    formatFinancialAggregateScaled(totalPaymentsScaled),
+    formatFinancialAggregateScaled(totalReversalsScaled),
+  );
+
+  const netPaidScaled = totalPaymentsScaled - totalReversalsScaled;
+
   return {
-    totalPayments: quantizeToSqlDecimal18_6(totalPayments),
-    totalReversals: quantizeToSqlDecimal18_6(totalReversals),
-    netPaidAmount: quantizeToSqlDecimal18_6(netPaidRaw),
+    totalPayments: formatFinancialAggregateScaled(totalPaymentsScaled),
+    totalReversals: formatFinancialAggregateScaled(totalReversalsScaled),
+    netPaidAmount: formatFinancialAggregateScaled(netPaidScaled),
   };
 };
 
@@ -51,10 +68,12 @@ export const deriveBillingFinancialObligationStatus = (input: {
   dueAt: Date;
   referenceNow: Date;
 }): { status: BillingFinancialObligationStatus; isOverdue: boolean } => {
-  const original = quantizeToSqlDecimal18_6(input.originalAmount);
-  const pending = quantizeToSqlDecimal18_6(input.pendingBalance);
-  const netPaid = quantizeToSqlDecimal18_6(input.netPaidAmount);
-  const isPaid = decimal18_6Equal(pending, ZERO);
+  const originalScaled = toScaledPersistedDecimal18_6(quantizeToSqlDecimal18_6(input.originalAmount));
+  const pendingScaled = toScaledFinancialAggregate(input.pendingBalance);
+  const netPaidScaled = toScaledFinancialAggregate(input.netPaidAmount);
+  const isPaid =
+    compareFinancialAggregateScaled(pendingScaled, ZERO_SCALED) === 0 ||
+    compareFinancialAggregateScaled(netPaidScaled, originalScaled) === 0;
   const isOverdue = !isPaid && input.referenceNow.getTime() > input.dueAt.getTime();
 
   if (isPaid) {
@@ -63,7 +82,7 @@ export const deriveBillingFinancialObligationStatus = (input: {
   if (isOverdue) {
     return { status: "OVERDUE", isOverdue: true };
   }
-  if (decimal18_6Equal(netPaid, ZERO)) {
+  if (compareFinancialAggregateScaled(netPaidScaled, ZERO_SCALED) === 0) {
     return { status: "PENDING", isOverdue: false };
   }
   return { status: "PARTIAL", isOverdue: false };
@@ -75,11 +94,12 @@ export const deriveBillingFinancialObligationBalance = (input: {
   referenceNow: Date;
 }): BillingFinancialObligationBalance => {
   const originalAmount = quantizeToSqlDecimal18_6(input.obligation.snapshotAgreedAmount);
+  const originalScaled = toScaledPersistedDecimal18_6(originalAmount);
   const totals = aggregateMovementTotals(input.movements);
-  const pendingBalance =
-    compareDecimal18_6(originalAmount, totals.netPaidAmount) >= 0
-      ? subtractBenefitAmounts(originalAmount, totals.netPaidAmount)
-      : ZERO;
+  assertNetPaidDoesNotExceedObligation(totals.netPaidAmount, originalAmount);
+  const netPaidScaled = toScaledFinancialAggregate(totals.netPaidAmount);
+  const pendingScaled = originalScaled - netPaidScaled;
+  const pendingBalance = formatFinancialAggregateScaled(pendingScaled);
   const dueAt = new Date(input.obligation.dueAt);
   const { status, isOverdue } = deriveBillingFinancialObligationStatus({
     originalAmount,

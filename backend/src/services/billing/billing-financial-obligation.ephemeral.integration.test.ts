@@ -20,7 +20,7 @@ import { billingCompanyExemptionAdminService } from "./billing-company-exemption
 import { billingFinancialObligationService } from "./billing-financial-obligation.service";
 import { billingNegotiatedContractService } from "./billing-negotiated-contract.service";
 import { billingSubscriptionService } from "./billing-subscription.service";
-import { isSqlDeadlockError } from "../../utils/sql-server-errors";
+import { isSqlTransientConcurrencyError } from "../../utils/sql-server-errors";
 import {
   addUtcBillingPeriodEnd,
 } from "../../utils/billing/billing-financial-obligation-period";
@@ -907,20 +907,22 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
     const loserFailure = results[0]?.status === "rejected" ? results[0].reason : results[1]?.reason;
     assert.notEqual(loserFailure, undefined);
 
-    const isOverlapError = (error: unknown): boolean =>
-      error instanceof AppError && error.code === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP";
+    const overlapCode = (error: unknown): string | null => {
+      if (typeof error !== "object" || error === null || !("code" in error)) {
+        return null;
+      }
+      const code = (error as { code: unknown }).code;
+      return typeof code === "string" ? code : null;
+    };
 
-    const isTransientError = (error: unknown): boolean =>
-      error instanceof AppError &&
-      (error.code === "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT" || isSqlDeadlockError(error));
-
-    if (isTransientError(loserFailure)) {
+  if (isSqlTransientConcurrencyError(loserFailure) || overlapCode(loserFailure) === "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT") {
       await assert.rejects(
         () => billingFinancialObligationService.generateFinancialObligation(loserPayload),
-        (error: unknown) => isOverlapError(error),
+        (error: unknown) =>
+          overlapCode(error) === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP",
       );
     } else {
-      assert.ok(isOverlapError(loserFailure));
+      assert.equal(overlapCode(loserFailure), "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP");
     }
 
     const count = await getPool()

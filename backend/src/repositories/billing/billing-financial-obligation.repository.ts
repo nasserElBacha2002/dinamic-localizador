@@ -61,6 +61,66 @@ export const billingFinancialObligationRepository = {
     return row ? mapRow(row) : null;
   },
 
+  async findByIdForCompanyForUpdate(
+    transaction: sql.Transaction,
+    companyId: string,
+    obligationId: string,
+  ): Promise<BillingFinancialObligation | null> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("obligationId", sql.UniqueIdentifier, obligationId)
+      .query(`
+        ${OBLIGATION_SELECT}
+        FROM dbo.billing_financial_obligations WITH (UPDLOCK, HOLDLOCK)
+        WHERE company_id = @companyId AND id = @obligationId
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
+  async listObligationIdsByCompanySorted(companyId: string): Promise<string[]> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        SELECT id
+        FROM dbo.billing_financial_obligations
+        WHERE company_id = @companyId
+        ORDER BY id ASC
+      `);
+    return result.recordset.map((row) => String((row as { id: string }).id));
+  },
+
+  async listObligationIdsByCompanySortedInTransaction(
+    transaction: sql.Transaction,
+    companyId: string,
+  ): Promise<string[]> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        SELECT id
+        FROM dbo.billing_financial_obligations WITH (UPDLOCK, HOLDLOCK)
+        WHERE company_id = @companyId
+        ORDER BY id ASC
+      `);
+    return result.recordset.map((row) => String((row as { id: string }).id));
+  },
+
+  async listAllByCompanyForUpdate(
+    transaction: sql.Transaction,
+    companyId: string,
+  ): Promise<BillingFinancialObligation[]> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        ${OBLIGATION_SELECT}
+        FROM dbo.billing_financial_obligations WITH (UPDLOCK, HOLDLOCK)
+        WHERE company_id = @companyId
+        ORDER BY due_at ASC, contract_period_start ASC
+      `);
+    return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
+  },
+
   async findByContractPeriodInTransaction(
     transaction: sql.Transaction,
     input: {

@@ -119,6 +119,27 @@ export const billingFinancialTransferMovementRepository = {
     return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
   },
 
+  async listByCompanyInTransaction(
+    transaction: sql.Transaction,
+    companyId: string,
+    obligationId?: string,
+  ): Promise<BillingFinancialTransferMovement[]> {
+    const request = new sql.Request(transaction);
+    request.input("companyId", sql.UniqueIdentifier, companyId);
+    let filter = "company_id = @companyId";
+    if (obligationId) {
+      request.input("obligationId", sql.UniqueIdentifier, obligationId);
+      filter += " AND billing_financial_obligation_id = @obligationId";
+    }
+    const result = await request.query(`
+      ${MOVEMENT_SELECT}
+      FROM dbo.billing_financial_transfer_movements WITH (UPDLOCK, HOLDLOCK)
+      WHERE ${filter}
+      ORDER BY effective_at ASC, created_at ASC
+    `);
+    return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
+  },
+
   async listByCompany(
     companyId: string,
     obligationId?: string,

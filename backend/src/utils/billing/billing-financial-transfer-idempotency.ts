@@ -15,6 +15,7 @@ export type FinancialPaymentFingerprint = {
   effectiveAt: Date | string;
   bankTransferReference: string | null;
   notes: string | null;
+  recordedByUserId: string;
 };
 
 export type FinancialReversalFingerprint = {
@@ -23,6 +24,7 @@ export type FinancialReversalFingerprint = {
   movementKind: "REVERSAL";
   reversedMovementId: string;
   reversalReason: string;
+  recordedByUserId: string;
 };
 
 export const paymentMatchesFingerprint = (
@@ -57,7 +59,10 @@ export const paymentMatchesFingerprint = (
   }
   const notes = movement.notes?.trim() ?? null;
   const expectedNotes = fingerprint.notes?.trim() ?? null;
-  return notes === expectedNotes;
+  if (notes !== expectedNotes) {
+    return false;
+  }
+  return normalizeUuid(movement.recordedByUserId) === normalizeUuid(fingerprint.recordedByUserId);
 };
 
 export const reversalMatchesFingerprint = (
@@ -82,5 +87,8 @@ export const reversalMatchesFingerprint = (
   ) {
     return false;
   }
-  return movement.reversalReason?.trim() === fingerprint.reversalReason.trim();
+  if (movement.reversalReason?.trim() !== fingerprint.reversalReason.trim()) {
+    return false;
+  }
+  return normalizeUuid(movement.recordedByUserId) === normalizeUuid(fingerprint.recordedByUserId);
 };

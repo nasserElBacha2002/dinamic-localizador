@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   aggregateMovementTotals,
+  BillingFinancialInconsistencyError,
   deriveBillingFinancialObligationBalance,
   deriveBillingFinancialObligationStatus,
 } from "./billing-financial-balance";
 import type { BillingFinancialTransferMovement } from "../../types/billing-financial-transfer-movement";
 import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
-import { decimal18_6Equal } from "./commercial-benefit-decimal";
+import { addFinancialAggregateDecimal } from "./billing-financial-aggregate-arithmetic";
+import { addDecimal18_6, decimal18_6Equal } from "./commercial-benefit-decimal";
+import { AppError } from "../../errors/app-error";
 
 const obligation = (overrides?: Partial<BillingFinancialObligation>): BillingFinancialObligation => ({
   id: "11111111-1111-1111-1111-111111111111",
@@ -86,7 +89,7 @@ describe("billing financial balance", () => {
     assert.equal(overdue.isOverdue, true);
   });
 
-  it("aggregates payments and reversals into net paid", () => {
+  it("aggregates payments and full reversals into net paid", () => {
     const totals = aggregateMovementTotals([
       movement({ movementKind: "PAYMENT", amount: "60.000000", idempotencyKey: "p1" }),
       movement({
@@ -97,13 +100,75 @@ describe("billing financial balance", () => {
       }),
       movement({
         movementKind: "REVERSAL",
-        amount: "10.000000",
+        amount: "60.000000",
         idempotencyKey: "r1",
         id: "cccccccc-cccc-cccc-cccc-cccccccccccc",
         reversedMovementId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
       }),
     ]);
-    assert.equal(decimal18_6Equal(totals.netPaidAmount, "90.000000"), true);
+    assert.equal(decimal18_6Equal(totals.netPaidAmount, "40.000000"), true);
+  });
+
+  it("throws when reversals exceed payments", () => {
+    assert.throws(
+      () =>
+        aggregateMovementTotals([
+          movement({ movementKind: "PAYMENT", amount: "10.000000" }),
+          movement({
+            movementKind: "REVERSAL",
+            amount: "15.000000",
+            idempotencyKey: "r2",
+            id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+            reversedMovementId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          }),
+        ]),
+      BillingFinancialInconsistencyError,
+    );
+  });
+
+  it("throws when net paid exceeds obligation", () => {
+    assert.throws(
+      () =>
+        deriveBillingFinancialObligationBalance({
+          obligation: obligation(),
+          movements: [
+            movement({ movementKind: "PAYMENT", amount: "110.000000" }),
+          ],
+          referenceNow: new Date("2030-01-15T00:00:00.000Z"),
+        }),
+      BillingFinancialInconsistencyError,
+    );
+  });
+
+  it("sums DECIMAL(18,6) caps in derived summaries without overflow", () => {
+    const maxAmount = "999999999999.999999";
+    assert.throws(
+      () => addDecimal18_6(maxAmount, maxAmount),
+      (error: unknown) =>
+        error instanceof AppError && error.code === "BILLING_AMOUNT_OUT_OF_RANGE",
+    );
+    assert.equal(addFinancialAggregateDecimal(maxAmount, maxAmount), "1999999999999.999998");
+  });
+
+  it("accumulates payment history above one DECIMAL(18,6) column without losing precision", () => {
+    const totals = aggregateMovementTotals([
+      movement({ movementKind: "PAYMENT", amount: "800000000000.000000", idempotencyKey: "p1" }),
+      movement({
+        movementKind: "REVERSAL",
+        amount: "800000000000.000000",
+        idempotencyKey: "r1",
+        id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        reversedMovementId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      }),
+      movement({
+        movementKind: "PAYMENT",
+        amount: "800000000000.000000",
+        idempotencyKey: "p2",
+        id: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+      }),
+    ]);
+    assert.equal(totals.totalPayments, "1600000000000");
+    assert.equal(totals.netPaidAmount, "800000000000");
   });
 
   it("reopens pending balance after a reversal", () => {

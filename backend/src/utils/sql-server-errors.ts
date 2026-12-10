@@ -1,3 +1,5 @@
+import { AppError } from "../errors/app-error";
+
 export const isDuplicateKeyError = (error: unknown): boolean => {
   if (typeof error !== "object" || error === null) {
     return false;
@@ -14,6 +16,7 @@ export const isDuplicateKeyError = (error: unknown): boolean => {
 };
 
 const SQL_DEADLOCK_NUMBER = 1205;
+const SQL_LOCK_TIMEOUT_NUMBER = 1222;
 
 const sqlErrorNumber = (error: Record<string, unknown>): number | undefined => {
   if (typeof error.number === "number") {
@@ -44,17 +47,82 @@ const sqlErrorNumber = (error: Record<string, unknown>): number | undefined => {
   return undefined;
 };
 
-export const isSqlDeadlockError = (error: unknown): boolean => {
+const collectSqlErrorRecords = (error: unknown): Record<string, unknown>[] => {
   if (typeof error !== "object" || error === null) {
+    return [];
+  }
+  const root = error as Record<string, unknown>;
+  const records: Record<string, unknown>[] = [root];
+  const original = root.originalError;
+  if (typeof original === "object" && original !== null) {
+    records.push(original as Record<string, unknown>);
+  }
+  const cause = root.cause;
+  if (typeof cause === "object" && cause !== null) {
+    records.push(cause as Record<string, unknown>);
+  }
+  const preceding = root.precedingErrors;
+  if (Array.isArray(preceding)) {
+    for (const entry of preceding) {
+      if (typeof entry === "object" && entry !== null) {
+        records.push(entry as Record<string, unknown>);
+      }
+    }
+  }
+  const errors = root.errors;
+  if (Array.isArray(errors)) {
+    for (const entry of errors) {
+      if (typeof entry === "object" && entry !== null) {
+        records.push(entry as Record<string, unknown>);
+      }
+    }
+  }
+  return records;
+};
+
+const matchesSqlNumber = (records: Record<string, unknown>[], number: number): boolean =>
+  records.some((record) => sqlErrorNumber(record) === number);
+
+const messageIndicatesSqlIssue = (records: Record<string, unknown>[], token: string): boolean =>
+  records.some((record) => String(record.message ?? "").toLowerCase().includes(token));
+
+export const isSqlDeadlockError = (error: unknown): boolean => {
+  const records = collectSqlErrorRecords(error);
+  if (records.length === 0) {
     return false;
   }
-
-  const record = error as Record<string, unknown>;
-  if (sqlErrorNumber(record) === SQL_DEADLOCK_NUMBER) {
+  if (matchesSqlNumber(records, SQL_DEADLOCK_NUMBER)) {
     return true;
   }
-  const message = String(record.message ?? "").toLowerCase();
-  return message.includes("deadlock");
+  if (messageIndicatesSqlIssue(records, "deadlock")) {
+    return true;
+  }
+  const code = String((error as { code?: string }).code ?? "");
+  return code === "EREQUEST" && messageIndicatesSqlIssue(records, "deadlock");
+};
+
+export const isSqlLockTimeoutError = (error: unknown): boolean => {
+  const records = collectSqlErrorRecords(error);
+  if (records.length === 0) {
+    return false;
+  }
+  if (matchesSqlNumber(records, SQL_LOCK_TIMEOUT_NUMBER)) {
+    return true;
+  }
+  return messageIndicatesSqlIssue(records, "lock request time out");
+};
+
+export const isSqlTransientConcurrencyError = (error: unknown): boolean => {
+  if (isSqlDeadlockError(error) || isSqlLockTimeoutError(error)) {
+    return true;
+  }
+  if (error instanceof AppError) {
+    return (
+      error.code === "BILLING_FINANCIAL_MOVEMENT_LOCK_TIMEOUT" ||
+      error.code === "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT"
+    );
+  }
+  return false;
 };
 
 /** Extracts SQL Server unique index / constraint name from a duplicate-key error message when present. */

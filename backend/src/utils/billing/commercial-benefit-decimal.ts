@@ -11,7 +11,7 @@ const MIN_SCALED = -MAX_SCALED;
 const PERCENT_SCALE = 10_000n;
 const MAX_PERCENT_SCALED = 100n * PERCENT_SCALE;
 
-const toScaled = (value: string): bigint => {
+export const toScaledPersistedDecimal18_6 = (value: string): bigint => {
   const normalized = normalizeDecimalString(value);
   if (!normalized || !isDecimalString(normalized)) {
     throw new AppError(400, "BILLING_INVALID_AMOUNT", "Monto inválido.");
@@ -34,6 +34,8 @@ const toScaled = (value: string): bigint => {
   }
   return result;
 };
+
+const toScaled = toScaledPersistedDecimal18_6;
 
 const parseBenefitPercentScaled = (percent: string): bigint => {
   const trimmed = percent.trim();
@@ -113,8 +115,17 @@ export const parseSqlServerDecimal18_6 = (value: unknown): string => {
 export const decimal18_6Equal = (left: string, right: string): boolean =>
   toScaled(left) === toScaled(right);
 
-export const addDecimal18_6 = (left: string, right: string): string =>
-  fromScaled(toScaled(left) + toScaled(right));
+const sumDecimal18_6Scaled = (left: string, right: string): bigint =>
+  toScaled(left) + toScaled(right);
+
+/** Sums operands that are each valid persisted DECIMAL(18,6); result must fit one SQL column. */
+export const addDecimal18_6 = (left: string, right: string): string => {
+  const sum = sumDecimal18_6Scaled(left, right);
+  if (sum > MAX_SCALED || sum < MIN_SCALED) {
+    throw new AppError(400, "BILLING_AMOUNT_OUT_OF_RANGE", "Monto fuera de rango permitido.");
+  }
+  return fromScaled(sum);
+};
 
 export const compareDecimal18_6 = (left: string, right: string): -1 | 0 | 1 => {
   const l = toScaled(left);

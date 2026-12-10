@@ -6,8 +6,12 @@ import {
   canRunInspectedEditorialAction,
   createInspectedSnapshotFromRevision,
   deriveFormStateFromArticleDetail,
+  freezeInspectedSnapshotForLocalEdit,
   livePendingMatchesInspected,
+  reduceMarketingBlogEditorSession,
   revisionToMarketingBlogContent,
+  emptyMarketingBlogEditorSession,
+  sanitizeMarketingBlogInspectedSnapshot,
   shouldMarkRemoteConflictWhileDirty,
 } from "./marketing-blog-editor-form";
 import {
@@ -60,6 +64,49 @@ describe("marketing blog editor form sync", () => {
     );
     assert.equal(mapped.title, "");
     assert.equal(mapped.bodyMarkdown, "");
+  });
+
+  it("sanitizes null revision id/hash and refills freeze from pending revision on first local edit", () => {
+    const pending = revision({
+      id: "0bb88670-57cf-4b82-bcde-77f0400a4fa9",
+      contentSha256: sha(2),
+    });
+    const malformed = sanitizeMarketingBlogInspectedSnapshot({
+      revisionId: null as unknown as string,
+      contentSha256: null as unknown as string,
+      content: revisionToMarketingBlogContent(pending),
+      workflowStatus: "DRAFT",
+    });
+    assert.equal(malformed?.revisionId, "");
+    assert.equal(malformed?.contentSha256, "");
+
+    const frozen = freezeInspectedSnapshotForLocalEdit({
+      serverInspected: malformed,
+      pendingRevision: pending,
+    });
+    assert.equal(frozen?.revisionId, pending.id);
+    assert.equal(frozen?.contentSha256, sha(2));
+
+    const context = {
+      serverForm: deriveFormStateFromArticleDetail({
+        article: article(),
+        pendingRevision: pending,
+        publishedRevision: null,
+      }),
+      pendingRevision: pending,
+      isMutationPending: false,
+    };
+    context.serverForm.inspected = malformed;
+    const next = reduceMarketingBlogEditorSession(
+      emptyMarketingBlogEditorSession(),
+      {
+        type: "patch_content",
+        updater: (prev) => ({ ...prev, metaTitle: "seo" }),
+      },
+      context,
+    );
+    assert.equal(next.frozenInspected?.revisionId, pending.id);
+    assert.equal(next.frozenInspected?.contentSha256, sha(2));
   });
 
   it("derives baseline and inspected snapshot from pending revision", () => {

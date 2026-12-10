@@ -20,6 +20,24 @@ export const workflowStatusLabel: Record<MarketingBlogWorkflowStatus, string> = 
   APPROVED: "Aprobado",
 };
 
+/** Short revision id or content hash prefix for inspect cards; neutral when missing. */
+export function formatMarketingBlogInspectableToken(
+  value: string | null | undefined,
+  prefixLength = 8,
+): string {
+  if (typeof value !== "string") {
+    return "—";
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return "—";
+  }
+  if (trimmed.length <= prefixLength) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, prefixLength)}…`;
+}
+
 export const actionLogResultLabel = {
   SUCCESS: "OK",
   DENIED: "Denegado",

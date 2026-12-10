@@ -55,14 +55,65 @@ export function revisionToMarketingBlogContent(
   };
 }
 
+function coerceInspectableRevisionField(value: unknown): string {
+  if (typeof value === "string") {
+    return value.trim();
+  }
+  if (value === null || value === undefined) {
+    return "";
+  }
+  return String(value).trim();
+}
+
+/** Canonical inspected snapshot shape for server form, freeze-on-edit, and render. */
+export function sanitizeMarketingBlogInspectedSnapshot(
+  input: MarketingBlogInspectedSnapshot | null | undefined,
+): MarketingBlogInspectedSnapshot | null {
+  if (!input) {
+    return null;
+  }
+  return {
+    revisionId: coerceInspectableRevisionField(input.revisionId),
+    contentSha256: coerceInspectableRevisionField(input.contentSha256).toLowerCase(),
+    content: input.content,
+    workflowStatus: input.workflowStatus,
+  };
+}
+
 export function createInspectedSnapshotFromRevision(
   revision: MarketingBlogRevision,
 ): MarketingBlogInspectedSnapshot {
-  return {
+  return sanitizeMarketingBlogInspectedSnapshot({
     revisionId: revision.id,
     contentSha256: revision.contentSha256,
     content: revisionToMarketingBlogContent(revision),
     workflowStatus: revision.workflowStatus,
+  })!;
+}
+
+/** Freeze inspected metadata when local edits start (align with server form or pending revision). */
+export function freezeInspectedSnapshotForLocalEdit(input: {
+  serverInspected: MarketingBlogInspectedSnapshot | null | undefined;
+  pendingRevision: MarketingBlogRevision | null;
+}): MarketingBlogInspectedSnapshot | null {
+  const fromPending = input.pendingRevision
+    ? createInspectedSnapshotFromRevision(input.pendingRevision)
+    : null;
+  const fromServer = sanitizeMarketingBlogInspectedSnapshot(input.serverInspected);
+  if (!fromServer && !fromPending) {
+    return null;
+  }
+  if (!fromServer) {
+    return fromPending;
+  }
+  if (!fromPending) {
+    return fromServer;
+  }
+  return {
+    revisionId: fromServer.revisionId || fromPending.revisionId,
+    contentSha256: fromServer.contentSha256 || fromPending.contentSha256,
+    content: fromServer.content,
+    workflowStatus: fromServer.workflowStatus,
   };
 }
 
@@ -183,7 +234,11 @@ export function beginLocalEditSession(
     ...session,
     historicalRevision: null,
     frozenDraftBase,
-    frozenInspected: serverForm?.inspected ?? session.frozenInspected,
+    frozenInspected:
+      freezeInspectedSnapshotForLocalEdit({
+        serverInspected: serverForm?.inspected ?? session.frozenInspected,
+        pendingRevision: pendingRevision,
+      }) ?? session.frozenInspected,
   };
 }
 
@@ -293,9 +348,9 @@ export function resolveInspectedSnapshot(
     return null;
   }
   if (session.dirtyContent) {
-    return session.frozenInspected;
+    return sanitizeMarketingBlogInspectedSnapshot(session.frozenInspected);
   }
-  return serverForm?.inspected ?? null;
+  return sanitizeMarketingBlogInspectedSnapshot(serverForm?.inspected ?? null);
 }
 
 export function resolveHistoricalInspectSnapshot(
@@ -353,7 +408,10 @@ export function reduceMarketingBlogEditorSession(
           ...session,
           historicalRevision: null,
           frozenDraftBase,
-          frozenInspected: context.serverForm?.inspected ?? null,
+          frozenInspected: freezeInspectedSnapshotForLocalEdit({
+            serverInspected: context.serverForm?.inspected,
+            pendingRevision: context.pendingRevision,
+          }),
           dirtyContent: action.updater(base),
         };
       }
@@ -472,6 +530,12 @@ export function blockReasonForInspectedEditorial(options: {
   }
   if (!options.inspected) {
     return "No hay una revisión inspeccionada para esta acción.";
+  }
+  if (
+    !options.inspected.revisionId.trim() ||
+    !options.inspected.contentSha256.trim()
+  ) {
+    return "La revisión inspeccionada no tiene identificador o hash. Recargá el artículo.";
   }
   if (!livePendingMatchesInspected(options.livePending, options.inspected)) {
     return "La revisión vigente no coincide con la inspeccionada. Recargá el artículo.";

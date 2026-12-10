@@ -17,7 +17,7 @@ import {
 } from "../../design-system";
 import { useClientsList, useCreateClient } from "../../hooks/useClients";
 import { useTableUrlState } from "../../hooks/useTableUrlState";
-import type { Client } from "../../types/client";
+import type { ClientListItem } from "../../types/client";
 import { getApiErrorMessage } from "../../utils/errors";
 import { navigateWithListContext } from "../../utils/list-navigation";
 
@@ -51,7 +51,7 @@ export function ClientsListPage() {
   };
   const { data, isPending, isError, error, isCompanyLoading } = useClientsList(filters);
 
-  const columns = useMemo<DataTableColumn<Client>[]>(
+  const columns = useMemo<DataTableColumn<ClientListItem>[]>(
     () => [
       {
         key: "name",
@@ -73,7 +73,7 @@ export function ClientsListPage() {
     [],
   );
 
-  const mobileCard = useMemo<DataTableMobileCardConfig<Client>>(
+  const mobileCard = useMemo<DataTableMobileCardConfig<ClientListItem>>(
     () => ({
       title: (row) => row.name,
       status: (row) => (

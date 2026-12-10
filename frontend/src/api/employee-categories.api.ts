@@ -2,6 +2,7 @@ import type { SingleResponse } from "../types/api";
 import type {
   CreateEmployeeCategoryInput,
   EmployeeCategory,
+  EmployeeCategoryListItem,
   ListEmployeeCategoriesFilters,
   UpdateEmployeeCategoryInput,
 } from "../types/employee-category";
@@ -10,8 +11,8 @@ import { scopedApiClient } from "./scoped-client";
 
 export async function getEmployeeCategories(
   filters: ListEmployeeCategoriesFilters = {},
-): Promise<EmployeeCategory[]> {
-  const { data } = await scopedApiClient.get<SingleResponse<EmployeeCategory[]>>(
+): Promise<EmployeeCategoryListItem[]> {
+  const { data } = await scopedApiClient.get<SingleResponse<EmployeeCategoryListItem[]>>(
     "employee-categories",
     {
       params: buildParams({

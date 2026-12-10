@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { ListEmployeeCategoriesQuery } from "../schemas/employee-category.schema";
 import { employeeCategoryService } from "../services/employees/employee-category.service";
+import { toEmployeeCategoryListItem } from "./lean-list-dto/list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const employeeCategoryController = {
@@ -10,7 +11,7 @@ export const employeeCategoryController = {
       companyId,
       (req.validatedQuery ?? { includeInactive: false }) as ListEmployeeCategoriesQuery,
     );
-    res.status(200).json({ data: categories });
+    res.status(200).json({ data: categories.map(toEmployeeCategoryListItem) });
   },
 
   async create(req: Request, res: Response) {

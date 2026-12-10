@@ -4,7 +4,7 @@ import {
 } from "../../constants/operation-timezones";
 import type { CompanyAbsenceSetting } from "../../types/company-absence-settings";
 import type { CompanyLocationType } from "../../types/company-location-type";
-import type { CompanyModule } from "../../types/company-module";
+import type { CompanyModuleState } from "../../types/company-module";
 import type { CompanySettings } from "../../types/company-settings";
 import type { EmployeeCategory } from "../../types/employee-category";
 import type { LocationZone } from "../../types/location-zone";
@@ -244,7 +244,7 @@ export function buildOperationalAndWorkScheduleCardSummary(
   };
 }
 
-export function buildModulesSummary(modules: CompanyModule[]) {
+export function buildModulesSummary(modules: CompanyModuleState[]) {
   const enabled = modules.filter((module) => module.isEnabled);
   return [{ label: "Habilitados", value: `${enabled.length} de ${modules.length}` }];
 }

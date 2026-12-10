@@ -163,6 +163,12 @@ export const billingPlanPriceLockResource = (
 export const billingSubscriptionCompanyLockResource = (companyId: string): string =>
   `billing-subscription:${companyId}`.toLowerCase();
 
+/** Serializes payments and reversals for one financial obligation. */
+export const billingFinancialObligationLockResource = (
+  companyId: string,
+  obligationId: string,
+): string => `billing-financial-obligation:${companyId}:${obligationId}`.toLowerCase();
+
 /** Serializes commercial seat quota admission for one company (DIN-463). */
 export const commercialSeatCompanyLockResource = (companyId: string): string =>
   `commercial-seat:${companyId}`.toLowerCase();

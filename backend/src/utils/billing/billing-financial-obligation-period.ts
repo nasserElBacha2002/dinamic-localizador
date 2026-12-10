@@ -74,33 +74,11 @@ export const assertContractBillingPeriodWindow = (
   }
 };
 
-/**
- * Retroactivity guard based on UTC calendar days. Allows the first obligation on a subscription
- * when anchored to the contract's effective day (legitimate initial alta).
- */
+/** Retroactivity guard: period start before the UTC calendar day of the reference instant. */
 export const isRetroactiveFinancialObligationPeriod = (input: {
   periodStart: Date;
-  termEffectiveFrom: Date;
   referenceNow: Date;
-  hasExistingObligationsOnSubscription: boolean;
-}): boolean => {
-  const termDayStart = startOfUtcDay(input.termEffectiveFrom);
-  const referenceDayStart = startOfUtcDay(input.referenceNow);
-
-  if (input.periodStart.getTime() < termDayStart.getTime()) {
-    return true;
-  }
-  if (input.periodStart.getTime() >= referenceDayStart.getTime()) {
-    return false;
-  }
-  if (
-    !input.hasExistingObligationsOnSubscription &&
-    input.periodStart.getTime() === termDayStart.getTime()
-  ) {
-    return false;
-  }
-  return true;
-};
+}): boolean => input.periodStart.getTime() < startOfUtcDay(input.referenceNow).getTime();
 
 /** Half-open contract billing windows [start, end). */
 export const doContractPeriodsOverlap = (input: {

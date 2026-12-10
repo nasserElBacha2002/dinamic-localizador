@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  aggregateMovementTotals,
+  deriveBillingFinancialObligationBalance,
+  deriveBillingFinancialObligationStatus,
+} from "./billing-financial-balance";
+import type { BillingFinancialTransferMovement } from "../../types/billing-financial-transfer-movement";
+import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
+import { decimal18_6Equal } from "./commercial-benefit-decimal";
+
+const obligation = (overrides?: Partial<BillingFinancialObligation>): BillingFinancialObligation => ({
+  id: "11111111-1111-1111-1111-111111111111",
+  companyId: "22222222-2222-2222-2222-222222222222",
+  billingSubscriptionId: "33333333-3333-3333-3333-333333333333",
+  billingSubscriptionTermId: "44444444-4444-4444-4444-444444444444",
+  contractPeriodStart: "2030-01-01T00:00:00.000Z",
+  contractPeriodEnd: "2030-02-01T00:00:00.000Z",
+  snapshotAgreedAmount: "100.000000",
+  snapshotCurrency: "USD",
+  dueAt: "2030-01-20T00:00:00.000Z",
+  createdByUserId: null,
+  createdAt: "2030-01-01T00:00:00.000Z",
+  ...overrides,
+});
+
+const movement = (
+  partial: Partial<BillingFinancialTransferMovement> & Pick<BillingFinancialTransferMovement, "movementKind" | "amount">,
+): BillingFinancialTransferMovement => ({
+  id: partial.id ?? "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  companyId: "22222222-2222-2222-2222-222222222222",
+  billingFinancialObligationId: "11111111-1111-1111-1111-111111111111",
+  currency: "USD",
+  effectiveAt: "2030-01-05T00:00:00.000Z",
+  bankTransferReference: null,
+  notes: null,
+  idempotencyKey: "key-1",
+  reversedMovementId: null,
+  reversalReason: null,
+  recordedByUserId: "55555555-5555-5555-5555-555555555555",
+  createdAt: "2030-01-05T00:00:00.000Z",
+  ...partial,
+});
+
+describe("billing financial balance", () => {
+  it("derives PENDING, PARTIAL, PAID and OVERDUE states", () => {
+    const dueAt = new Date("2030-01-20T00:00:00.000Z");
+    assert.equal(
+      deriveBillingFinancialObligationStatus({
+        originalAmount: "100",
+        pendingBalance: "100",
+        netPaidAmount: "0",
+        dueAt,
+        referenceNow: new Date("2030-01-10T00:00:00.000Z"),
+      }).status,
+      "PENDING",
+    );
+    assert.equal(
+      deriveBillingFinancialObligationStatus({
+        originalAmount: "100",
+        pendingBalance: "40",
+        netPaidAmount: "60",
+        dueAt,
+        referenceNow: new Date("2030-01-10T00:00:00.000Z"),
+      }).status,
+      "PARTIAL",
+    );
+    assert.equal(
+      deriveBillingFinancialObligationStatus({
+        originalAmount: "100",
+        pendingBalance: "0",
+        netPaidAmount: "100",
+        dueAt,
+        referenceNow: new Date("2030-01-25T00:00:00.000Z"),
+      }).status,
+      "PAID",
+    );
+    const overdue = deriveBillingFinancialObligationStatus({
+      originalAmount: "100",
+      pendingBalance: "25",
+      netPaidAmount: "75",
+      dueAt,
+      referenceNow: new Date("2030-01-21T00:00:00.000Z"),
+    });
+    assert.equal(overdue.status, "OVERDUE");
+    assert.equal(overdue.isOverdue, true);
+  });
+
+  it("aggregates payments and reversals into net paid", () => {
+    const totals = aggregateMovementTotals([
+      movement({ movementKind: "PAYMENT", amount: "60.000000", idempotencyKey: "p1" }),
+      movement({
+        movementKind: "PAYMENT",
+        amount: "40.000000",
+        idempotencyKey: "p2",
+        id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      }),
+      movement({
+        movementKind: "REVERSAL",
+        amount: "10.000000",
+        idempotencyKey: "r1",
+        id: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+        reversedMovementId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      }),
+    ]);
+    assert.equal(decimal18_6Equal(totals.netPaidAmount, "90.000000"), true);
+  });
+
+  it("reopens pending balance after a reversal", () => {
+    const balance = deriveBillingFinancialObligationBalance({
+      obligation: obligation(),
+      movements: [
+        movement({ movementKind: "PAYMENT", amount: "100.000000" }),
+        movement({
+          movementKind: "REVERSAL",
+          amount: "100.000000",
+          idempotencyKey: "rev",
+          id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+          reversedMovementId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        }),
+      ],
+      referenceNow: new Date("2030-01-15T00:00:00.000Z"),
+    });
+    assert.equal(balance.status, "PENDING");
+    assert.equal(decimal18_6Equal(balance.pendingBalance, "100.000000"), true);
+  });
+});

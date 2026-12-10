@@ -198,10 +198,10 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
     assert.equal(result.idempotentReplay, false);
   });
 
-  it("allows first obligation anchored to contract start after the period has begun", async () => {
+  it("rejects retroactive debt for pre-existing contracts (March period in June)", async () => {
     const contractStart = new Date("2030-03-01T00:00:00.000Z");
     const referenceNow = new Date("2030-06-20T15:00:00.000Z");
-    const companyId = await seedDisposableCompany(`Obl first alta ${Date.now()}`);
+    const companyId = await seedDisposableCompany(`Obl no backfill ${Date.now()}`);
     const sub = await paidSubscription({
       companyId,
       agreedAmount: "500.000000",
@@ -210,34 +210,28 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
     const term = sub.terms[0];
     assert.ok(term);
 
-    const result = await billingFinancialObligationService.generateFinancialObligation({
-      companyId,
-      billingSubscriptionId: sub.id,
-      billingSubscriptionTermId: term.id,
-      contractPeriodStart: contractStart,
-      contractPeriodEnd: new Date("2030-04-01T00:00:00.000Z"),
-      dueAt: new Date("2030-03-10T00:00:00.000Z"),
-      referenceNow,
-    });
-    assert.equal(result.idempotentReplay, false);
+    await assert.rejects(
+      () =>
+        billingFinancialObligationService.generateFinancialObligation({
+          companyId,
+          billingSubscriptionId: sub.id,
+          billingSubscriptionTermId: term.id,
+          contractPeriodStart: contractStart,
+          contractPeriodEnd: new Date("2030-04-01T00:00:00.000Z"),
+          dueAt: new Date("2030-03-10T00:00:00.000Z"),
+          referenceNow,
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === "BILLING_FINANCIAL_RETROACTIVE_PERIOD",
+    );
   });
 
   it("preserves DECIMAL(18,6) near-max agreed amounts end to end", async () => {
     const maxAmount = "999999999999.999999";
     const companyId = await seedDisposableCompany(`Obl max decimal ${Date.now()}`);
-    const sub = await paidSubscription({ companyId, agreedAmount: "1.000000" });
+    const sub = await paidSubscription({ companyId, agreedAmount: maxAmount });
     const term = sub.terms[0];
     assert.ok(term);
-
-    await getPool()
-      .request()
-      .input("id", sql.UniqueIdentifier, term.id)
-      .input("amountText", sql.NVarChar(40), maxAmount)
-      .query(`
-        UPDATE dbo.billing_subscription_terms
-        SET agreed_amount = CAST(@amountText AS DECIMAL(18, 6))
-        WHERE id = @id
-      `);
 
     const termRow = await getPool()
       .request()
@@ -580,7 +574,7 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
           contractPeriodStart: new Date("2031-03-01T00:00:00.000Z"),
           contractPeriodEnd: new Date("2031-04-01T00:00:00.000Z"),
           dueAt: new Date("2031-03-05T00:00:00.000Z"),
-          allowRetroactive: true,
+          referenceNow: new Date("2031-03-01T12:00:00.000Z"),
         }),
       (error: unknown) =>
         error instanceof AppError && error.code === "BILLING_FINANCIAL_TRIAL_NOT_BILLABLE",
@@ -607,6 +601,7 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
           contractPeriodStart: new Date("2031-05-01T00:00:00.000Z"),
           contractPeriodEnd: new Date("2031-06-01T00:00:00.000Z"),
           dueAt: new Date("2031-05-06T00:00:00.000Z"),
+          referenceNow: new Date("2031-05-01T12:00:00.000Z"),
         }),
       (error: unknown) =>
         error instanceof AppError && error.code === "BILLING_FINANCIAL_NOT_PAYMENT_ELIGIBLE",
@@ -686,6 +681,68 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
 
   });
 
+  it("rejects new obligations for cancelled contractual terms", async () => {
+    const companyId = await seedDisposableCompany(`Obl cancelled term ${Date.now()}`);
+    const sub = await paidSubscription({ companyId, agreedAmount: "310.000000" });
+    const term = sub.terms[0];
+    assert.ok(term);
+
+    await getPool()
+      .request()
+      .input("termId", sql.UniqueIdentifier, term.id)
+      .input("cancelledAt", sql.DateTime2, new Date("2038-01-01T00:00:00.000Z"))
+      .query(`
+        UPDATE dbo.billing_subscription_terms
+        SET cancelled_at = @cancelledAt
+        WHERE id = @termId
+      `);
+
+    await assert.rejects(
+      () =>
+        billingFinancialObligationService.generateFinancialObligation({
+          companyId,
+          billingSubscriptionId: sub.id,
+          billingSubscriptionTermId: term.id,
+          contractPeriodStart: new Date("2038-02-01T00:00:00.000Z"),
+          contractPeriodEnd: new Date("2038-03-01T00:00:00.000Z"),
+          dueAt: new Date("2038-02-08T00:00:00.000Z"),
+          referenceNow: new Date("2038-02-01T12:00:00.000Z"),
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === "BILLING_FINANCIAL_TERM_CANCELLED",
+    );
+  });
+
+  it("still replays obligations after the contractual term is cancelled", async () => {
+    const companyId = await seedDisposableCompany(`Obl cancelled replay ${Date.now()}`);
+    const sub = await paidSubscription({ companyId, agreedAmount: "318.000000" });
+    const term = sub.terms[0];
+    assert.ok(term);
+
+    const payload = {
+      companyId,
+      billingSubscriptionId: sub.id,
+      billingSubscriptionTermId: term.id,
+      contractPeriodStart: new Date("2038-04-01T00:00:00.000Z"),
+      contractPeriodEnd: new Date("2038-05-01T00:00:00.000Z"),
+      dueAt: new Date("2038-04-08T00:00:00.000Z"),
+      referenceNow: new Date("2038-04-01T12:00:00.000Z"),
+    };
+
+    const first = await billingFinancialObligationService.generateFinancialObligation(payload);
+    await getPool()
+      .request()
+      .input("termId", sql.UniqueIdentifier, term.id)
+      .input("cancelledAt", sql.DateTime2, new Date("2038-04-10T00:00:00.000Z"))
+      .query(`
+        UPDATE dbo.billing_subscription_terms SET cancelled_at = @cancelledAt WHERE id = @termId
+      `);
+
+    const replay = await billingFinancialObligationService.generateFinancialObligation(payload);
+    assert.equal(replay.obligation.id, first.obligation.id);
+    assert.equal(replay.idempotentReplay, true);
+  });
+
   it("rejects retroactive contract periods by default", async () => {
     const companyId = await seedDisposableCompany(`Obl retro ${Date.now()}`);
     const sub = await paidSubscription({ companyId, agreedAmount: "210.000000" });
@@ -701,7 +758,6 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
           contractPeriodStart: new Date("2020-01-01T00:00:00.000Z"),
           contractPeriodEnd: new Date("2020-02-01T00:00:00.000Z"),
           dueAt: new Date("2020-01-10T00:00:00.000Z"),
-          allowRetroactive: false,
         }),
       (error: unknown) =>
         error instanceof AppError && error.code === "BILLING_FINANCIAL_RETROACTIVE_PERIOD",
@@ -825,6 +881,11 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
       dueAt: new Date("2035-05-06T00:00:00.000Z"),
     };
 
+    const nonOverlappingPayload = {
+      ...base,
+      contractPeriodStart: new Date("2035-05-01T00:00:00.000Z"),
+      contractPeriodEnd: new Date("2035-06-01T00:00:00.000Z"),
+    };
     const overlappingPayload = {
       ...base,
       contractPeriodStart: new Date("2035-05-15T00:00:00.000Z"),
@@ -832,11 +893,7 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
     };
 
     const results = await Promise.allSettled([
-      billingFinancialObligationService.generateFinancialObligation({
-        ...base,
-        contractPeriodStart: new Date("2035-05-01T00:00:00.000Z"),
-        contractPeriodEnd: new Date("2035-06-01T00:00:00.000Z"),
-      }),
+      billingFinancialObligationService.generateFinancialObligation(nonOverlappingPayload),
       billingFinancialObligationService.generateFinancialObligation(overlappingPayload),
     ]);
 
@@ -844,24 +901,26 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
     const rejected = results.filter((entry) => entry.status === "rejected");
     assert.equal(fulfilled.length, 1);
     assert.equal(rejected.length, 1);
-    const overlapFailure = rejected[0]?.status === "rejected" ? rejected[0].reason : null;
-    const transientOverlapRejection =
-      overlapFailure instanceof AppError &&
-      (overlapFailure.code === "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT" ||
-        isSqlDeadlockError(overlapFailure));
 
-    if (transientOverlapRejection) {
+    const loserPayload =
+      results[0]?.status === "rejected" ? nonOverlappingPayload : overlappingPayload;
+    const loserFailure = results[0]?.status === "rejected" ? results[0].reason : results[1]?.reason;
+    assert.notEqual(loserFailure, undefined);
+
+    const isOverlapError = (error: unknown): boolean =>
+      error instanceof AppError && error.code === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP";
+
+    const isTransientError = (error: unknown): boolean =>
+      error instanceof AppError &&
+      (error.code === "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT" || isSqlDeadlockError(error));
+
+    if (isTransientError(loserFailure)) {
       await assert.rejects(
-        () => billingFinancialObligationService.generateFinancialObligation(overlappingPayload),
-        (error: unknown) =>
-          error instanceof AppError &&
-          error.code === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP",
+        () => billingFinancialObligationService.generateFinancialObligation(loserPayload),
+        (error: unknown) => isOverlapError(error),
       );
     } else {
-      assert.ok(
-        overlapFailure instanceof AppError &&
-          overlapFailure.code === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP",
-      );
+      assert.ok(isOverlapError(loserFailure));
     }
 
     const count = await getPool()
@@ -905,7 +964,6 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
         contractPeriodEnd: new Date("2037-02-01T00:00:00.000Z"),
         dueAt: new Date("2037-01-08T00:00:00.000Z"),
         enlistedTransaction: transaction,
-        assumeCompanyLockHeld: true,
       });
       assert.equal(result.idempotentReplay, false);
       assert.equal(decimal18_6Equal(result.obligation.snapshotAgreedAmount, "200.000000"), true);

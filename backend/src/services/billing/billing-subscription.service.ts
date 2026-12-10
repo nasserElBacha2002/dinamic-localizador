@@ -53,6 +53,7 @@ import {
   assertTermWithinSubscriptionPeriod,
   resolveTermEffectiveTo,
 } from "../../utils/billing/subscription-period";
+import { quantizeToSqlDecimal18_6 } from "../../utils/billing/commercial-benefit-decimal";
 import { isDecimalString, normalizeDecimalString } from "../../utils/money-decimal";
 import {
   acquireTransactionAppLock,
@@ -213,11 +214,11 @@ const resolveTierForPlan = async (input: {
 };
 
 const parseAgreedAmount = (amount: string): string => {
-  const normalized = normalizeDecimalString(amount);
-  if (!normalized || !isDecimalString(normalized)) {
+  try {
+    return quantizeToSqlDecimal18_6(amount);
+  } catch {
     throw new AppError(400, "BILLING_INVALID_AMOUNT", "Monto acordado inválido.");
   }
-  return normalized;
 };
 
 const parseSeatCapacity = (seatMin: number, seatMax: number | null): void => {

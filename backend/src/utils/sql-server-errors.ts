@@ -13,13 +13,48 @@ export const isDuplicateKeyError = (error: unknown): boolean => {
   );
 };
 
+const SQL_DEADLOCK_NUMBER = 1205;
+
+const sqlErrorNumber = (error: Record<string, unknown>): number | undefined => {
+  if (typeof error.number === "number") {
+    return error.number;
+  }
+  const original = error.originalError;
+  if (typeof original === "object" && original !== null) {
+    const nested = original as Record<string, unknown>;
+    if (typeof nested.number === "number") {
+      return nested.number;
+    }
+    const info = nested.info;
+    if (typeof info === "object" && info !== null && typeof (info as { number?: number }).number === "number") {
+      return (info as { number: number }).number;
+    }
+  }
+  const preceding = error.precedingErrors;
+  if (Array.isArray(preceding)) {
+    for (const entry of preceding) {
+      if (typeof entry === "object" && entry !== null) {
+        const n = sqlErrorNumber(entry as Record<string, unknown>);
+        if (n === SQL_DEADLOCK_NUMBER) {
+          return SQL_DEADLOCK_NUMBER;
+        }
+      }
+    }
+  }
+  return undefined;
+};
+
 export const isSqlDeadlockError = (error: unknown): boolean => {
   if (typeof error !== "object" || error === null) {
     return false;
   }
 
-  const maybeSqlError = error as { number?: number; originalError?: { number?: number } };
-  return maybeSqlError.number === 1205 || maybeSqlError.originalError?.number === 1205;
+  const record = error as Record<string, unknown>;
+  if (sqlErrorNumber(record) === SQL_DEADLOCK_NUMBER) {
+    return true;
+  }
+  const message = String(record.message ?? "").toLowerCase();
+  return message.includes("deadlock");
 };
 
 /** Extracts SQL Server unique index / constraint name from a duplicate-key error message when present. */

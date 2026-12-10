@@ -21,14 +21,11 @@ export type GenerateBillingFinancialObligationInput = {
   contractPeriodStart: Date | string;
   contractPeriodEnd: Date | string;
   dueAt: Date | string;
-  allowRetroactive?: boolean;
   /** Injectable clock for tests and enlisted flows (defaults to system time). */
   referenceNow?: Date | string;
   createdByUserId?: string | null;
   /** Future public registration / checkout flows may enlist an outer transaction. */
   enlistedTransaction?: sql.Transaction;
-  /** When true, skips company app lock (caller already holds billingSubscriptionCompanyLockResource). */
-  assumeCompanyLockHeld?: boolean;
 };
 
 export type GenerateBillingFinancialObligationResult = {

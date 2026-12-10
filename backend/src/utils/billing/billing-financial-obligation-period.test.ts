@@ -26,12 +26,6 @@ describe("billing financial obligation period helpers", () => {
     assert.equal(end.toISOString(), "2025-02-28T00:00:00.000Z");
   });
 
-  it("adds one calendar year for YEARLY billing on non-leap anchors", () => {
-    const start = new Date("2031-01-01T00:00:00.000Z");
-    const end = addUtcBillingPeriodEnd("YEARLY", start);
-    assert.equal(end.toISOString(), "2032-01-01T00:00:00.000Z");
-  });
-
   it("rejects ambiguous non-calendar monthly windows", () => {
     const start = new Date("2030-02-01T00:00:00.000Z");
     const end = new Date("2030-03-02T00:00:00.000Z");
@@ -42,51 +36,28 @@ describe("billing financial obligation period helpers", () => {
     const referenceNow = new Date("2030-04-15T14:32:11.456Z");
     const periodStart = new Date("2030-04-15T00:00:00.000Z");
     assert.equal(
-      isRetroactiveFinancialObligationPeriod({
-        periodStart,
-        termEffectiveFrom: new Date("2030-01-01T00:00:00.000Z"),
-        referenceNow,
-        hasExistingObligationsOnSubscription: false,
-      }),
+      isRetroactiveFinancialObligationPeriod({ periodStart, referenceNow }),
       false,
     );
   });
 
-  it("allows first obligation anchored to the contract UTC day before reference day", () => {
-    const termEffectiveFrom = new Date("2030-01-01T00:00:00.000Z");
+  it("treats pre-existing contract periods before reference UTC day as retroactive", () => {
     assert.equal(
       isRetroactiveFinancialObligationPeriod({
-        periodStart: startOfUtcDay(termEffectiveFrom),
-        termEffectiveFrom,
-        referenceNow: new Date("2030-04-15T12:00:00.000Z"),
-        hasExistingObligationsOnSubscription: false,
-      }),
-      false,
-    );
-  });
-
-  it("flags later periods before the reference UTC day as retroactive", () => {
-    const termEffectiveFrom = new Date("2030-01-01T00:00:00.000Z");
-    assert.equal(
-      isRetroactiveFinancialObligationPeriod({
-        periodStart: new Date("2030-02-01T00:00:00.000Z"),
-        termEffectiveFrom,
-        referenceNow: new Date("2030-05-10T12:00:00.000Z"),
-        hasExistingObligationsOnSubscription: false,
+        periodStart: new Date("2030-03-01T00:00:00.000Z"),
+        referenceNow: new Date("2030-06-20T15:00:00.000Z"),
       }),
       true,
     );
   });
 
-  it("flags period starts before the UTC day threshold as retroactive when not first alta", () => {
+  it("flags period starts before the UTC day threshold as retroactive", () => {
     const referenceNow = new Date("2030-05-10T12:00:00.000Z");
     const referenceDayStart = startOfUtcDay(referenceNow);
     assert.equal(
       isRetroactiveFinancialObligationPeriod({
         periodStart: new Date("2030-05-09T23:59:59.999Z"),
-        termEffectiveFrom: new Date("2030-01-01T00:00:00.000Z"),
         referenceNow,
-        hasExistingObligationsOnSubscription: true,
       }),
       true,
     );

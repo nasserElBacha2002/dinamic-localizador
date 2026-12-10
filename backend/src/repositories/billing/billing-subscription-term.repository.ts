@@ -9,7 +9,10 @@ import {
 import { getPool } from "../../database/connection";
 import type { CommercialBenefitKind } from "../../constants/billing-commercial-benefit";
 import type { BillingSubscriptionTerm } from "../../types/billing-subscription";
-import { parseSqlServerDecimal18_6 } from "../../utils/billing/commercial-benefit-decimal";
+import {
+  parseSqlServerDecimal18_6,
+  quantizeToSqlDecimal18_6,
+} from "../../utils/billing/commercial-benefit-decimal";
 import { normalizeDecimalString } from "../../utils/money-decimal";
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 
@@ -375,16 +378,25 @@ export const billingSubscriptionTermRepository = {
     const termId = randomUUID();
     const billingPeriod = assertBillingPeriod(input.billingPeriod);
     const priceKind = assertPriceKind(input.priceKind ?? "REGULAR");
-    const normalizedAmount = normalizeDecimalString(input.agreedAmount);
-    if (!normalizedAmount) {
-      throw new Error("Invalid agreed amount");
-    }
+    const agreedAmountText = quantizeToSqlDecimal18_6(input.agreedAmount);
+    const commercialBenefitBaseAmountText =
+      input.commercialBenefitBaseAmount == null
+        ? null
+        : quantizeToSqlDecimal18_6(input.commercialBenefitBaseAmount);
+    const commercialBenefitDiscountAmountText =
+      input.commercialBenefitDiscountAmount == null
+        ? null
+        : quantizeToSqlDecimal18_6(input.commercialBenefitDiscountAmount);
+    const commercialBenefitDiscountPercentText =
+      input.commercialBenefitDiscountPercent == null
+        ? null
+        : normalizeDecimalString(input.commercialBenefitDiscountPercent);
 
     try {
       const result = await new sql.Request(transaction)
         .input("termId", sql.UniqueIdentifier, termId)
         .input("billingSubscriptionId", sql.UniqueIdentifier, input.billingSubscriptionId)
-        .input("agreedAmount", sql.Decimal(18, 6), normalizedAmount)
+        .input("agreedAmountText", sql.NVarChar(40), agreedAmountText)
         .input("currency", sql.Char(3), normalizeCurrency(input.currency))
         .input("billingPeriod", sql.NVarChar(10), billingPeriod)
         .input("priceKind", sql.NVarChar(20), priceKind)
@@ -405,25 +417,19 @@ export const billingSubscriptionTermRepository = {
         )
         .input("commercialBenefitKind", sql.NVarChar(32), input.commercialBenefitKind ?? null)
         .input(
-          "commercialBenefitBaseAmount",
-          sql.Decimal(18, 6),
-          input.commercialBenefitBaseAmount
-            ? normalizeDecimalString(input.commercialBenefitBaseAmount)
-            : null,
+          "commercialBenefitBaseAmountText",
+          sql.NVarChar(40),
+          commercialBenefitBaseAmountText,
         )
         .input(
-          "commercialBenefitDiscountPercent",
-          sql.Decimal(9, 4),
-          input.commercialBenefitDiscountPercent
-            ? normalizeDecimalString(input.commercialBenefitDiscountPercent)
-            : null,
+          "commercialBenefitDiscountPercentText",
+          sql.NVarChar(20),
+          commercialBenefitDiscountPercentText,
         )
         .input(
-          "commercialBenefitDiscountAmount",
-          sql.Decimal(18, 6),
-          input.commercialBenefitDiscountAmount
-            ? normalizeDecimalString(input.commercialBenefitDiscountAmount)
-            : null,
+          "commercialBenefitDiscountAmountText",
+          sql.NVarChar(40),
+          commercialBenefitDiscountAmountText,
         )
         .input(
           "commercialBenefitReason",
@@ -513,7 +519,7 @@ export const billingSubscriptionTermRepository = {
           VALUES (
             @termId,
             @billingSubscriptionId,
-            @agreedAmount,
+            CAST(@agreedAmountText AS DECIMAL(18, 6)),
             @currency,
             @billingPeriod,
             @priceKind,
@@ -526,9 +532,18 @@ export const billingSubscriptionTermRepository = {
             @effectiveTo,
             @commercialReference,
             @commercialBenefitKind,
-            @commercialBenefitBaseAmount,
-            @commercialBenefitDiscountPercent,
-            @commercialBenefitDiscountAmount,
+            CASE
+              WHEN @commercialBenefitBaseAmountText IS NULL THEN NULL
+              ELSE CAST(@commercialBenefitBaseAmountText AS DECIMAL(18, 6))
+            END,
+            CASE
+              WHEN @commercialBenefitDiscountPercentText IS NULL THEN NULL
+              ELSE CAST(@commercialBenefitDiscountPercentText AS DECIMAL(9, 4))
+            END,
+            CASE
+              WHEN @commercialBenefitDiscountAmountText IS NULL THEN NULL
+              ELSE CAST(@commercialBenefitDiscountAmountText AS DECIMAL(18, 6))
+            END,
             @commercialBenefitReason,
             @contractKind,
             @createdByUserId,

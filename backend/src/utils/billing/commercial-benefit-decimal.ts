@@ -113,6 +113,17 @@ export const parseSqlServerDecimal18_6 = (value: unknown): string => {
 export const decimal18_6Equal = (left: string, right: string): boolean =>
   toScaled(left) === toScaled(right);
 
+export const addDecimal18_6 = (left: string, right: string): string =>
+  fromScaled(toScaled(left) + toScaled(right));
+
+export const compareDecimal18_6 = (left: string, right: string): -1 | 0 | 1 => {
+  const l = toScaled(left);
+  const r = toScaled(right);
+  if (l < r) return -1;
+  if (l > r) return 1;
+  return 0;
+};
+
 export const subtractBenefitAmounts = (minuend: string, subtrahend: string): string => {
   const base = toScaled(minuend);
   const discount = toScaled(subtrahend);

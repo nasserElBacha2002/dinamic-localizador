@@ -165,7 +165,6 @@ export const billingFinancialObligationService = {
     const periodStart = parseContractInstant(input.contractPeriodStart);
     const periodEnd = parseContractInstant(input.contractPeriodEnd);
     const dueAt = parseContractInstant(input.dueAt);
-    const allowRetroactive = input.allowRetroactive === true;
     const referenceNow = input.referenceNow
       ? parseContractInstant(input.referenceNow)
       : new Date();
@@ -189,16 +188,14 @@ export const billingFinancialObligationService = {
     }
 
     try {
-      if (!input.assumeCompanyLockHeld) {
-        await acquireTransactionAppLock(transaction, {
-          resource: billingSubscriptionCompanyLockResource(input.companyId),
-          timeoutError: new AppError(
-            409,
-            "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT",
-            "No se pudo registrar la obligación financiera. Reintentá.",
-          ),
-        });
-      }
+      await acquireTransactionAppLock(transaction, {
+        resource: billingSubscriptionCompanyLockResource(input.companyId),
+        timeoutError: new AppError(
+          409,
+          "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT",
+          "No se pudo registrar la obligación financiera. Reintentá.",
+        ),
+      });
 
       const subscription = await billingSubscriptionRepository.findByIdForUpdate(
         input.billingSubscriptionId,
@@ -257,18 +254,23 @@ export const billingFinancialObligationService = {
         );
 
       if (
-        !allowRetroactive &&
         isRetroactiveFinancialObligationPeriod({
           periodStart,
-          termEffectiveFrom: new Date(term.effectiveFrom),
           referenceNow,
-          hasExistingObligationsOnSubscription: obligationsForSubscription.length > 0,
         })
       ) {
         throw new AppError(
           400,
           "BILLING_FINANCIAL_RETROACTIVE_PERIOD",
           "No se genera deuda retroactiva sin autorización explícita.",
+        );
+      }
+
+      if (term.cancelledAt != null) {
+        throw new AppError(
+          409,
+          "BILLING_FINANCIAL_TERM_CANCELLED",
+          "La condición contractual está cancelada.",
         );
       }
 

@@ -189,6 +189,7 @@ export const bootstrapEphemeralBillingSchema = async (
     "184_billing_permanent_exemption_revocations.sql",
     "185_billing_trial_reminder_deliveries.sql",
     "186_billing_trial_reminder_delivery_status.sql",
+    "193_billing_financial_persistence.sql",
   ] as const;
 
   for (const migrationFile of billingMigrationFiles) {

@@ -23,7 +23,7 @@ import { scopedApiClient } from "../../api/scoped-client";
 import { clearActiveCompanyId, setRuntimeCompanyId } from "../../api/company-path";
 import { CompanyContext } from "../../context/company-context";
 import type { CompanyMembershipSummary } from "../../types/company";
-import type { LocationZone } from "../../types/location-zone";
+import type { LocationZoneOptionItem } from "../../types/location-zone";
 import { ApiError } from "../../utils/errors";
 import { EmployeeLocationZoneSelect } from "./EmployeeLocationZoneSelect";
 
@@ -35,40 +35,18 @@ const activeCompany = {
   status: "ACTIVE",
 } satisfies CompanyMembershipSummary;
 
-const caballito: LocationZone = {
+const caballito: LocationZoneOptionItem = {
   id: "zone-caballito",
-  companyId: "company-1",
   name: "Caballito",
-  normalizedName: "caballito",
   locality: "Ciudad Autónoma de Buenos Aires",
-  normalizedLocality: "ciudad autonoma de buenos aires",
-  centroidLatitude: null,
-  centroidLongitude: null,
-  geocodingStatus: null,
-  geocodingSource: null,
-  geocodedAt: null,
-  geocodingLastError: null,
   isActive: true,
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
-const flores: LocationZone = {
+const flores: LocationZoneOptionItem = {
   id: "zone-flores",
-  companyId: "company-1",
   name: "Flores",
-  normalizedName: "flores",
   locality: null,
-  normalizedLocality: "",
-  centroidLatitude: null,
-  centroidLongitude: null,
-  geocodingStatus: null,
-  geocodingSource: null,
-  geocodedAt: null,
-  geocodingLastError: null,
   isActive: true,
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
 type FormValues = {
@@ -149,24 +127,36 @@ function renderSelect(options: {
 describe("EmployeeLocationZoneSelect", () => {
   const originalGet = scopedApiClient.get;
   let latestValues: FormValues = { locationZoneId: null };
+  let lastRequestParams: Record<string, unknown> | undefined;
 
   beforeEach(() => {
     latestValues = { locationZoneId: null };
+    lastRequestParams = undefined;
     setRuntimeCompanyId("company-1");
-    scopedApiClient.get = (async () =>
-      ({
+    scopedApiClient.get = (async (_url: string, config?: { params?: Record<string, unknown> }) => {
+      lastRequestParams = config?.params;
+      return {
         data: { data: [caballito, flores] },
         status: 200,
         statusText: "OK",
         headers: {},
         config: {},
-      }) as never);
+      } as never;
+    }) as never;
   });
 
   afterEach(() => {
     scopedApiClient.get = originalGet;
     clearActiveCompanyId();
     cleanup();
+  });
+
+  it("requests the options catalog variant with includeInactive=true", async () => {
+    renderSelect();
+    await waitFor(() => {
+      assert.equal(lastRequestParams?.view, "options");
+      assert.equal(lastRequestParams?.includeInactive, "true");
+    });
   });
 
   it("loads zones into the selector", async () => {

@@ -165,7 +165,7 @@ describe("DIN-595 logout / 401 / cambio de empresa vacían la caché", () => {
   });
 });
 
-describe("DIN-595 Q-21: una sola key por catálogo, filtro includeInactive en el cliente", () => {
+describe("DIN-595 Q-21: una key por variante de listado (full/options), filtro en el cliente", () => {
   const originalGet = scopedApiClient.get;
   let urls: string[] = [];
   let client: QueryClient;

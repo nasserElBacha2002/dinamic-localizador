@@ -1,9 +1,11 @@
 import type { SingleResponse } from "../types/api";
 import type {
   CreateLocationZoneInput,
+  ListLocationZoneOptionsFilters,
   ListLocationZonesFilters,
   LocationZone,
   LocationZoneGeocodingSummary,
+  LocationZoneOptionItem,
   SearchLocationZonesFilters,
   UpdateLocationZoneInput,
 } from "../types/location-zone";
@@ -18,6 +20,21 @@ export async function getLocationZones(
       includeInactive: filters.includeInactive ? "true" : undefined,
     }),
   });
+  return data.data;
+}
+
+export async function getLocationZoneOptions(
+  filters: ListLocationZoneOptionsFilters = {},
+): Promise<LocationZoneOptionItem[]> {
+  const { data } = await scopedApiClient.get<SingleResponse<LocationZoneOptionItem[]>>(
+    "location-zones",
+    {
+      params: buildParams({
+        includeInactive: filters.includeInactive ? "true" : undefined,
+        view: "options",
+      }),
+    },
+  );
   return data.data;
 }
 

@@ -97,6 +97,7 @@ export const listLocationZonesQuerySchema = z.object({
     .union([z.literal("true"), z.literal("false"), z.boolean()])
     .optional()
     .transform((value) => value === true || value === "true"),
+  view: z.enum(["options"]).optional(),
 });
 
 export const searchLocationZonesQuerySchema = z.object({

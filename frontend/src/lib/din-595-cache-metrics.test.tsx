@@ -32,7 +32,7 @@ import { useClients } from "../hooks/useClients";
 import { useCompanyCommercialWorkspace } from "../hooks/useCompanyCommercialWorkspace";
 import { useCompanyPermissions } from "../hooks/useCompanyUsers";
 import { useEmployeeCategories } from "../hooks/useEmployeeCategories";
-import { useLocationZones } from "../hooks/useLocationZones";
+import { useLocationZoneOptions, useLocationZones } from "../hooks/useLocationZones";
 
 const activeCompany = {
   companyId: "company-1",
@@ -198,16 +198,60 @@ describe("DIN-595 métricas de requests (tests con mocks)", () => {
     assert.equal(onFocus, 0);
   });
 
-  it("location-zones: 3 aperturas del form de colaborador + Ajustes = 1 request", async () => {
-    for (let i = 0; i < 3; i += 1) {
-      const form = renderHook(() => useLocationZones({ includeInactive: false }), { wrapper: Wrapper });
-      await waitFor(() => assert.equal(form.result.current.isSuccess, true));
-      form.unmount();
-    }
+  it("location-zones options: formulario en frío = 1 request (DIN-597)", async () => {
+    const form = renderHook(() => useLocationZoneOptions({ includeInactive: false }), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => assert.equal(form.result.current.isSuccess, true));
+    const zones = count("location-zones");
+    console.log(`[DIN-597 métrica] formulario frío: ${zones}`);
+    assert.equal(zones, 1);
+  });
+
+  it("location-zones full: Ajustes en frío = 1 request (DIN-597)", async () => {
+    const settings = renderHook(() => useLocationZones({ includeInactive: true }), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => assert.equal(settings.result.current.isSuccess, true));
+    const zones = count("location-zones");
+    console.log(`[DIN-597 métrica] ajustes frío: ${zones}`);
+    assert.equal(zones, 1);
+  });
+
+  it("location-zones: form + Ajustes combinados = 2 requests (DIN-597)", async () => {
+    const form = renderHook(() => useLocationZoneOptions({ includeInactive: false }), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => assert.equal(form.result.current.isSuccess, true));
     const settings = renderHook(() => useLocationZones({ includeInactive: true }), { wrapper: Wrapper });
     await waitFor(() => assert.equal(settings.result.current.isSuccess, true));
     const zones = count("location-zones");
-    console.log(`[DIN-595 métrica] location-zones (3 forms + ajustes)=${zones}`);
+    console.log(`[DIN-597 métrica] form + ajustes: ${zones}`);
+    assert.equal(zones, 2);
+  });
+
+  it("location-zones: 3 reaperturas de form con caché vigente = 1 request (DIN-597)", async () => {
+    for (let i = 0; i < 3; i += 1) {
+      const form = renderHook(() => useLocationZoneOptions({ includeInactive: false }), {
+        wrapper: Wrapper,
+      });
+      await waitFor(() => assert.equal(form.result.current.isSuccess, true));
+      form.unmount();
+    }
+    const zones = count("location-zones");
+    console.log(`[DIN-597 métrica] form reapertura (caché): ${zones}`);
+    assert.equal(zones, 1);
+  });
+
+  it("location-zones full: activas e inactivas siguen en un solo request (Q-21)", async () => {
+    for (let i = 0; i < 2; i += 1) {
+      const active = renderHook(() => useLocationZones({ includeInactive: false }), { wrapper: Wrapper });
+      const all = renderHook(() => useLocationZones({ includeInactive: true }), { wrapper: Wrapper });
+      await waitFor(() => assert.equal(all.result.current.isSuccess, true));
+      active.unmount();
+      all.unmount();
+    }
+    const zones = count("location-zones");
     assert.equal(zones, 1);
   });
 

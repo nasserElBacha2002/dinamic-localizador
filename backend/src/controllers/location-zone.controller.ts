@@ -5,14 +5,17 @@ import type {
 } from "../schemas/location-zone.schema";
 import { locationZoneService } from "../services/locations/location-zone.service";
 import { requireRequestCompanyId } from "../utils/request-company";
+import { toLocationZoneOptionItem } from "./lean-list-dto/list-projections";
 
 export const locationZoneController = {
   async list(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
-    const zones = await locationZoneService.list(
-      companyId,
-      (req.validatedQuery ?? { includeInactive: false }) as ListLocationZonesQuery,
-    );
+    const query = (req.validatedQuery ?? { includeInactive: false }) as ListLocationZonesQuery;
+    const zones = await locationZoneService.list(companyId, query);
+    if (query.view === "options") {
+      res.status(200).json({ data: zones.map(toLocationZoneOptionItem) });
+      return;
+    }
     res.status(200).json({ data: zones });
   },
 

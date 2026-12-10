@@ -23,6 +23,7 @@ import { operationAssignmentService } from "../../services/operations/operation-
 import { workTeamService } from "../../services/work-teams/work-team.service";
 import { companySettingsRepository } from "../../repositories/companies/company-settings.repository";
 import { manualAttendanceService } from "../../services/attendance/manual-attendance.service";
+import { employeeWorkdayRepository } from "../../repositories/workdays/employee-workday.repository";
 import { AUDIT_FIELD_NAMES } from "./omit-audit";
 
 const uniqueSuffix = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -147,40 +148,16 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     );
     seededAssignmentId = assignment.id;
 
-    const operationWorkdayInsert = await getPool()
-      .request()
-      .input("companyId", sql.UniqueIdentifier, companyId)
-      .input("operationId", sql.UniqueIdentifier, operationId)
-      .input("scheduledStart", sql.DateTime2, start)
-      .input("scheduledEnd", sql.DateTime2, end)
-      .query(`
-        INSERT INTO operation_workdays (
-          company_id, operation_id, work_date, expected_start_at, expected_end_at,
-          early_tolerance_minutes, late_tolerance_minutes, schedule_version, status
-        )
-        OUTPUT INSERTED.id
-        VALUES (
-          @companyId, @operationId, CAST(@scheduledStart AS DATE),
-          @scheduledStart, @scheduledEnd, 60, 90, 1, N'ACTIVE'
-        )
-      `);
-    const operationWorkdayId = String(operationWorkdayInsert.recordset[0].id);
-
-    const employeeWorkdayInsert = await getPool()
-      .request()
-      .input("companyId", sql.UniqueIdentifier, companyId)
-      .input("operationWorkdayId", sql.UniqueIdentifier, operationWorkdayId)
-      .input("employeeId", sql.UniqueIdentifier, employeeId)
-      .input("assignmentId", sql.UniqueIdentifier, seededAssignmentId)
-      .query(`
-        INSERT INTO employee_workdays (
-          company_id, operation_workday_id, employee_id, operation_assignment_id,
-          expectation_status
-        )
-        OUTPUT INSERTED.id
-        VALUES (@companyId, @operationWorkdayId, @employeeId, @assignmentId, N'EXPECTED')
-      `);
-    const employeeWorkdayId = String(employeeWorkdayInsert.recordset[0].id);
+    const materializedWorkday = await employeeWorkdayRepository.findByOperationAndEmployee(
+      companyId,
+      operationId,
+      employeeId,
+    );
+    assert.ok(
+      materializedWorkday,
+      "assignEmployee should materialize operation and employee workdays for ONE_TIME operations",
+    );
+    const employeeWorkdayId = materializedWorkday.id;
 
     await companySettingsRepository.update(companyId, {
       allowManualAttendanceCorrections: true,

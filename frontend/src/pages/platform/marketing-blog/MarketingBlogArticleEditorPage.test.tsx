@@ -3,8 +3,10 @@ import { setupDomEnvironment } from "../../../test/setup-dom";
 setupDomEnvironment();
 
 import assert from "node:assert/strict";
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, it, mock } from "node:test";
+import { StrictMode } from "react";
 import { Route, Routes } from "react-router";
 import type { MarketingBlogArticle, MarketingBlogRevision } from "../../../types/marketing-blog";
 
@@ -79,6 +81,32 @@ afterEach(() => {
   mock.restoreAll();
 });
 
+const platformAdminAuth = {
+  user: {
+    id: "user-1",
+    email: "admin@example.com",
+    name: "Admin",
+    role: "ADMIN",
+    isPlatformAdmin: true,
+  },
+  token: "token",
+  isLoading: false,
+  isAuthenticated: true,
+  login: async () => ({
+    requiresTwoFactor: false,
+    token: "token",
+    user: {
+      id: "user-1",
+      email: "admin@example.com",
+      name: "Admin",
+      role: "ADMIN",
+      isPlatformAdmin: true,
+    },
+  }),
+  completeTwoFactorLogin: () => undefined,
+  logout: () => undefined,
+};
+
 function mockMarketingBlogEditorHooks(detailData: {
   article: MarketingBlogArticle;
   pendingRevision: MarketingBlogRevision;
@@ -121,6 +149,70 @@ function mockMarketingBlogEditorHooks(detailData: {
 }
 
 describe("MarketingBlogArticleEditorPage", () => {
+  it("userEvent.type on Meta título and Meta descripción under StrictMode does not hit the editor fallback", async () => {
+    const validSha = `1f5b6239${"a".repeat(56)}`;
+    const pendingRevision = revision({
+      id: "627482C4-57CF-4B82-BCDE-77F0400A4FA9",
+      revisionNumber: 2,
+      workflowStatus: "DRAFT",
+      title: "Título vigente",
+      bodyMarkdown: "## Cuerpo del borrador",
+      contentSha256: validSha,
+      metaTitle: null,
+      metaDescription: null,
+    });
+    const detailData = {
+      article: {
+        ...articleRow,
+        pendingRevisionId: pendingRevision.id,
+      },
+      pendingRevision,
+      publishedRevision,
+    };
+
+    mockMarketingBlogEditorHooks(detailData);
+
+    const { renderPage, clearActiveTestQueryClients } = await import("../../../test/render-page");
+    const { MarketingBlogArticleEditorPage } = await import("./MarketingBlogArticleEditorPage");
+    const user = userEvent.setup({ document: globalThis.document });
+
+    const view = renderPage(
+      <StrictMode>
+        <Routes>
+          <Route
+            path="/platform/marketing/blog/articles/:articleId"
+            element={<MarketingBlogArticleEditorPage />}
+          />
+        </Routes>
+      </StrictMode>,
+      {
+        initialEntries: ["/platform/marketing/blog/articles/art-1"],
+        auth: platformAdminAuth,
+      },
+    );
+
+    assert.match(document.body.textContent ?? "", /627482C4/);
+    assert.match(document.body.textContent ?? "", /1f5b6239/);
+
+    const metaTitleInput = view.getByLabelText("Meta título");
+    await user.type(metaTitleInput, "W");
+
+    await waitFor(() => {
+      assert.equal((metaTitleInput as HTMLInputElement).value, "W");
+      assert.equal(view.queryByText("No se pudo mostrar el editor"), null);
+    });
+
+    const metaDescriptionInput = view.getByLabelText("Meta descripción");
+    await user.type(metaDescriptionInput, "Descripción");
+
+    await waitFor(() => {
+      assert.equal((metaDescriptionInput as HTMLTextAreaElement).value, "Descripción");
+      assert.equal(view.queryByText("No se pudo mostrar el editor"), null);
+    });
+
+    clearActiveTestQueryClients();
+  });
+
   it("pasting Meta título on a draft with revisionId and contentSha256 present does not hit the editor fallback", async () => {
     const validSha = `1f5b6239${"a".repeat(56)}`;
     const pendingRevision = revision({
@@ -146,32 +238,6 @@ describe("MarketingBlogArticleEditorPage", () => {
 
     const { renderPage, clearActiveTestQueryClients } = await import("../../../test/render-page");
     const { MarketingBlogArticleEditorPage } = await import("./MarketingBlogArticleEditorPage");
-
-    const platformAdminAuth = {
-      user: {
-        id: "user-1",
-        email: "admin@example.com",
-        name: "Admin",
-        role: "ADMIN",
-        isPlatformAdmin: true,
-      },
-      token: "token",
-      isLoading: false,
-      isAuthenticated: true,
-      login: async () => ({
-        requiresTwoFactor: false,
-        token: "token",
-        user: {
-          id: "user-1",
-          email: "admin@example.com",
-          name: "Admin",
-          role: "ADMIN",
-          isPlatformAdmin: true,
-        },
-      }),
-      completeTwoFactorLogin: () => undefined,
-      logout: () => undefined,
-    };
 
     const view = renderPage(
       <Routes>
@@ -212,32 +278,6 @@ describe("MarketingBlogArticleEditorPage", () => {
 
     const { renderPage, clearActiveTestQueryClients } = await import("../../../test/render-page");
     const { MarketingBlogArticleEditorPage } = await import("./MarketingBlogArticleEditorPage");
-
-    const platformAdminAuth = {
-      user: {
-        id: "user-1",
-        email: "admin@example.com",
-        name: "Admin",
-        role: "ADMIN",
-        isPlatformAdmin: true,
-      },
-      token: "token",
-      isLoading: false,
-      isAuthenticated: true,
-      login: async () => ({
-        requiresTwoFactor: false,
-        token: "token",
-        user: {
-          id: "user-1",
-          email: "admin@example.com",
-          name: "Admin",
-          role: "ADMIN",
-          isPlatformAdmin: true,
-        },
-      }),
-      completeTwoFactorLogin: () => undefined,
-      logout: () => undefined,
-    };
 
     const view = renderPage(
       <Routes>

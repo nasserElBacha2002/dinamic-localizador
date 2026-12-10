@@ -38,6 +38,7 @@ import {
   canStartDraftFromPublished,
   canSubmitToReview,
   canUnpublishArticle,
+  formatMarketingBlogInspectableToken,
   isStaleRevisionError,
   workflowStatusLabel,
 } from "./marketing-blog-ui";
@@ -420,9 +421,9 @@ function MarketingBlogArticleEditorWorkspace({
             <Text size="sm">
               Inspeccionando v{session.historicalRevision.revisionNumber} ·{" "}
               {workflowStatusLabel[session.historicalRevision.workflowStatus]} · ID{" "}
-              {session.historicalRevision.id.slice(0, 8)}…
+              {formatMarketingBlogInspectableToken(session.historicalRevision.id)}
               {historicalInspectSnapshot
-                ? ` · SHA ${historicalInspectSnapshot.contentSha256.slice(0, 8)}…`
+                ? ` · SHA ${formatMarketingBlogInspectableToken(historicalInspectSnapshot.contentSha256)}`
                 : ""}
             </Text>
             <Button
@@ -629,8 +630,8 @@ function MarketingBlogArticleEditorWorkspace({
                 <Title order={4}>Revisión inspeccionada</Title>
                 <Text size="sm">
                   Estado: {workflowStatusLabel[inspectedSnapshot.workflowStatus]} · ID{" "}
-                  {inspectedSnapshot.revisionId.slice(0, 8)}… · SHA{" "}
-                  {inspectedSnapshot.contentSha256.slice(0, 8)}…
+                  {formatMarketingBlogInspectableToken(inspectedSnapshot.revisionId)} · SHA{" "}
+                  {formatMarketingBlogInspectableToken(inspectedSnapshot.contentSha256)}
                 </Text>
                 <Group mt="sm">
                   <Button
@@ -683,7 +684,7 @@ function MarketingBlogArticleEditorWorkspace({
                           return;
                         }
                         const ok = window.confirm(
-                          `¿Publicar la revisión ${inspectedSnapshot.revisionId} con hash ${inspectedSnapshot.contentSha256}?`,
+                          `¿Publicar la revisión ${formatMarketingBlogInspectableToken(inspectedSnapshot.revisionId, 36)} con hash ${formatMarketingBlogInspectableToken(inspectedSnapshot.contentSha256, 64)}?`,
                         );
                         if (!ok) {
                           return;

@@ -3,6 +3,7 @@ import type {
   AbsenceDurationPreview,
   CompanyCalendarDate,
   CompanyWorkCalendar,
+  DefaultCompanyWorkCalendar,
 } from "../types/absence-calendar";
 import type { AbsenceDayPeriod } from "../types/absence";
 import type { SingleResponse } from "../types/api";
@@ -16,8 +17,8 @@ export async function listAbsenceCalendars(): Promise<CompanyWorkCalendar[]> {
   return data.data;
 }
 
-export async function getDefaultAbsenceCalendar(): Promise<CompanyWorkCalendar> {
-  const { data } = await scopedApiClient.get<SingleResponse<CompanyWorkCalendar>>(
+export async function getDefaultAbsenceCalendar(): Promise<DefaultCompanyWorkCalendar> {
+  const { data } = await scopedApiClient.get<SingleResponse<DefaultCompanyWorkCalendar>>(
     "absence-calendars/default",
   );
   return data.data;

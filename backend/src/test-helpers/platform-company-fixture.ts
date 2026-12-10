@@ -4,7 +4,8 @@ import { platformCompanyService } from "../services/companies/platform-company.s
 import type { CreatePlatformCompanyInput } from "../schemas/platform-company.schema";
 
 /**
- * Creates a company via the invitation-based platform API (no temporary passwords).
+ * Creates a company via the invitation-based platform API (owner invitation email only).
+ * Does not create an ACTIVE owner user or membership — HTTP tests must provision their own auth user.
  * Uses the seeded CI platform admin as invitation actor when actorUserId is omitted.
  */
 export async function createPlatformCompanyFixture(

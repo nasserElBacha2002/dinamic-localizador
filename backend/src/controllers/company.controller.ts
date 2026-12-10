@@ -11,6 +11,7 @@ import { commercialContractRequestService } from "../services/billing/commercial
 import { commercialWorkspaceService } from "../services/billing/commercial-workspace.service";
 import { whatsappQuotaSettingsService } from "../services/whatsapp/whatsapp-quota-settings.service";
 import { userRepository } from "../repositories/identity/user.repository";
+import { toCompanyModuleListItem } from "./lean-list-dto/list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const companyController = {
@@ -169,7 +170,7 @@ export const companyController = {
   async listModules(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
     const modules = await companyModuleService.listModules(companyId);
-    res.status(200).json({ data: modules });
+    res.status(200).json({ data: modules.map(toCompanyModuleListItem) });
   },
 
   async updateModules(req: Request, res: Response) {

@@ -148,6 +148,8 @@ describeDatabaseIntegration("employee categories HTTP API", () => {
     assert.equal(typeof sample.normalizedName, "string");
     assert.equal(typeof sample.isActive, "boolean");
     assert.equal(sample.companyId, null);
+    assert.equal("createdAt" in sample, false);
+    assert.equal("updatedAt" in sample, false);
   });
 
   it("GET allows company:read (OPERATOR) without employees:read", async () => {

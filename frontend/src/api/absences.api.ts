@@ -9,6 +9,7 @@ import type {
   AbsenceRequestFilters,
   AbsenceRequestListItem,
   AbsenceType,
+  AbsenceTypeListItem,
   AdjustEmployeeAbsenceBalanceInput,
   CreateAbsenceRequestInput,
   EmployeeAbsenceBalanceSummary,
@@ -18,8 +19,8 @@ import type {
 import { buildParams } from "./client";
 import { scopedApiClient } from "./scoped-client";
 
-export async function getAbsenceTypes(): Promise<AbsenceType[]> {
-  const { data } = await scopedApiClient.get<SingleResponse<AbsenceType[]>>("absence-types");
+export async function getAbsenceTypes(): Promise<AbsenceTypeListItem[]> {
+  const { data } = await scopedApiClient.get<SingleResponse<AbsenceTypeListItem[]>>("absence-types");
   return data.data;
 }
 

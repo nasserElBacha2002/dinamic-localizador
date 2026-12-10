@@ -60,6 +60,12 @@ export interface OperationEmployeeAssignment {
   employee?: Employee;
 }
 
+/** GET operations/:id/employees list (C-06 lean wire). */
+export type OperationEmployeeAssignmentListItem = Omit<
+  OperationEmployeeAssignment,
+  "assignedAt" | "createdAt" | "updatedAt"
+>;
+
 export type OperationListSortField =
   | "serviceName"
   | "serviceAddress"

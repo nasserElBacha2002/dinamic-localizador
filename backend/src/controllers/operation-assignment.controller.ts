@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { operationAssignmentService } from "../services/operations/operation-assignment.service";
+import { toOperationEmployeeAssignmentListItem } from "./lean-list-dto/operational-list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const operationAssignmentController = {
@@ -49,7 +50,7 @@ export const operationAssignmentController = {
       companyId,
       String(req.params.operationId),
     );
-    res.status(200).json({ data: items });
+    res.status(200).json({ data: items.map(toOperationEmployeeAssignmentListItem) });
   },
 
   async cancelAssignment(req: Request, res: Response) {

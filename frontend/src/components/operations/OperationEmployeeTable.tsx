@@ -14,7 +14,7 @@ import {
 } from "../../design-system";
 import type { PaginationMeta } from "../../types/api";
 import type { OperationAttendanceSummaryEmployee } from "../../types/operation-attendance-summary";
-import type { OperationEmployeeAssignment } from "../../types/operation";
+import type { OperationEmployeeAssignmentListItem } from "../../types/operation";
 import { getRelatedName, safeText } from "../../utils/display-safe";
 import {
   assignmentConfirmationStatusTableLabels,
@@ -43,7 +43,7 @@ import {
 
 function buildEmployeeSecondaryLine(
   row: OperationAttendanceSummaryEmployee,
-  assignment?: OperationEmployeeAssignment,
+  assignment?: OperationEmployeeAssignmentListItem,
 ): { typeAndPhone: string; workTeamId: string | null; workTeamName: string | null } {
   const parts: string[] = [];
   if (row.employee?.employeeType) {
@@ -73,13 +73,13 @@ export interface OperationEmployeeTableProps {
     allowManualAttendanceCorrections: boolean;
     onAction: (row: OperationAttendanceSummaryEmployee, action: ManualAttendanceAction) => void;
   };
-  assignmentById?: Map<string, OperationEmployeeAssignment>;
+  assignmentById?: Map<string, OperationEmployeeAssignmentListItem>;
   operationWorkDate?: string;
   onReviewApprove: (attendanceId: string) => void;
   onReviewReject: (attendanceId: string) => void;
-  onCancelAssignment: (assignment: OperationEmployeeAssignment) => void;
-  onEndAssignment: (assignment: OperationEmployeeAssignment) => void;
-  onCoverAssignment?: (assignment: OperationEmployeeAssignment) => void;
+  onCancelAssignment: (assignment: OperationEmployeeAssignmentListItem) => void;
+  onEndAssignment: (assignment: OperationEmployeeAssignmentListItem) => void;
+  onCoverAssignment?: (assignment: OperationEmployeeAssignmentListItem) => void;
   cancelPending?: boolean;
   endPending?: boolean;
   coverPending?: boolean;

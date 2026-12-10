@@ -1,0 +1,235 @@
+import sql from "mssql";
+import { randomUUID } from "node:crypto";
+import { getPool } from "../../database/connection";
+import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
+import {
+  parseSqlServerDecimal18_6,
+  quantizeToSqlDecimal18_6,
+} from "../../utils/billing/commercial-benefit-decimal";
+
+const OBLIGATION_SELECT = `
+  SELECT
+    id,
+    company_id,
+    billing_subscription_id,
+    billing_subscription_term_id,
+    contract_period_start,
+    contract_period_end,
+    CONVERT(VARCHAR(40), snapshot_agreed_amount) AS snapshot_agreed_amount,
+    snapshot_currency,
+    due_at,
+    created_by_user_id,
+    created_at
+`;
+
+const toIso = (value: Date | string): string =>
+  value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+
+const mapRow = (row: Record<string, unknown>): BillingFinancialObligation => ({
+  id: String(row.id),
+  companyId: String(row.company_id),
+  billingSubscriptionId: String(row.billing_subscription_id),
+  billingSubscriptionTermId: String(row.billing_subscription_term_id),
+  contractPeriodStart: toIso(row.contract_period_start as Date | string),
+  contractPeriodEnd: toIso(row.contract_period_end as Date | string),
+  snapshotAgreedAmount: parseSqlServerDecimal18_6(row.snapshot_agreed_amount),
+  snapshotCurrency: String(row.snapshot_currency),
+  dueAt: toIso(row.due_at as Date | string),
+  createdByUserId:
+    row.created_by_user_id == null || row.created_by_user_id === undefined
+      ? null
+      : String(row.created_by_user_id),
+  createdAt: toIso(row.created_at as Date | string),
+});
+
+export const billingFinancialObligationRepository = {
+  async findByIdForCompany(
+    companyId: string,
+    obligationId: string,
+    transaction?: sql.Transaction,
+  ): Promise<BillingFinancialObligation | null> {
+    const request = transaction ? new sql.Request(transaction) : getPool().request();
+    const result = await request
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("obligationId", sql.UniqueIdentifier, obligationId)
+      .query(`
+        ${OBLIGATION_SELECT}
+        FROM dbo.billing_financial_obligations
+        WHERE company_id = @companyId AND id = @obligationId
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
+  async findByContractPeriodInTransaction(
+    transaction: sql.Transaction,
+    input: {
+      companyId: string;
+      billingSubscriptionId: string;
+      contractPeriodStart: Date;
+      contractPeriodEnd: Date;
+    },
+  ): Promise<BillingFinancialObligation | null> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, input.companyId)
+      .input("billingSubscriptionId", sql.UniqueIdentifier, input.billingSubscriptionId)
+      .input("contractPeriodStart", sql.DateTime2, input.contractPeriodStart)
+      .input("contractPeriodEnd", sql.DateTime2, input.contractPeriodEnd)
+      .query(`
+        ${OBLIGATION_SELECT}
+        FROM dbo.billing_financial_obligations WITH (UPDLOCK, HOLDLOCK)
+        WHERE company_id = @companyId
+          AND billing_subscription_id = @billingSubscriptionId
+          AND contract_period_start = @contractPeriodStart
+          AND contract_period_end = @contractPeriodEnd
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
+  async listBySubscriptionForUpdate(
+    transaction: sql.Transaction,
+    companyId: string,
+    billingSubscriptionId: string,
+  ): Promise<BillingFinancialObligation[]> {
+    const result = await new sql.Request(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .query(`
+        ${OBLIGATION_SELECT}
+        FROM dbo.billing_financial_obligations WITH (UPDLOCK, HOLDLOCK)
+        WHERE company_id = @companyId
+          AND billing_subscription_id = @billingSubscriptionId
+        ORDER BY contract_period_start ASC
+      `);
+    return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
+  },
+
+  async listByCompany(input: {
+    companyId: string;
+    billingSubscriptionId?: string;
+    dueAtFrom?: Date;
+    dueAtTo?: Date;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ obligations: BillingFinancialObligation[]; total: number }> {
+    const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+    const offset = Math.max(input.offset ?? 0, 0);
+
+    const bindFilters = (
+      request: sql.Request,
+    ): { filters: string[]; whereClause: string } => {
+      request.input("companyId", sql.UniqueIdentifier, input.companyId);
+      const filters: string[] = ["company_id = @companyId"];
+      if (input.billingSubscriptionId) {
+        request.input("billingSubscriptionId", sql.UniqueIdentifier, input.billingSubscriptionId);
+        filters.push("billing_subscription_id = @billingSubscriptionId");
+      }
+      if (input.dueAtFrom) {
+        request.input("dueAtFrom", sql.DateTime2, input.dueAtFrom);
+        filters.push("due_at >= @dueAtFrom");
+      }
+      if (input.dueAtTo) {
+        request.input("dueAtTo", sql.DateTime2, input.dueAtTo);
+        filters.push("due_at <= @dueAtTo");
+      }
+      return { filters, whereClause: filters.join(" AND ") };
+    };
+
+    const countRequest = getPool().request();
+    const { whereClause } = bindFilters(countRequest);
+
+    const countResult = await countRequest.query(`
+      SELECT COUNT(*) AS total
+      FROM dbo.billing_financial_obligations
+      WHERE ${whereClause}
+    `);
+    const total = Number(countResult.recordset[0]?.total ?? 0);
+
+    const listRequest = getPool().request();
+    bindFilters(listRequest);
+    listRequest.input("limit", sql.Int, limit);
+    listRequest.input("offset", sql.Int, offset);
+
+    const listResult = await listRequest.query(`
+      ${OBLIGATION_SELECT}
+      FROM dbo.billing_financial_obligations
+      WHERE ${whereClause}
+      ORDER BY due_at ASC, contract_period_start ASC
+      OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+    `);
+
+    return {
+      total,
+      obligations: listResult.recordset.map((row) => mapRow(row as Record<string, unknown>)),
+    };
+  },
+
+  async insertInTransaction(
+    transaction: sql.Transaction,
+    input: {
+      companyId: string;
+      billingSubscriptionId: string;
+      billingSubscriptionTermId: string;
+      contractPeriodStart: Date;
+      contractPeriodEnd: Date;
+      snapshotAgreedAmount: string;
+      snapshotCurrency: string;
+      dueAt: Date;
+      createdByUserId?: string | null;
+    },
+  ): Promise<BillingFinancialObligation> {
+    const id = randomUUID();
+    const snapshotAmount = quantizeToSqlDecimal18_6(input.snapshotAgreedAmount);
+    const result = await new sql.Request(transaction)
+      .input("id", sql.UniqueIdentifier, id)
+      .input("companyId", sql.UniqueIdentifier, input.companyId)
+      .input("billingSubscriptionId", sql.UniqueIdentifier, input.billingSubscriptionId)
+      .input("billingSubscriptionTermId", sql.UniqueIdentifier, input.billingSubscriptionTermId)
+      .input("contractPeriodStart", sql.DateTime2, input.contractPeriodStart)
+      .input("contractPeriodEnd", sql.DateTime2, input.contractPeriodEnd)
+      .input("snapshotAgreedAmountText", sql.NVarChar(40), snapshotAmount)
+      .input("snapshotCurrency", sql.Char(3), input.snapshotCurrency)
+      .input("dueAt", sql.DateTime2, input.dueAt)
+      .input("createdByUserId", sql.UniqueIdentifier, input.createdByUserId ?? null)
+      .query(`
+        INSERT INTO dbo.billing_financial_obligations (
+          id,
+          company_id,
+          billing_subscription_id,
+          billing_subscription_term_id,
+          contract_period_start,
+          contract_period_end,
+          snapshot_agreed_amount,
+          snapshot_currency,
+          due_at,
+          created_by_user_id
+        )
+        OUTPUT
+          INSERTED.id,
+          INSERTED.company_id,
+          INSERTED.billing_subscription_id,
+          INSERTED.billing_subscription_term_id,
+          INSERTED.contract_period_start,
+          INSERTED.contract_period_end,
+          CONVERT(VARCHAR(40), INSERTED.snapshot_agreed_amount) AS snapshot_agreed_amount,
+          INSERTED.snapshot_currency,
+          INSERTED.due_at,
+          INSERTED.created_by_user_id,
+          INSERTED.created_at
+        VALUES (
+          @id,
+          @companyId,
+          @billingSubscriptionId,
+          @billingSubscriptionTermId,
+          @contractPeriodStart,
+          @contractPeriodEnd,
+          CAST(@snapshotAgreedAmountText AS DECIMAL(18, 6)),
+          @snapshotCurrency,
+          @dueAt,
+          @createdByUserId
+        );
+      `);
+    return mapRow(result.recordset[0] as Record<string, unknown>);
+  },
+};

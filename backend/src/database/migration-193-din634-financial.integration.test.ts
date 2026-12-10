@@ -340,10 +340,11 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
   });
 
   it("real rollback rejects a controlled disposable database with non-allowed name shape", async () => {
-    const forbiddenDatabaseName = `din406_bce_${Date.now()}x`;
+    const forbiddenDatabaseName = `din406_bce_invalid_${randomUUID().replaceAll("-", "")}`;
     const credentials = resolveTestSqlProvisionCredentials();
     let masterPool: sql.ConnectionPool | null = null;
     let forbiddenPool: sql.ConnectionPool | null = null;
+    let databaseCreated = false;
     try {
       masterPool = new sql.ConnectionPool({
         server: credentials.host,
@@ -359,6 +360,7 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
       await masterPool.connect();
       await assertEphemeralBillingExemptionTestsAllowed(masterPool);
       await masterPool.request().query(`CREATE DATABASE [${forbiddenDatabaseName}]`);
+      databaseCreated = true;
 
       forbiddenPool = await openSqlPoolOnDatabase(forbiddenDatabaseName);
       await forbiddenPool.request().query(`
@@ -394,13 +396,15 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
       await forbiddenPool?.close().catch(() => undefined);
       if (masterPool) {
         try {
-          await masterPool.request().query(`
-            IF DB_ID(N'${forbiddenDatabaseName}') IS NOT NULL
-            BEGIN
-              ALTER DATABASE [${forbiddenDatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-              DROP DATABASE [${forbiddenDatabaseName}];
-            END
-          `);
+          if (databaseCreated) {
+            await masterPool.request().query(`
+              IF DB_ID(N'${forbiddenDatabaseName}') IS NOT NULL
+              BEGIN
+                ALTER DATABASE [${forbiddenDatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                DROP DATABASE [${forbiddenDatabaseName}];
+              END
+            `);
+          }
         } finally {
           await masterPool.close().catch(() => undefined);
         }
@@ -925,10 +929,14 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
       dueAt: "2026-10-10T00:00:00.000Z",
     });
 
-    const locker = await openBillingEphemeralPool(databaseName);
-    const contender = await openBillingEphemeralPool(databaseName);
+    let locker: sql.ConnectionPool | null = null;
+    let contender: sql.ConnectionPool | null = null;
     let lockTx: sql.Transaction | null = null;
+    let contenderTx: sql.Transaction | null = null;
     try {
+      locker = await openBillingEphemeralPool(databaseName);
+      contender = await openBillingEphemeralPool(databaseName);
+
       lockTx = new sql.Transaction(locker);
       await lockTx.begin();
       await new sql.Request(lockTx).query(`SET XACT_ABORT ON;`);
@@ -937,17 +945,22 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
         SELECT COUNT(*) AS c FROM dbo.billing_financial_obligations WITH (TABLOCKX, HOLDLOCK);
       `);
 
-      const contenderRequest = contender.request();
-      (contenderRequest as sql.Request & { timeout: number }).timeout = 2500;
+      contenderTx = new sql.Transaction(contender);
+      await contenderTx.begin();
+
       let contenderError: unknown = null;
       try {
-        await contenderRequest
+        const contenderInsert = new sql.Request(contenderTx);
+        (contenderInsert as sql.Request & { timeout: number }).timeout = 5000;
+        await contenderInsert
           .input("id", sql.UniqueIdentifier, randomUUID())
           .input("companyId", sql.UniqueIdentifier, fx.companyId)
           .input("obligationId", sql.UniqueIdentifier, obligationId)
           .input("actorUserId", sql.UniqueIdentifier, fx.actorUserId)
           .input("idempotencyKey", sql.NVarChar(128), `lock-contend-${randomUUID()}`)
           .query(`
+            SET XACT_ABORT ON;
+            SET LOCK_TIMEOUT 1000;
             INSERT INTO dbo.billing_financial_transfer_movements (
               id, company_id, billing_financial_obligation_id, movement_kind,
               amount, currency, effective_at, idempotency_key, recorded_by_user_id
@@ -960,13 +973,61 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
       } catch (error) {
         contenderError = error;
       }
-      const contenderMessage =
-        contenderError instanceof Error ? contenderError.message : String(contenderError ?? "");
-      assert.notEqual(contenderError, null, "expected concurrent insert to fail while exclusive locks are held");
-      assert.match(
-        contenderMessage,
-        /timeout|Timeout|1222|lock request time|ETIMEOUT|waiting|blocked/i,
+
+      const sqlLockTimeoutNumber = (error: unknown): number | undefined => {
+        const visited = new Set<unknown>();
+        const walk = (current: unknown): number | undefined => {
+          if (current == null || typeof current !== "object" || visited.has(current)) {
+            return undefined;
+          }
+          visited.add(current);
+          const maybe = current as {
+            number?: number;
+            message?: string;
+            originalError?: unknown;
+            precedingErrors?: unknown[];
+          };
+          if (maybe.number === 1222) {
+            return 1222;
+          }
+          const message = String(maybe.message ?? "");
+          if (/\b1222\b/.test(message) || /lock request time out period exceeded/i.test(message)) {
+            return 1222;
+          }
+          const nested = [
+            maybe.originalError,
+            ...(Array.isArray(maybe.precedingErrors) ? maybe.precedingErrors : []),
+          ];
+          for (const child of nested) {
+            const resolved = walk(child);
+            if (resolved === 1222) {
+              return 1222;
+            }
+          }
+          return undefined;
+        };
+        return walk(error);
+      };
+
+      assert.notEqual(
+        contenderError,
+        null,
+        "expected concurrent insert to fail while exclusive locks are held",
       );
+      assert.equal(
+        sqlLockTimeoutNumber(contenderError),
+        1222,
+        `expected SQL Server lock timeout error 1222, received: ${
+          contenderError instanceof Error ? contenderError.message : String(contenderError)
+        }`,
+      );
+
+      try {
+        await contenderTx.rollback();
+      } catch {
+        // transaction may already be aborted
+      }
+      contenderTx = null;
 
       await lockTx.rollback();
       lockTx = null;
@@ -981,6 +1042,13 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
         idempotencyKey: `lock-after-${randomUUID()}`,
       });
     } finally {
+      if (contenderTx) {
+        try {
+          await contenderTx.rollback();
+        } catch {
+          // transaction may already be aborted
+        }
+      }
       if (lockTx) {
         try {
           await lockTx.rollback();
@@ -988,8 +1056,8 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
           // transaction may already be aborted
         }
       }
-      await locker.close().catch(() => undefined);
-      await contender.close().catch(() => undefined);
+      await locker?.close().catch(() => undefined);
+      await contender?.close().catch(() => undefined);
     }
   });
 

@@ -94,6 +94,25 @@ const divideHalfUp = (numerator: bigint, denominator: bigint): bigint => {
 export const formatBenefitAmount = (value: string): string =>
   normalizeDecimalString(value) ?? value.trim();
 
+/** Canonical DECIMAL(18, 6) string without floating-point drift. */
+export const quantizeToSqlDecimal18_6 = (value: string): string => fromScaled(toScaled(value));
+
+/**
+ * Maps a SQL Server DECIMAL(18, 6) column value from the mssql driver without using Number.
+ */
+export const parseSqlServerDecimal18_6 = (value: unknown): string => {
+  if (value === null || value === undefined) {
+    throw new Error("SQL decimal value is missing");
+  }
+  if (typeof value === "number") {
+    throw new Error("SQL decimal must not be read as a JavaScript number");
+  }
+  return quantizeToSqlDecimal18_6(String(value).trim());
+};
+
+export const decimal18_6Equal = (left: string, right: string): boolean =>
+  toScaled(left) === toScaled(right);
+
 export const subtractBenefitAmounts = (minuend: string, subtrahend: string): string => {
   const base = toScaled(minuend);
   const discount = toScaled(subtrahend);

@@ -14,10 +14,12 @@ export const billingPolicyService = {
   async getCompanyBillingPolicyInTransaction(
     transaction: sql.Transaction,
     companyId: string,
+    at: Date = new Date(),
   ): Promise<CompanyBillingPolicy> {
     return billingCommercialModalityService.resolveCompanyBillingPolicyInTransaction(
       transaction,
       companyId,
+      at,
     );
   },
 };

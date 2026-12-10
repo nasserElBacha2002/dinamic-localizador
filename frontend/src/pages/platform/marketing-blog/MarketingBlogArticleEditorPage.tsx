@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useMemo, useReducer, useRef, useState } from "react";
+import { useMemo, useReducer, useRef, useState, type ChangeEvent } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { ErrorState, LoadingState, PageHeader, PaginationControls } from "../../../design-system";
 import { useAuth } from "../../../hooks/useAuth";
@@ -67,6 +67,17 @@ import { marketingBlogPublicSeoTitleDescription } from "./marketing-blog-editor-
 
 const HISTORY_PAGE_SIZE = 10;
 const REVISIONS_PAGE_SIZE = 8;
+
+function readTextFieldValue(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): string {
+  return event.currentTarget.value;
+}
+
+function readOptionalTextFieldValue(
+  event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+): string | null {
+  const value = readTextFieldValue(event);
+  return value.length > 0 ? value : null;
+}
 
 export function MarketingBlogArticleEditorPage() {
   const { articleId } = useParams<{ articleId: string }>();
@@ -456,7 +467,7 @@ function MarketingBlogArticleEditorWorkspace({
                   label="Slug"
                   description="Solo minúsculas, números y guiones."
                   value={slug}
-                  onChange={(event) => setSlug(event.currentTarget.value)}
+                  onChange={(event) => setSlug(readTextFieldValue(event))}
                   required
                   disabled={formFieldsDisabled}
                 />
@@ -468,16 +479,20 @@ function MarketingBlogArticleEditorWorkspace({
               <TextInput
                 label="Título"
                 value={content.title ?? ""}
-                onChange={(event) => patchContent((prev) => ({ ...prev, title: event.currentTarget.value }))}
+                onChange={(event) => {
+                  const title = readTextFieldValue(event);
+                  patchContent((prev) => ({ ...prev, title }));
+                }}
                 required
                 disabled={formFieldsDisabled}
               />
               <Textarea
                 label="Resumen"
                 value={content.summary ?? ""}
-                onChange={(event) =>
-                  patchContent((prev) => ({ ...prev, summary: event.currentTarget.value || null }))
-                }
+                onChange={(event) => {
+                  const summary = readOptionalTextFieldValue(event);
+                  patchContent((prev) => ({ ...prev, summary }));
+                }}
                 disabled={formFieldsDisabled}
               />
               <Tabs defaultValue="edit">
@@ -490,9 +505,10 @@ function MarketingBlogArticleEditorWorkspace({
                     label="Cuerpo"
                     minRows={14}
                     value={content.bodyMarkdown ?? ""}
-                    onChange={(event) =>
-                      patchContent((prev) => ({ ...prev, bodyMarkdown: event.currentTarget.value }))
-                    }
+                    onChange={(event) => {
+                      const bodyMarkdown = readTextFieldValue(event);
+                      patchContent((prev) => ({ ...prev, bodyMarkdown }));
+                    }}
                     required
                     disabled={formFieldsDisabled}
                   />
@@ -509,12 +525,10 @@ function MarketingBlogArticleEditorWorkspace({
                 label="Clave de imagen (GCS)"
                 description="Usá la carga o pegá una clave ya subida para este artículo."
                 value={content.heroImageObjectKey ?? ""}
-                onChange={(event) =>
-                  patchContent((prev) => ({
-                    ...prev,
-                    heroImageObjectKey: event.currentTarget.value || null,
-                  }))
-                }
+                onChange={(event) => {
+                  const heroImageObjectKey = readOptionalTextFieldValue(event);
+                  patchContent((prev) => ({ ...prev, heroImageObjectKey }));
+                }}
                 disabled={formFieldsDisabled}
               />
               {!isNew && article ? (
@@ -581,29 +595,29 @@ function MarketingBlogArticleEditorWorkspace({
               <TextInput
                 label="Texto alternativo de imagen"
                 value={content.heroImageAlt ?? ""}
-                onChange={(event) =>
-                  patchContent((prev) => ({ ...prev, heroImageAlt: event.currentTarget.value || null }))
-                }
+                onChange={(event) => {
+                  const heroImageAlt = readOptionalTextFieldValue(event);
+                  patchContent((prev) => ({ ...prev, heroImageAlt }));
+                }}
                 disabled={formFieldsDisabled}
               />
               <TextInput
                 label="Meta título"
                 description={metaTitleDescription}
                 value={content.metaTitle ?? ""}
-                onChange={(event) =>
-                  patchContent((prev) => ({ ...prev, metaTitle: event.currentTarget.value || null }))
-                }
+                onChange={(event) => {
+                  const metaTitle = readOptionalTextFieldValue(event);
+                  patchContent((prev) => ({ ...prev, metaTitle }));
+                }}
                 disabled={formFieldsDisabled}
               />
               <Textarea
                 label="Meta descripción"
                 value={content.metaDescription ?? ""}
-                onChange={(event) =>
-                  patchContent((prev) => ({
-                    ...prev,
-                    metaDescription: event.currentTarget.value || null,
-                  }))
-                }
+                onChange={(event) => {
+                  const metaDescription = readOptionalTextFieldValue(event);
+                  patchContent((prev) => ({ ...prev, metaDescription }));
+                }}
                 disabled={formFieldsDisabled}
               />
               <Group>
@@ -708,7 +722,7 @@ function MarketingBlogArticleEditorWorkspace({
                   mt="sm"
                   label="Nota de cambios solicitados"
                   value={changesNote}
-                  onChange={(event) => setChangesNote(event.currentTarget.value)}
+                  onChange={(event) => setChangesNote(readTextFieldValue(event))}
                   disabled={isMutationPending}
                 />
               </Card>

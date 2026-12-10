@@ -40,7 +40,7 @@ import {
   canUnpublishArticle,
   formatMarketingBlogInspectableToken,
   isStaleRevisionError,
-  workflowStatusLabel,
+  marketingBlogWorkflowStatusLabel,
 } from "./marketing-blog-ui";
 import {
   MARKETING_BLOG_RELOAD_CONFIRM_MESSAGE,
@@ -89,7 +89,7 @@ export function MarketingBlogArticleEditorPage() {
   }
 
   return (
-    <MarketingBlogEditorErrorBoundary>
+    <MarketingBlogEditorErrorBoundary key={articleId ?? "new"}>
       <MarketingBlogArticleEditorWorkspace
         key={articleId ?? "new"}
         articleId={articleId}
@@ -229,7 +229,7 @@ function MarketingBlogArticleEditorWorkspace({
     dispatchSession({ type: "reload_success" });
   };
 
-  const previewHtml = renderSanitizedMarkdownPreview(content.bodyMarkdown ?? "");
+  const previewHtml = renderSanitizedMarkdownPreview(content.bodyMarkdown);
 
   const notifyEditorialBlock = () => {
     const reason =
@@ -420,7 +420,7 @@ function MarketingBlogArticleEditorWorkspace({
           <Stack gap="xs">
             <Text size="sm">
               Inspeccionando v{session.historicalRevision.revisionNumber} ·{" "}
-              {workflowStatusLabel[session.historicalRevision.workflowStatus]} · ID{" "}
+              {marketingBlogWorkflowStatusLabel(session.historicalRevision.workflowStatus)} · ID{" "}
               {formatMarketingBlogInspectableToken(session.historicalRevision.id)}
               {historicalInspectSnapshot
                 ? ` · SHA ${formatMarketingBlogInspectableToken(historicalInspectSnapshot.contentSha256)}`
@@ -629,7 +629,7 @@ function MarketingBlogArticleEditorWorkspace({
               <Card withBorder p="md">
                 <Title order={4}>Revisión inspeccionada</Title>
                 <Text size="sm">
-                  Estado: {workflowStatusLabel[inspectedSnapshot.workflowStatus]} · ID{" "}
+                  Estado: {marketingBlogWorkflowStatusLabel(inspectedSnapshot.workflowStatus)} · ID{" "}
                   {formatMarketingBlogInspectableToken(inspectedSnapshot.revisionId)} · SHA{" "}
                   {formatMarketingBlogInspectableToken(inspectedSnapshot.contentSha256)}
                 </Text>
@@ -790,7 +790,7 @@ function MarketingBlogArticleEditorWorkspace({
                     revisions.data.items.map((rev) => (
                       <Group key={rev.id} justify="space-between" wrap="nowrap">
                         <Text size="xs">
-                          v{rev.revisionNumber} · {workflowStatusLabel[rev.workflowStatus]} ·{" "}
+                          v{rev.revisionNumber} · {marketingBlogWorkflowStatusLabel(rev.workflowStatus)} ·{" "}
                           {formatDateTime(rev.updatedAt)}
                         </Text>
                         <Button
@@ -844,9 +844,15 @@ function MarketingBlogArticleEditorWorkspace({
                       <Text key={entry.id} size="xs">
                         {formatDateTime(entry.createdAt)} · {entry.action} ·{" "}
                         {actionLogResultLabel[entry.result]}
-                        {entry.actorUserId ? ` · usuario ${entry.actorUserId.slice(0, 8)}` : ""}
-                        {entry.actorCredentialId ? ` · bot ${entry.actorCredentialId.slice(0, 8)}` : ""}
-                        {entry.revisionId ? ` · rev ${entry.revisionId.slice(0, 8)}` : ""}
+                        {entry.actorUserId
+                          ? ` · usuario ${formatMarketingBlogInspectableToken(entry.actorUserId)}`
+                          : ""}
+                        {entry.actorCredentialId
+                          ? ` · bot ${formatMarketingBlogInspectableToken(entry.actorCredentialId)}`
+                          : ""}
+                        {entry.revisionId
+                          ? ` · rev ${formatMarketingBlogInspectableToken(entry.revisionId)}`
+                          : ""}
                       </Text>
                     ))
                   )}

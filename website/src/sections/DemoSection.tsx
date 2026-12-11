@@ -1,5 +1,6 @@
 import { DemoRequestForm } from "../components/DemoRequestForm";
 import { CLEANING_LANDING_SEO } from "../content/cleaning-landing-content";
+import { LAUNCH_PROMOTION } from "../content/launch-promotion";
 import shared from "../styles/landing-shared.module.css";
 import classes from "./sections.module.css";
 
@@ -54,7 +55,7 @@ export function DemoSection() {
             <p className={classes.demoFormEyebrow}>Solicitá una demo</p>
             <p className={classes.demoFormLead}>
               Contanos sobre tu operación. Te mostramos cómo planificar, detectar y resolver en Dinamic
-              Operations.
+              Operations. {LAUNCH_PROMOTION.registration}
             </p>
             <div className={classes.demoCard}>
               <DemoRequestForm />

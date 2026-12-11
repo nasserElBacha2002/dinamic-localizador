@@ -9,6 +9,7 @@ import { OperationsTodaySection } from "../sections/OperationsTodaySection";
 import { SituationsCarousel } from "../sections/SituationsCarousel";
 import { VideoSection } from "../sections/VideoSection";
 import { WhatsAppSection } from "../sections/WhatsAppSection";
+import { LaunchPromotionTerms } from "../sections/LaunchPromotionTerms";
 import { LANDING_OG_IMAGE } from "../content/landing-editorial";
 
 export function LandingPage() {
@@ -32,6 +33,7 @@ export function LandingPage() {
         <SituationsCarousel />
         <OperationsTodaySection />
         <DemoSection />
+        <LaunchPromotionTerms />
       </main>
       <MarketingFooter />
     </div>

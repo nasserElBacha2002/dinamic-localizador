@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { cleanup } from "@testing-library/react";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 import { LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
+import { LAUNCH_PROMOTION } from "../content/launch-promotion";
 import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
 import { FaqPage } from "../pages/FaqPage";
 import { renderPage } from "../test/render-page";
@@ -78,6 +79,26 @@ describe("home landing SEO (DIN-471)", () => {
     assert.doesNotMatch(html, /data-faq-id/);
     assertHomePrerenderNotHiddenByDefaultCss(head);
     assertHomePrerenderHiddenWhenJsEnabled(head);
+  });
+
+  it("prerender: oferta, acceso a la solicitud y términos disponibles desde el HTML inicial", () => {
+    const html = buildHomePrerenderHtml();
+    assert.match(html, /<p>LANZAMIENTO ARGENTINA 2027<\/p>/);
+    assert.match(html, /<strong>Los primeros 3 meses gratis<\/strong>/);
+    assert.match(html, /El primer mes es de prueba sin compromiso\./);
+    assert.match(html, /<a href="#solicitar-demo">Quiero mis 3 meses gratis<\/a>/);
+    assert.match(html, /<a href="#terminos-promocion">Términos y Condiciones de la promoción<\/a>/);
+    assertHomeInitialHtmlFragmentTargets(html);
+
+    const termsSection = html.match(/<section id="terminos-promocion"[\s\S]*?<\/section>/)?.[0];
+    assert.ok(termsSection);
+    assert.ok(termsSection.includes(LAUNCH_PROMOTION.termsTitle));
+    const clauses = Array.from(
+      termsSection.matchAll(/<li><strong>(.*?)<\/strong> (.*?)<\/li>/g),
+      ([, label, text]) => ({ label, text }),
+    );
+    assert.equal(clauses.length, 7);
+    assert.deepEqual(clauses, LAUNCH_PROMOTION.terms);
   });
 
   it("dist: home incluye prerender, canonical y structured data", async (t) => {

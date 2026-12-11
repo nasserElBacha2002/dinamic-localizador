@@ -27,6 +27,7 @@ import type { CreatePlatformCompanyInput, PlatformCompany } from "../../types/pl
 import { getApiErrorMessage } from "../../utils/errors";
 import { CreatePlatformCompanyDialog } from "./CreatePlatformCompanyDialog";
 import { DeactivatePlatformCompanyDialog } from "./DeactivatePlatformCompanyDialog";
+import { CompanyFinancialAdminSection } from "./billing/CompanyFinancialAdminSection";
 
 const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = {
   ACTIVE: "success",
@@ -264,6 +265,15 @@ export function PlatformCompaniesPage() {
     [handleReactivate, reactivateMutation.isPending],
   );
 
+  const companyFilterOptions = useMemo(
+    () =>
+      (companiesQuery.data ?? []).map((company) => ({
+        value: company.id,
+        label: company.name,
+      })),
+    [companiesQuery.data],
+  );
+
   const mobileCard = useMemo<DataTableMobileCardConfig<PlatformCompany>>(
     () => ({
       title: (row) => row.name,
@@ -364,6 +374,13 @@ export function PlatformCompaniesPage() {
           mobileCard={mobileCard}
         />
         </SectionCard>
+      ) : null}
+
+      {!companiesQuery.isPending ? (
+        <CompanyFinancialAdminSection
+          showCompanyColumn
+          companyFilterOptions={companyFilterOptions}
+        />
       ) : null}
 
       <CreatePlatformCompanyDialog

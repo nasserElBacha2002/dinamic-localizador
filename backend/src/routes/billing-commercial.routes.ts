@@ -31,6 +31,14 @@ import {
   revokeTemporaryExemptionSchema,
   revokePermanentExemptionSchema,
 } from "../schemas/billing-company-commercial-modality-admin.schema";
+import {
+  financialObligationParamsSchema,
+  financialPaymentParamsSchema,
+  listCompanyFinancialObligationsQuerySchema,
+  listFinancialObligationsQuerySchema,
+  registerFinancialPaymentSchema,
+  registerFinancialReversalSchema,
+} from "../schemas/billing-financial-admin.schema";
 
 export const billingCommercialRouter = Router();
 
@@ -187,4 +195,43 @@ billingCommercialRouter.post(
   validate(companyIdParamsSchema, "params"),
   validate(revokePermanentExemptionSchema),
   asyncHandler(billingCommercialController.revokePermanentCompanyExemption),
+);
+
+billingCommercialRouter.get(
+  "/financial-obligations",
+  validate(listFinancialObligationsQuerySchema, "query"),
+  asyncHandler(billingCommercialController.listFinancialObligations),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/financial-obligations",
+  validate(companyIdParamsSchema, "params"),
+  validate(listCompanyFinancialObligationsQuerySchema, "query"),
+  asyncHandler(billingCommercialController.listCompanyFinancialObligations),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/financial-summary",
+  validate(companyIdParamsSchema, "params"),
+  asyncHandler(billingCommercialController.getCompanyFinancialSummary),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/financial-obligations/:obligationId",
+  validate(financialObligationParamsSchema, "params"),
+  asyncHandler(billingCommercialController.getFinancialObligationDetail),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/financial-obligations/:obligationId/payments",
+  validate(financialObligationParamsSchema, "params"),
+  validate(registerFinancialPaymentSchema),
+  asyncHandler(billingCommercialController.registerFinancialPayment),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/financial-obligations/:obligationId/payments/:paymentMovementId/reversals",
+  validate(financialPaymentParamsSchema, "params"),
+  validate(registerFinancialReversalSchema),
+  asyncHandler(billingCommercialController.registerFinancialReversal),
 );

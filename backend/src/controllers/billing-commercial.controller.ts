@@ -15,6 +15,7 @@ import { billingNegotiatedContractService } from "../services/billing/billing-ne
 import { commercialSeatQuotaSettingsService } from "../services/billing/commercial-seat-quota-settings.service";
 import { billingCompanyCommercialModalityAdminService } from "../services/billing/billing-company-commercial-modality-admin.service";
 import { billingCompanyExemptionAdminService } from "../services/billing/billing-company-exemption-admin.service";
+import { billingFinancialAdminService } from "../services/billing/billing-financial-admin.service";
 import { parseStrictCommercialInstant } from "../utils/billing/commercial-instant";
 
 const parseDate = (value: string): Date => new Date(value);
@@ -407,6 +408,110 @@ export const billingCommercialController = {
       adminRequestIdempotencyDigest,
     });
     res.status(200).json({ data });
+  },
+
+  async listFinancialObligations(req: Request, res: Response) {
+    const query = req.query as {
+      companyId?: string;
+      currency?: string;
+      status?: string;
+      dueAtFrom?: string;
+      dueAtTo?: string;
+      limit?: string;
+      offset?: string;
+    };
+    const data = await billingFinancialAdminService.listFinancialObligations({
+      companyId: query.companyId,
+      currency: query.currency,
+      status: query.status,
+      dueAtFrom: query.dueAtFrom ? parseStrictCommercialInstant(query.dueAtFrom) : undefined,
+      dueAtTo: query.dueAtTo ? parseStrictCommercialInstant(query.dueAtTo) : undefined,
+      limit: query.limit ? Number(query.limit) : undefined,
+      offset: query.offset ? Number(query.offset) : undefined,
+    });
+    res.status(200).json({ data });
+  },
+
+  async listCompanyFinancialObligations(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const query = req.query as {
+      currency?: string;
+      status?: string;
+      dueAtFrom?: string;
+      dueAtTo?: string;
+      limit?: string;
+      offset?: string;
+    };
+    const data = await billingFinancialAdminService.listFinancialObligations({
+      companyId,
+      currency: query.currency,
+      status: query.status,
+      dueAtFrom: query.dueAtFrom ? parseStrictCommercialInstant(query.dueAtFrom) : undefined,
+      dueAtTo: query.dueAtTo ? parseStrictCommercialInstant(query.dueAtTo) : undefined,
+      limit: query.limit ? Number(query.limit) : undefined,
+      offset: query.offset ? Number(query.offset) : undefined,
+    });
+    res.status(200).json({ data });
+  },
+
+  async getCompanyFinancialSummary(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const data = await billingFinancialAdminService.getCompanyFinancialSummary({ companyId });
+    res.status(200).json({ data });
+  },
+
+  async getFinancialObligationDetail(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const obligationId = String(req.params.obligationId);
+    const data = await billingFinancialAdminService.getFinancialObligationDetail({
+      companyId,
+      obligationId,
+    });
+    res.status(200).json({ data });
+  },
+
+  async registerFinancialPayment(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const obligationId = String(req.params.obligationId);
+    const body = req.body as {
+      amount: string;
+      currency: string;
+      effectiveAt: string;
+      bankTransferReference?: string | null;
+      notes?: string | null;
+      idempotencyKey: string;
+    };
+    const data = await billingFinancialAdminService.registerPayment({
+      companyId,
+      obligationId,
+      amount: body.amount,
+      currency: body.currency,
+      effectiveAt: parseStrictCommercialInstant(body.effectiveAt),
+      bankTransferReference: body.bankTransferReference,
+      notes: body.notes,
+      idempotencyKey: body.idempotencyKey,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(201).json({ data });
+  },
+
+  async registerFinancialReversal(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const obligationId = String(req.params.obligationId);
+    const paymentMovementId = String(req.params.paymentMovementId);
+    const body = req.body as {
+      reversalReason: string;
+      idempotencyKey: string;
+    };
+    const data = await billingFinancialAdminService.registerReversal({
+      companyId,
+      obligationId,
+      paymentMovementId,
+      reversalReason: body.reversalReason,
+      idempotencyKey: body.idempotencyKey,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(201).json({ data });
   },
 
   async publishBillingCatalogPrice(req: Request, res: Response) {

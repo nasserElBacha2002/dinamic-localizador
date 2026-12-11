@@ -19,7 +19,9 @@ export type BillingCatalogAdminOperation =
   | "CREATE_COMMERCIAL_ONBOARDING"
   | "EXTEND_COMPANY_TRIAL"
   | "CONVERT_COMPANY_TRIAL"
-  | "REVOKE_PERMANENT_EXEMPTION";
+  | "REVOKE_PERMANENT_EXEMPTION"
+  | "REGISTER_FINANCIAL_PAYMENT"
+  | "REGISTER_FINANCIAL_REVERSAL";
 
 export type CatalogMutationIntentScope = {
   operation: BillingCatalogAdminOperation;

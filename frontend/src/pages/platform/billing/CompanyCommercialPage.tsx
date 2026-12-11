@@ -82,6 +82,7 @@ import {
   resolveSubscriptionLabel,
   shouldMountCompanyCommercialDialog,
 } from "./company-commercial-dialog-scope";
+import { CompanyFinancialAdminSection } from "./CompanyFinancialAdminSection";
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
@@ -588,6 +589,7 @@ export function CompanyCommercialPage() {
               <Tabs.Tab value="subscriptions">Suscripciones</Tabs.Tab>
               <Tabs.Tab value="history">Historial contractual</Tabs.Tab>
               <Tabs.Tab value="benefits">Beneficios</Tabs.Tab>
+              <Tabs.Tab value="financial">Finanzas</Tabs.Tab>
             </Tabs.List>
 
             <Tabs.Panel value="subscriptions" pt="md">
@@ -637,6 +639,10 @@ export function CompanyCommercialPage() {
                   />
                 </Stack>
               )}
+            </Tabs.Panel>
+
+            <Tabs.Panel value="financial" pt="md">
+              <CompanyFinancialAdminSection companyId={companyId} />
             </Tabs.Panel>
           </Tabs>
         </Stack>

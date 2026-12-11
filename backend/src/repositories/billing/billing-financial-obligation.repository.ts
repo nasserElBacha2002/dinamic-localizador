@@ -165,6 +165,100 @@ export const billingFinancialObligationRepository = {
     return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
   },
 
+  adminFilterClause(input: {
+    companyId?: string;
+    currency?: string;
+    dueAtFrom?: Date;
+    dueAtTo?: Date;
+  }): { whereClause: string; bind: (request: sql.Request) => void } {
+    const bind = (request: sql.Request): string[] => {
+      const filters: string[] = [];
+      if (input.companyId) {
+        request.input("companyId", sql.UniqueIdentifier, input.companyId);
+        filters.push("o.company_id = @companyId");
+      }
+      if (input.currency) {
+        request.input("currency", sql.Char(3), input.currency.trim().toUpperCase());
+        filters.push("o.snapshot_currency = @currency");
+      }
+      if (input.dueAtFrom) {
+        request.input("dueAtFrom", sql.DateTime2, input.dueAtFrom);
+        filters.push("o.due_at >= @dueAtFrom");
+      }
+      if (input.dueAtTo) {
+        request.input("dueAtTo", sql.DateTime2, input.dueAtTo);
+        filters.push("o.due_at <= @dueAtTo");
+      }
+      return filters;
+    };
+    const probe = bind(getPool().request());
+    const whereClause = probe.length > 0 ? `WHERE ${probe.join(" AND ")}` : "";
+    return {
+      whereClause,
+      bind: (request: sql.Request) => {
+        bind(request);
+      },
+    };
+  },
+
+  async listForAdminFiltersPaged(input: {
+    companyId?: string;
+    currency?: string;
+    dueAtFrom?: Date;
+    dueAtTo?: Date;
+    limit: number;
+    offset: number;
+  }): Promise<{
+    rows: Array<BillingFinancialObligation & { companyName: string }>;
+    total: number;
+  }> {
+    const limit = Math.min(Math.max(input.limit, 1), 500);
+    const offset = Math.max(input.offset, 0);
+    const { whereClause, bind } = billingFinancialObligationRepository.adminFilterClause(input);
+    const countRequest = getPool().request();
+    bind(countRequest);
+    const countResult = await countRequest.query(`
+      SELECT COUNT(1) AS total
+      FROM dbo.billing_financial_obligations o
+      INNER JOIN dbo.companies c ON c.id = o.company_id
+      ${whereClause}
+    `);
+    const total = Number((countResult.recordset[0] as { total: number }).total ?? 0);
+
+    const pageRequest = getPool().request();
+    bind(pageRequest);
+    pageRequest.input("limit", sql.Int, limit);
+    pageRequest.input("offset", sql.Int, offset);
+    const result = await pageRequest.query(`
+      SELECT
+        o.id,
+        o.company_id,
+        o.billing_subscription_id,
+        o.billing_subscription_term_id,
+        o.contract_period_start,
+        o.contract_period_end,
+        CONVERT(VARCHAR(40), o.snapshot_agreed_amount) AS snapshot_agreed_amount,
+        o.snapshot_currency,
+        o.due_at,
+        o.created_by_user_id,
+        o.created_at,
+        c.name AS company_name
+      FROM dbo.billing_financial_obligations o
+      INNER JOIN dbo.companies c ON c.id = o.company_id
+      ${whereClause}
+      ORDER BY o.due_at ASC, o.id ASC
+      OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+    `);
+    const rows = result.recordset.map((row) => {
+      const obligation = mapRow(row as Record<string, unknown>);
+      return {
+        ...obligation,
+        companyName: String((row as { company_name: string }).company_name),
+      };
+    });
+    return { rows, total };
+  },
+
   async listByCompany(input: {
     companyId: string;
     billingSubscriptionId?: string;

@@ -140,6 +140,39 @@ export const billingFinancialTransferMovementRepository = {
     return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
   },
 
+  async listByCompanyAndObligationIds(
+    companyId: string,
+    obligationIds: string[],
+  ): Promise<BillingFinancialTransferMovement[]> {
+    if (obligationIds.length === 0) {
+      return [];
+    }
+    const uniqueIds = [...new Set(obligationIds.map((id) => id.toUpperCase()))];
+    const rows: BillingFinancialTransferMovement[] = [];
+    const chunkSize = 100;
+    for (let offset = 0; offset < uniqueIds.length; offset += chunkSize) {
+      const chunk = uniqueIds.slice(offset, offset + chunkSize);
+      const request = getPool().request();
+      request.input("companyId", sql.UniqueIdentifier, companyId);
+      const placeholders = chunk
+        .map((id, index) => {
+          const param = `obligationId${index}`;
+          request.input(param, sql.UniqueIdentifier, id);
+          return `@${param}`;
+        })
+        .join(", ");
+      const result = await request.query(`
+        ${MOVEMENT_SELECT}
+        FROM dbo.billing_financial_transfer_movements
+        WHERE company_id = @companyId
+          AND billing_financial_obligation_id IN (${placeholders})
+        ORDER BY effective_at ASC, created_at ASC
+      `);
+      rows.push(...result.recordset.map((row) => mapRow(row as Record<string, unknown>)));
+    }
+    return rows;
+  },
+
   async listByCompany(
     companyId: string,
     obligationId?: string,

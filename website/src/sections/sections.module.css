@@ -4553,3 +4553,31 @@
     transform: none;
   }
 }
+
+.heroOffer {
+  font-size: clamp(1.5rem, 4vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.12;
+  margin: 1.25rem 0 0.5rem;
+}
+
+.heroOfferDetails {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.heroTermsLink {
+  display: inline-block;
+  margin-top: 0.85rem;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.promotionTerms {
+  max-width: 48rem;
+  line-height: 1.6;
+}
+
+.promotionTerms li + li {
+  margin-top: 0.75rem;
+}

@@ -4,6 +4,7 @@ import { SectionGuideCurve } from "../components/SectionGuideCurve";
 import { buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import { HERO_CONTENT } from "../content/landing-content";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
+import { LAUNCH_PROMOTION } from "../content/launch-promotion";
 import shared from "../styles/landing-shared.module.css";
 import { ProblemChaosRoadmap } from "./problem/ProblemChaosRoadmap";
 import classes from "./sections.module.css";
@@ -31,6 +32,11 @@ export function HeroSection() {
               </h1>
               <p className={`${shared.lead} ${classes.heroLeadShort} ${classes.heroLeadAlign}`}>
                 {HERO_CONTENT.lead}
+              </p>
+              <p className={classes.heroOffer}>{HERO_CONTENT.offer}</p>
+              <p className={classes.heroOfferDetails}>
+                <strong>{LAUNCH_PROMOTION.trialNote}</strong>{" "}
+                {LAUNCH_PROMOTION.registration}
               </p>
               <div className={classes.heroActions}>
                 <a
@@ -60,6 +66,9 @@ export function HeroSection() {
                   </a>
                 ) : null}
               </div>
+              <a className={classes.heroTermsLink} href={`#${LAUNCH_PROMOTION.termsId}`}>
+                {LAUNCH_PROMOTION.termsLinkLabel}
+              </a>
             </div>
             <div className={classes.heroChaos}>
               <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />

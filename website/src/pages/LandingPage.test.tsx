@@ -12,6 +12,7 @@ import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
 import { installMobileMatchMedia } from "../test/match-media-mobile";
 import { LANDING_FAQ } from "../content/landing-editorial";
+import { LAUNCH_PROMOTION } from "../content/launch-promotion";
 import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
 
 let renderPage: typeof import("../test/render-page").renderPage;
@@ -59,6 +60,38 @@ describe("LandingPage", () => {
     assert.equal(container.querySelector("[data-testid='hero-trial-note']"), null);
 
     assert.equal(container.querySelector("#como-funciona")?.tagName.toLowerCase(), "section");
+  });
+
+  it("presenta la oferta de lanzamiento y enlaza al formulario existente y a sus términos", () => {
+    const { getByRole, getByText, container } = renderPage(<LandingPage />);
+    assert.ok(getByText("LANZAMIENTO ARGENTINA 2027"));
+    assert.ok(getByRole("heading", {
+      level: 1,
+      name: "Tu empresa de limpieza. Toda tu operación. 3 meses gratis.",
+    }));
+    assert.ok(getByText("Los primeros 3 meses gratis"));
+    assert.ok(getByText("El primer mes es de prueba sin compromiso."));
+    assert.match(
+      getByText("El primer mes es de prueba sin compromiso.").parentElement?.textContent ?? "",
+      /Registrate ahora para empezar en enero o febrero de 2027\./,
+    );
+
+    const cta = getByRole("link", { name: "Quiero mis 3 meses gratis" });
+    assert.equal(cta.getAttribute("href"), "#solicitar-demo");
+    assert.ok(container.querySelector("#solicitar-demo form"));
+
+    const termsLink = getByRole("link", { name: "Términos y Condiciones de la promoción" });
+    assert.equal(termsLink.getAttribute("href"), "#terminos-promocion");
+    const terms = getByRole("region", {
+      name: "Términos y Condiciones — Promoción Lanzamiento «3 Meses Gratis»",
+    });
+    assert.equal(terms.id, "terminos-promocion");
+    assert.equal(terms.tabIndex, -1);
+    assert.equal(LAUNCH_PROMOTION.terms.length, 7);
+    assert.deepEqual(
+      Array.from(terms.querySelectorAll("ol > li"), (item) => item.textContent),
+      LAUNCH_PROMOTION.terms.map(({ label, text }) => `${label} ${text}`),
+    );
   });
 
   it("aplica SEO title y meta description de home en runtime", async () => {

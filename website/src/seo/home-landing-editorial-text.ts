@@ -1,3 +1,4 @@
+import { LAUNCH_PROMOTION } from "../content/launch-promotion";
 import {
   LANDING_PDR_FRAMEWORK,
 } from "../content/landing-editorial";
@@ -18,6 +19,11 @@ export function buildHomeEditorialPlainText(): string {
   const chunks: string[] = [
     HERO_CONTENT.title,
     HERO_CONTENT.lead,
+    HERO_CONTENT.offer,
+    LAUNCH_PROMOTION.trialNote,
+    LAUNCH_PROMOTION.registration,
+    LAUNCH_PROMOTION.termsTitle,
+    ...LAUNCH_PROMOTION.terms.map(({ label, text }) => `${label} ${text}`),
     LANDING_SEO.description,
     LANDING_PDR_FRAMEWORK.sectionTitle,
     LANDING_PDR_FRAMEWORK.intro,

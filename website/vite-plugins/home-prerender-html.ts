@@ -1,3 +1,4 @@
+import { LAUNCH_PROMOTION } from "../src/content/launch-promotion";
 import { EDITORIAL_INDEX_PATH } from "../src/content/editorial/index-path";
 import {
   buildHomeJsonLd,
@@ -30,6 +31,8 @@ export function buildHomePrerenderHtml(): string {
     <p>${escapeHtml(HERO_CONTENT.eyebrow)}</p>
     <h1>${escapeHtml(HERO_CONTENT.title)}</h1>
     <p>${escapeHtml(HERO_CONTENT.lead)}</p>
+    <p><strong>${escapeHtml(HERO_CONTENT.offer)}</strong></p>
+    <p><strong>${escapeHtml(LAUNCH_PROMOTION.trialNote)}</strong> ${escapeHtml(LAUNCH_PROMOTION.registration)}</p>
     <p>
       <a href="${escapeHtml(HERO_CONTENT.ctaPrimary.href)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
       ·
@@ -37,6 +40,7 @@ export function buildHomePrerenderHtml(): string {
       ·
       <a href="${escapeHtml(buildOperationsTrialRegistrationUrl())}">${escapeHtml(HERO_CONTENT.ctaTrial.label)}</a>
     </p>
+    <p><a href="#${LAUNCH_PROMOTION.termsId}">${escapeHtml(LAUNCH_PROMOTION.termsLinkLabel)}</a></p>
   </header>
   <section aria-labelledby="home-prerender-pdr">
     <h2 id="home-prerender-pdr">${escapeHtml(LANDING_PDR_FRAMEWORK.sectionTitle)}</h2>
@@ -66,6 +70,12 @@ ${renderLandingCommercialFeaturesHtml()}
   <section id="${escapeHtml(LANDING_PRERENDER_ANCHORS.solicitarDemo)}" aria-labelledby="home-prerender-solicitar-demo">
     <h2 id="home-prerender-solicitar-demo">${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.title)}</h2>
     <p>${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.body)} <a href="mailto:${escapeHtml(LANDING_PUBLIC_CONTACT_EMAIL)}">${escapeHtml(LANDING_PUBLIC_CONTACT_EMAIL)}</a> ${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.emailSuffix)} <a href="${escapeHtml(LANDING_INTERNAL_LINKS.privacidad)}">Política de privacidad</a>.</p>
+  </section>
+  <section id="${LAUNCH_PROMOTION.termsId}" aria-labelledby="${LAUNCH_PROMOTION.termsId}-title" tabindex="-1">
+    <h2 id="${LAUNCH_PROMOTION.termsId}-title">${escapeHtml(LAUNCH_PROMOTION.termsTitle)}</h2>
+    <ol>
+${LAUNCH_PROMOTION.terms.map(({ label, text }) => `      <li><strong>${escapeHtml(label)}</strong> ${escapeHtml(text)}</li>`).join("\n")}
+    </ol>
   </section>
   <nav aria-label="Enlaces del sitio (contenido estático)">
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.comoFunciona)}">Cómo funciona</a>

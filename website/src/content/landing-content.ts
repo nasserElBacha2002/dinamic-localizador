@@ -1,6 +1,8 @@
 /** Fuente del master: presentation-production/video-60s/output/ (carpeta gitignored). Copiar al actualizar. */
 export const PRODUCT_VIDEO = {
-  src: "/video/dinamic-operations-60s-horizontal.mp4",
+  mobileSrc: "/video/dinamic-operations-60s-mobile.mp4",
+  desktopSrc: "/video/dinamic-operations-60s-desktop.mp4",
+  poster: "/video/dinamic-operations-60s-poster.webp",
   title: "Dinamic Operations — demostración de 60 segundos",
   width: 1920,
   height: 1080,
@@ -23,7 +25,7 @@ export const HERO_CONTENT = {
     "Planificá servicios y equipos, registrá asistencia por WhatsApp y resolvé ausencias con reemplazos desde un mismo tablero.",
   ctaPrimary: { label: DEMO_CTA_LABEL, href: "#solicitar-demo" as const },
   ctaSecondary: { label: HOW_IT_WORKS_LABEL, href: "#como-funciona" as const },
-  ctaTrial: { label: "Probá gratis 15 días" },
+  trialNote: "También podés probarlo antes de contratar",
 } as const;
 
 export const EMPLOYEE_COUNT_RANGES = [
@@ -32,6 +34,11 @@ export const EMPLOYEE_COUNT_RANGES = [
   { value: "101-500", label: "101 – 500" },
   { value: "501+", label: "Más de 500" },
 ] as const;
+
+export const OPERATIONS_SUMMARY_CONTENT = {
+  title: "Toda la operación, en una sola vista.",
+  lead: "Entendé el estado de tu operación de un vistazo, con métricas, incidencias y reportes listos para actuar.",
+} as const;
 
 export const SITUATIONS = [
   {

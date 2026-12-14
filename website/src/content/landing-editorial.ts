@@ -16,6 +16,9 @@ export const LANDING_PUBLIC_CONTACT_EMAIL = "info@dinamicoperations.com" as cons
 export const LANDING_PRERENDER_ANCHORS = {
   comoFunciona: "como-funciona",
   situaciones: "situaciones",
+  control: "control",
+  operaciones: "operations-today",
+  comercial: "comercial",
   solicitarDemo: "solicitar-demo",
 } as const;
 
@@ -24,10 +27,6 @@ export const LANDING_PRERENDER_FALLBACK = {
     title: "Cómo funciona",
     body:
       "Dinamic Operations combina planificación de servicios, registro de asistencia por WhatsApp con ubicación y un tablero para detectar desvíos. Con JavaScript activo podés ver el video de demostración en esta misma página.",
-  },
-  situaciones: {
-    title: "Situaciones operativas",
-    body: "Ejemplos ilustrativos de cobertura, ausencias y reasignaciones que la plataforma ayuda a gestionar.",
   },
   solicitarDemo: {
     title: DEMO_CTA_LABEL,
@@ -40,6 +39,7 @@ export const LANDING_PRERENDER_FALLBACK = {
 export const LANDING_INTERNAL_LINKS = {
   comoFunciona: "/#como-funciona",
   situaciones: "/#situaciones",
+  control: "/#control",
   solicitarDemo: "/#solicitar-demo",
   faq: "/preguntas-frecuentes/",
   limpieza: "/software-empresas-limpieza/",

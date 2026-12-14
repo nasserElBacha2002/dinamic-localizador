@@ -1,13 +1,13 @@
-import { DEMO_CTA_LABEL, HOW_IT_WORKS_LABEL } from "../content/landing-content";
 import { useCallback, useEffect, useState } from "react";
 import { MobileSlideCarousel } from "../components/MobileSlideCarousel";
 import { SectionCtaBand } from "../components/SectionCtaBand";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
-import { SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../content/landing-content";
+import { DEMO_CTA_LABEL, HOW_IT_WORKS_LABEL, SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../content/landing-content";
 import { useInView } from "../hooks/useInView";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import shared from "../styles/landing-shared.module.css";
+import { OperationsSummary } from "./OperationsSummary";
 import { SituationMicroDemo } from "./SituationMicroDemo";
 import classes from "./sections.module.css";
 
@@ -103,6 +103,8 @@ export function SituationsCarousel() {
             {SITUATIONS.map((item, index) => renderCard(item, index))}
           </MobileSlideCarousel>
         ) : null}
+
+        <OperationsSummary />
 
         <SectionCtaBand
           testId="cta-post-situations"

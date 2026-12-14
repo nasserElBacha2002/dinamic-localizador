@@ -1,7 +1,8 @@
+import { HOME_FAQ, homeTrialFacts } from "../content/home-faq-content";
 import {
   LANDING_PDR_FRAMEWORK,
 } from "../content/landing-editorial";
-import { COMMERCIAL_SECTION, HERO_CONTENT, LANDING_SEO, SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../content/landing-content";
+import { COMMERCIAL_SECTION, HERO_CONTENT, LANDING_SEO, OPERATIONS_SUMMARY_CONTENT, SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../content/landing-content";
 import {
   countDeduplicatedEditorialWords,
   countEditorialWords,
@@ -27,6 +28,14 @@ export function buildHomeEditorialPlainText(): string {
     COMMERCIAL_SECTION.lead,
     ...COMMERCIAL_SECTION.plan.features,
     ...SITUATIONS.flatMap((s) => [s.title, s.line]),
+    OPERATIONS_SUMMARY_CONTENT.title,
+    OPERATIONS_SUMMARY_CONTENT.lead,
+    HOME_FAQ.trialQuestion,
+    ...homeTrialFacts(),
+    HOME_FAQ.securityQuestion,
+    HOME_FAQ.securityAnswer,
+    HOME_FAQ.setupQuestion,
+    HOME_FAQ.setupAnswer,
   ];
   return normalizeEditorialWhitespace(chunks.join(" "));
 }

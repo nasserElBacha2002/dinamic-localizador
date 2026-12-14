@@ -2136,6 +2136,9 @@
 }
 
 .operationsToday {
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+  padding: clamp(0.75rem, 3vw, 2rem);
+  border-radius: 1rem;
   background:
     radial-gradient(circle at 88% 0%, rgba(255, 106, 0, 0.12), transparent 42%),
     linear-gradient(180deg, #0f1e2b 0%, #152a3d 100%);
@@ -3248,6 +3251,7 @@
 }
 
 .whatsappSection {
+  scroll-margin-top: var(--m-header-h);
   background:
     radial-gradient(circle at 22% 35%, rgba(37, 211, 102, 0.14), transparent 42%),
     linear-gradient(180deg, #f7faf8 0%, #eef5f1 100%);
@@ -4513,6 +4517,16 @@
   line-height: 1.35;
   color: #082433;
   list-style: none;
+}
+
+.homeFaqQuestion {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+summary.homeFaqQuestion {
+  cursor: pointer;
 }
 
 .faqQuestion::-webkit-details-marker {

@@ -1,9 +1,8 @@
-import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { useState } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
-import { COMMERCIAL_SECTION } from "../content/landing-content";
+import { DEMO_CTA_LABEL, COMMERCIAL_SECTION } from "../content/landing-content";
 import { buildOperationsRegistrationUrl, buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
-import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
+import type { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
 import { rememberSelectedCommercialPlan } from "../content/selected-commercial-plan";
 import { useInView } from "../hooks/useInView";
@@ -43,11 +42,10 @@ function CommercialStepIcon({ kind }: { kind: "platform" | "guide" | "launch" })
   );
 }
 
-export function CommercialSection() {
+export function CommercialSection({ catalogQuery }: { catalogQuery: ReturnType<typeof usePublicCommercialCatalog> }) {
   const { eyebrow, title, lead, steps } = COMMERCIAL_SECTION;
   const reducedMotion = usePrefersReducedMotion();
   const { ref, inView } = useInView<HTMLElement>({ threshold: 0.18, once: true });
-  const catalogQuery = usePublicCommercialCatalog();
   const trialRegistration = usePublicTrialRegistration();
 
   return (
@@ -128,13 +126,14 @@ function PlanCommercialHeader({
   offering: PublicCommercialPlanOffering;
   mode?: "default" | "trial" | "custom";
 }) {
+  const isTrial = mode === "trial";
   const badgeLabel = offering.marketingBadge?.trim() || formatPublicPlanKindBadge(offering.planKind);
   const briefDescription =
     mode === "default"
       ? offering.marketingDescription?.trim() || offering.description?.trim() || null
       : null;
   const features = (offering.marketingFeatures ?? []).filter((feature) => {
-    if (mode === "trial") {
+    if (isTrial) {
       return false;
     }
     if (mode === "custom" && /precio a convenir/i.test(feature)) {
@@ -145,11 +144,11 @@ function PlanCommercialHeader({
 
   return (
     <header className={classes.commercialPlanCardHeader}>
-      <span className={classes.commercialPlanKindBadge}>{badgeLabel}</span>
+      {!isTrial ? <span className={classes.commercialPlanKindBadge}>{badgeLabel}</span> : null}
       <h3 id={`plan-${offering.planId}`} className={classes.commercialPlanName}>
-        {offering.displayName}
+        {isTrial ? "Prueba gratis" : offering.displayName}
       </h3>
-      {offering.marketingDrive?.trim() ? (
+      {!isTrial && offering.marketingDrive?.trim() ? (
         <p className={classes.commercialPlanDrive}>{offering.marketingDrive.trim()}</p>
       ) : null}
       {briefDescription ? (
@@ -179,26 +178,10 @@ function TrialOfferBody({
   const limits = offering.trialLimits;
   const showCta = trialRegistrationReady && limits?.registrationAvailable === true;
   const price = offering.tiers[0]?.priceOptions[0];
-  const facts = limits
-    ? [
-        `${limits.durationDays} días`,
-        `Hasta ${limits.seatMax} colaboradores`,
-        `Hasta ${limits.locationMax} ubicaciones operativas`,
-        `WhatsApp: ${limits.whatsappDailyTurns} turnos por día y ${limits.whatsappWeeklyTurns} por semana`,
-        `WhatsApp saliente: ${limits.whatsappDailyOutbounds} por día y ${limits.whatsappWeeklyOutbounds} por semana`,
-      ]
-    : [];
   const priceLabel = price ? formatPublicAmount(price.amount, price.currency) : "US$ 0";
 
   return (
     <>
-      {facts.length > 0 ? (
-        <ul className={classes.commercialPlanIncludesList}>
-          {facts.map((fact) => (
-            <li key={fact}>{fact}</li>
-          ))}
-        </ul>
-      ) : null}
       <footer className={classes.commercialPlanCardFooter}>
         <p className={classes.commercialCustomPriceLabel}>Precio: {priceLabel}</p>
         {showCta ? (
@@ -208,7 +191,7 @@ function TrialOfferBody({
             data-testid="trial-registration-cta"
             onClick={() => trackMarketingEvent("cta_trial_click", { location: "commercial", planId: offering.planId })}
           >
-            {`Probá gratis ${limits?.durationDays ?? ""} días`.replace("  ", " ")}
+            Probá gratis
           </a>
         ) : (
           <p className={classes.commercialBillingNote}>El registro de la prueba no está disponible en este momento.</p>

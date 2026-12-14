@@ -12,7 +12,7 @@ import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
 import { installMobileMatchMedia } from "../test/match-media-mobile";
 import { LANDING_FAQ } from "../content/landing-editorial";
-import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
+import { HERO_CONTENT, LANDING_SEO, PRODUCT_VIDEO } from "../content/landing-content";
 
 let cleanup: typeof import("@testing-library/react").cleanup;
 let fireEvent: typeof import("@testing-library/react").fireEvent;
@@ -62,7 +62,9 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
       planId: "test-trial",
       offerKind: "TRIAL",
       planKind: "STANDARD",
-      displayName: "Prueba gratis",
+      displayName: "Prueba 15 días",
+      marketingBadge: "Prueba 15 días",
+      marketingDrive: "Probá gratis 15 días",
       marketingFeatures: [],
       trialLimits: {
         durationDays: 15,
@@ -86,6 +88,10 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
     fireEvent.click(link);
   };
   await findByTestId("trial-registration-cta");
+  const faq = container.querySelector("#preguntas-frecuentes-home");
+  assert.match(faq?.textContent ?? "", /Hasta 12 colaboradores/);
+  assert.match(faq?.textContent ?? "", /Hasta 4 ubicaciones operativas/);
+  assert.doesNotMatch(container.querySelector("[data-offer-kind='TRIAL']")?.textContent ?? "", /WhatsApp|Hasta 12|15 días/);
 
   const assertEvent = (name: string, cta_origin?: string) => {
     assert.deepEqual(events.at(-1), ["event", name, cta_origin ? { page_path: "/", cta_origin } : { page_path: "/" }]);
@@ -106,11 +112,16 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
   assertEvent("cta_how_it_works_click", "hero");
   click("[data-testid='cta-post-situations'] a[href='#como-funciona']");
   assertEvent("cta_how_it_works_click", "situations");
-  click("[data-testid='cta-post-analytics'] a[href='#solicitar-demo']");
-  assertEvent("cta_demo_click", "analytics");
+  fireEvent.click(getByRole("button", { name: "Menú de navegación" }));
+  const menuId = getByRole("button", { name: "Menú de navegación" }).getAttribute("aria-controls");
+  assert.ok(menuId);
+  click(`nav[id="${menuId}"] a[href='#solicitar-demo']`);
+  assertEvent("cta_demo_click", "header");
   click("[data-plan-kind='CUSTOM'] a[href='#solicitar-demo']");
-  click("[data-testid='hero-trial-cta']");
-  assertEvent("cta_trial_click", "hero");
+  const heroTrial = container.querySelector("[data-testid='hero-trial-cta']");
+  assert.equal(heroTrial?.tagName, "P");
+  assert.equal(heroTrial?.textContent?.trim(), HERO_CONTENT.trialNote);
+  assert.equal(heroTrial?.querySelector("a, button"), null);
   click("[data-testid='trial-registration-cta']");
   assertEvent("cta_trial_click", "commercial");
 
@@ -263,11 +274,33 @@ describe("LandingPage", () => {
     assert.match(section.textContent ?? "", /Mirá cómo Dinamic Operations convierte/i);
     assert.equal(container.querySelectorAll('[data-testid="product-flow-divider"]').length, 0);
     const video = getByTestId("product-video") as HTMLVideoElement;
-    assert.equal(video.getAttribute("src"), "/video/dinamic-operations-60s-horizontal.mp4");
-    assert.equal(video.hasAttribute("autoplay"), true);
+    assert.equal(video.getAttribute("src"), PRODUCT_VIDEO.desktopSrc);
+    assert.equal(video.getAttribute("poster"), PRODUCT_VIDEO.poster);
+    assert.equal(video.getAttribute("preload"), "none");
+    assert.equal(video.hasAttribute("autoplay"), false);
+    assert.equal(video.getAttribute("width"), String(PRODUCT_VIDEO.width));
+    assert.equal(video.getAttribute("height"), String(PRODUCT_VIDEO.height));
     assert.equal(video.muted, true);
     assert.equal(video.loop, true);
+    fireEvent.pause(video);
+    assert.ok(getByRole("button", { name: /Reproducir video demostrativo/i }));
+    fireEvent.playing(video);
     assert.ok(getByRole("button", { name: /Activar sonido del video/i }));
+  });
+
+  it("difiere el MP4 en mobile y lo habilita desde el botón de reproducción", (t) => {
+    const originalMatchMedia = window.matchMedia.bind(window);
+    t.mock.method(window, "matchMedia", (query: string) =>
+      originalMatchMedia(query === "(max-width: 768px)" ? "all" : query),
+    );
+    t.mock.method(IntersectionObserver.prototype, "observe", () => {});
+    const { getByRole, getByTestId } = renderPage(<LandingPage />);
+    const video = getByTestId("product-video") as HTMLVideoElement;
+    assert.equal(video.hasAttribute("src"), false);
+    const play = t.mock.method(video, "play", async () => {});
+    fireEvent.click(getByRole("button", { name: "Reproducir video demostrativo" }));
+    assert.equal(video.getAttribute("src"), PRODUCT_VIDEO.mobileSrc);
+    assert.equal(play.mock.callCount(), 1);
   });
 
   it("no muestra éxito falso en el formulario demo sin API configurada", () => {
@@ -364,8 +397,8 @@ describe("LandingPage", () => {
     restoreMatchMedia();
   });
 
-  it("expone bandas CTA intermedias con destinos correctos", () => {
-    const { getByTestId } = renderPage(<LandingPage />);
+  it("expone una sola banda CTA en el tablero fusionado y mantiene la del video", () => {
+    const { getByTestId, queryByTestId, container } = renderPage(<LandingPage />);
 
     const postVideo = getByTestId("cta-post-video");
     assert.ok(postVideo.querySelector('a[href="#solicitar-demo"]'));
@@ -375,8 +408,58 @@ describe("LandingPage", () => {
     assert.ok(postSituations.querySelector('a[href="#solicitar-demo"]'));
     assert.ok(postSituations.querySelector('a[href="#como-funciona"]'));
 
-    const postAnalytics = getByTestId("cta-post-analytics");
-    assert.ok(postAnalytics.querySelector('a[href="#solicitar-demo"]'));
+    assert.equal(queryByTestId("cta-post-analytics"), null);
+    assert.equal(container.querySelector("#situaciones")?.querySelectorAll("aside[aria-label]").length, 1);
+    assert.equal(getByTestId("operations-summary-section").closest("section")?.id, "situaciones");
+  });
+
+  it("el menú móvil mantiene foco y se cierra con Escape, selección o toque fuera", () => {
+    const { getByRole, container } = renderPage(<LandingPage />);
+    const button = getByRole("button", { name: "Menú de navegación" });
+    const menu = document.getElementById(button.getAttribute("aria-controls") ?? "");
+    assert.ok(menu);
+    assert.equal(menu.hidden, true);
+    fireEvent.click(button);
+    assert.equal(button.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(Array.from(menu.querySelectorAll("a"), (a) => a.textContent), [
+      "Cómo funciona", "Control", "Situaciones", "Ingresar", "Solicitá una demo",
+    ]);
+    const control = menu.querySelector<HTMLAnchorElement>("a[href='#control']");
+    assert.ok(control);
+    control.focus();
+    fireEvent.keyDown(control, { key: "Escape" });
+    assert.equal(document.activeElement, button);
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+    assert.equal(menu.hidden, true);
+    fireEvent.click(button);
+    fireEvent.pointerDown(container);
+    assert.equal(menu.hidden, true);
+    fireEvent.click(button);
+    control.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(control);
+    assert.equal(menu.hidden, true);
+    assert.equal(container.querySelector("#control")?.getAttribute("data-testid"), "whatsapp-section");
+  });
+
+  it("muestra límites de la prueba, respuesta de puesta en marcha y slots vacíos", () => {
+    const { container, getByRole } = renderPage(<LandingPage />);
+    const faq = container.querySelector("#preguntas-frecuentes-home");
+    assert.ok(faq);
+    assert.match(faq.textContent ?? "", /Hasta 10 colaboradores/);
+    assert.match(faq.textContent ?? "", /Hasta 3 ubicaciones operativas/);
+    assert.match(faq.textContent ?? "", /15 turnos por día y 45 por semana/);
+    assert.match(faq.textContent ?? "", /25 por día y 75 por semana/);
+    assert.match(faq.textContent ?? "", /En menos de una semana está todo activo/);
+    assert.doesNotMatch(faq.textContent ?? "", /TODO \(Nasser\)|precio|15 días/i);
+    assert.doesNotMatch(container.textContent ?? "", /15 días/i);
+    const security = getByRole("link", { name: "Seguridad privada" });
+    assert.equal(security.getAttribute("href"), "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/");
+    for (const slot of ["launch-offer-hero", "launch-offer-faq"]) {
+      const node = container.querySelector(`[data-slot="${slot}"]`);
+      assert.ok(node?.hasAttribute("hidden"));
+      assert.equal(node?.getAttribute("aria-hidden"), "true");
+      assert.equal(node?.childNodes.length, 0);
+    }
   });
 
   it("navbar muestra lockup horizontal e isotipo para el viewport", () => {
@@ -409,7 +492,7 @@ describe("LandingPage", () => {
   });
 
   it("no duplica ids de anclas de navegación tras el montaje", () => {
-    const anchorIds = ["como-funciona", "situaciones", "solicitar-demo"];
+    const anchorIds = ["como-funciona", "control", "situaciones", "operations-today", "comercial", "preguntas-frecuentes-home", "solicitar-demo"];
     renderPage(<LandingPage />);
     for (const id of anchorIds) {
       assert.equal(document.querySelectorAll(`#${id}`).length, 1, `id duplicado: ${id}`);

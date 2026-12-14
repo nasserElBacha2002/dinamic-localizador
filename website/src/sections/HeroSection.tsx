@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
-import { buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import { HERO_CONTENT } from "../content/landing-content";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
 import shared from "../styles/landing-shared.module.css";
@@ -10,7 +9,6 @@ import classes from "./sections.module.css";
 
 export function HeroSection() {
   const trialRegistration = usePublicTrialRegistration();
-  const trialHref = trialRegistration.ready ? buildOperationsTrialRegistrationUrl() : null;
 
   useEffect(() => {
     trackMarketingEvent("landing_view");
@@ -52,17 +50,9 @@ export function HeroSection() {
                   {HERO_CONTENT.ctaSecondary.label}
                 </a>
               </div>
-              {trialHref ? (
-                <p className={classes.heroTrial}>
-                  o{" "}
-                  <a
-                    className={classes.heroTextLink}
-                    href={trialHref}
-                    data-testid="hero-trial-cta"
-                    onClick={() => trackMarketingEvent("cta_trial_click", { location: "hero" })}
-                  >
-                    {HERO_CONTENT.ctaTrial.label.toLowerCase()}
-                  </a>
+              {trialRegistration.ready ? (
+                <p className={classes.heroTrial} data-testid="hero-trial-cta">
+                  {HERO_CONTENT.trialNote}
                 </p>
               ) : null}
             </div>

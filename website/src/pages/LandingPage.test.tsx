@@ -104,8 +104,8 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
     "15 días de prueba gratis",
     "Hasta 12 colaboradores",
     "Hasta 4 ubicaciones operativas",
-    "WhatsApp: 15 turnos por día y 45 por semana",
-    "WhatsApp saliente: 25 por día y 75 por semana",
+    "Hasta 15 conversaciones de WhatsApp por día (45 por semana)",
+    "Hasta 25 mensajes de WhatsApp enviados por día (75 por semana)",
   ]);
 
   const assertEvent = (name: string, cta_origin?: string) => {
@@ -745,9 +745,51 @@ describe("LandingPage", () => {
     assert.deepEqual(trialIncludeItems, [
       "Hasta 5 colaboradores",
       "Hasta 2 ubicaciones operativas",
-      "WhatsApp: 10 turnos por día y 30 por semana",
-      "WhatsApp saliente: 10 por día y 30 por semana",
+      "Hasta 10 conversaciones de WhatsApp por día (30 por semana)",
+      "Hasta 10 mensajes de WhatsApp enviados por día (30 por semana)",
     ]);
+  });
+
+  it("la tarjeta trial muestra texto por defecto si el catálogo no trae trialLimits", async (t) => {
+    const env = globalThis as { __VITE_API_URL__?: string };
+    env.__VITE_API_URL__ = "http://api.test.local/api";
+    t.after(() => {
+      delete env.__VITE_API_URL__;
+    });
+
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith("/trial-registration")) {
+        return Response.json({ data: { enabled: true, available: true } });
+      }
+      assert.ok(url.endsWith("/catalog"), url);
+      return Response.json({
+        data: {
+          plans: [{
+            planId: "test-trial-no-limits",
+            offerKind: "TRIAL",
+            planKind: "STANDARD",
+            displayName: "Prueba gratis",
+            marketingFeatures: [],
+            tiers: [],
+          }],
+        },
+      });
+    });
+
+    const { container } = renderPage(<LandingPage />);
+    await waitFor(() => {
+      assert.ok(container.querySelector("[data-offer-kind='TRIAL']"));
+    });
+    const trialCard = container.querySelector("[data-offer-kind='TRIAL']");
+    assert.ok(trialCard);
+    assert.ok(
+      trialCard.textContent?.includes(
+        "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y WhatsApp incluidos.",
+      ),
+    );
+    assert.equal([...trialCard.querySelectorAll("p")].some((node) => node.textContent?.trim() === "Incluye"), false);
+    assert.doesNotMatch(trialCard.textContent ?? "", /Hasta \d+ colaboradores/);
   });
 
   it("corrige el CTA post-video sin mensaje de personalización", () => {

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import sql from "mssql";
 import { afterEach, describe, it, mock } from "node:test";
 import { billingFinancialSuspensionRepository } from "../../repositories/billing/billing-financial-suspension.repository";
+import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import {
   billingFinancialSuspensionRuntime,
   billingFinancialSuspensionService,
@@ -29,6 +31,52 @@ describe("billing financial suspension service", () => {
       billingFinancialSuspensionService.buildPublicView(active, { enforcementEffective: false }),
       { active: false, startedAt: null },
     );
+  });
+
+  it("payment source skips suspension I/O when enforcement is off or dry-run is on", async () => {
+    setupUnitTestEnv();
+    const previousEnforcement = process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED;
+    mock.method(
+      billingFinancialSuspensionRepository,
+      "findOpenAutomaticByCompany",
+      async () => {
+        throw new Error("must not query suspensions from payments when transitions are disabled");
+      },
+    );
+    mock.method(billingFinancialSuspensionRepository, "resolveInTransaction", async () => {
+      throw new Error("must not write suspensions from payments when transitions are disabled");
+    });
+    mock.method(billingFinancialSuspensionRepository, "listHistoryByCompany", async () => {
+      throw new Error("must not list suspensions from payments when transitions are disabled");
+    });
+    mock.method(billingFinancialSuspensionService, "planCompanyReevaluation", async () => {
+      throw new Error("must not plan suspension transitions from payments when disabled");
+    });
+
+    const tx = {} as sql.Transaction;
+    const companyId = "22222222-2222-2222-2222-222222222222";
+
+    try {
+      process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED = "false";
+      const off = await billingFinancialSuspensionService.reevaluateCompanyInTransaction(tx, {
+        companyId,
+        source: "payment",
+      });
+      assert.equal(off, "skipped_enforcement");
+
+      process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED = "true";
+      const dryRun = await billingFinancialSuspensionService.reevaluateCompanyInTransaction(tx, {
+        companyId,
+        source: "payment",
+      });
+      assert.equal(dryRun, "skipped_enforcement");
+    } finally {
+      if (previousEnforcement === undefined) {
+        delete process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED;
+      } else {
+        process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED = previousEnforcement;
+      }
+    }
   });
 
   it("processBatch returns zero evaluated when worker disabled", async () => {

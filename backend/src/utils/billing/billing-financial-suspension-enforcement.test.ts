@@ -4,6 +4,7 @@ import {
   isBillingFinancialSuspensionDryRun,
   isBillingFinancialSuspensionEnforcementEnabled,
   shouldExposeEffectiveFinancialSuspension,
+  shouldPersistFinancialSuspensionChanges,
 } from "./billing-financial-suspension-enforcement";
 
 describe("billing financial suspension enforcement flags", () => {
@@ -31,6 +32,7 @@ describe("billing financial suspension enforcement flags", () => {
     assert.equal(isBillingFinancialSuspensionEnforcementEnabled(), false);
     assert.equal(isBillingFinancialSuspensionDryRun(), true);
     assert.equal(shouldExposeEffectiveFinancialSuspension(), false);
+    assert.equal(shouldPersistFinancialSuspensionChanges(), false);
   });
 
   it("exposes effective suspension only when enforcement enabled", () => {

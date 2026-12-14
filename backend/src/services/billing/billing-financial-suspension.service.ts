@@ -135,7 +135,7 @@ export const billingFinancialSuspensionService = {
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
     await transaction.begin();
-    let eligible: ReturnType<typeof evaluateCompanyMorosity>["eligible"] = [];
+    let eligible: ReturnType<typeof evaluateCompanyMorosity>["eligible"];
     try {
       const scopes = await lockCompanyFinancialScopesInOrder(
         transaction,
@@ -400,16 +400,12 @@ export const billingFinancialSuspensionService = {
     if (source === "worker" && !billingFinancialSuspensionRuntime.workerEnabled()) {
       return "skipped_worker_disabled";
     }
+    if (source === "payment" && !shouldPersistFinancialSuspensionChanges()) {
+      return "skipped_enforcement";
+    }
     const referenceNow = input.referenceNow ?? new Date();
 
     if (!isBillingFinancialSuspensionEnforcementEnabled()) {
-      if (source === "payment") {
-        return this.resolveObsoleteOpenEpisodeInTransaction(transaction, {
-          companyId: input.companyId,
-          referenceNow,
-          enqueueNotifications: false,
-        });
-      }
       return "skipped_enforcement";
     }
 
@@ -479,7 +475,6 @@ export const billingFinancialSuspensionService = {
           obligations: obligationLinks,
         },
       );
-      const primary = plan.morosityEligible[0];
       await billingFinancialNotificationService.enqueueSuspensionAppliedInTransaction(transaction, {
         companyId: input.companyId,
         billingFinancialSuspensionId: inserted.id,

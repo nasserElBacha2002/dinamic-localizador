@@ -12,8 +12,10 @@ import { billingSubscriptionRepository } from "../../repositories/billing/billin
 import type { BillingFinancialNotificationDelivery } from "../../types/billing-financial-notification";
 import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
 import type { BillingFinancialTransferMovement } from "../../types/billing-financial-transfer-movement";
+import { addFinancialAggregateDecimal } from "../../utils/billing/billing-financial-aggregate-arithmetic";
 import { deriveBillingFinancialObligationBalance } from "../../utils/billing/billing-financial-balance";
 import { parseContractInstant } from "../../utils/billing/billing-financial-obligation-period";
+import { isCompanyOperationallyActive } from "../../types/company";
 import { buildFinancialNotificationDeduplicationKey } from "../../utils/billing/billing-financial-notification-deduplication";
 import { classifyFinancialNotificationSmtpResult } from "../../utils/billing/billing-financial-notification-smtp-outcome";
 import {
@@ -112,6 +114,11 @@ const buildEmailContext = async (
     referenceNow: new Date(),
   });
 
+  const useLiveBalance =
+    delivery.notificationKind === "DUE_REMINDER_BEFORE" ||
+    delivery.notificationKind === "DUE_REMINDER_ON" ||
+    delivery.notificationKind === "SUSPENSION_PROXIMITY";
+
   const context: FinancialNotificationEmailContext = {
     companyName: company?.name ?? "Empresa",
     planName: plan?.displayName ?? null,
@@ -122,10 +129,16 @@ const buildEmailContext = async (
     paidAmount:
       delivery.notificationKind === "PAYMENT_REVERSAL"
         ? null
-        : delivery.eventNetPaidAmount ?? balance.netPaidAmount,
+        : useLiveBalance
+          ? balance.netPaidAmount
+          : delivery.eventNetPaidAmount ?? balance.netPaidAmount,
     eventMovementAmount: delivery.eventMovementAmount,
-    eventNetPaidAmount: delivery.eventNetPaidAmount ?? balance.netPaidAmount,
-    pendingBalance: delivery.eventPendingBalance ?? balance.pendingBalance,
+    eventNetPaidAmount: useLiveBalance
+      ? balance.netPaidAmount
+      : delivery.eventNetPaidAmount ?? balance.netPaidAmount,
+    pendingBalance: useLiveBalance
+      ? balance.pendingBalance
+      : delivery.eventPendingBalance ?? balance.pendingBalance,
     dueAt: parseContractInstant(obligation.dueAt),
   };
   return context;
@@ -148,20 +161,38 @@ const buildSuspensionEpisodeEmailContext = async (
   const episode = history.find((row) => row.id.toUpperCase() === suspensionId.toUpperCase());
   const resolved = delivery.notificationKind === "SUSPENSION_RESOLVED";
   const snapshots = episode?.obligations ?? [];
-  const primary = snapshots[0];
-  const episodeCurrency =
-    snapshots.length === 1
-      ? primary?.snapshotCurrency ?? null
-      : snapshots.length > 1
-        ? "MULTI"
-        : null;
+  const causalMap = new Map<
+    string,
+    { currency: string; pendingBalance: string; obligationCount: number }
+  >();
+  for (const row of snapshots) {
+    const currency = row.snapshotCurrency;
+    const entry = causalMap.get(currency) ?? {
+      currency,
+      pendingBalance: "0",
+      obligationCount: 0,
+    };
+    entry.obligationCount += 1;
+    entry.pendingBalance = addFinancialAggregateDecimal(
+      entry.pendingBalance,
+      row.snapshotPendingBalance,
+    );
+    causalMap.set(currency, entry);
+  }
+  const episodeCausalByCurrency = [...causalMap.values()].sort((a, b) =>
+    a.currency.localeCompare(b.currency),
+  );
+  const singleCurrency =
+    episodeCausalByCurrency.length === 1 ? episodeCausalByCurrency[0].currency : null;
   return {
     companyName: company?.name ?? "Empresa",
     planName: null,
-    originalAmount: resolved || snapshots.length === 0 ? null : primary?.snapshotPendingBalance ?? null,
-    currency: resolved ? null : episodeCurrency,
+    originalAmount: null,
+    currency: resolved ? null : singleCurrency,
     pendingBalance: null,
-    dueAt: resolved || !primary ? null : parseContractInstant(primary.snapshotDueAt),
+    paidAmount: null,
+    dueAt: null,
+    episodeCausalByCurrency: resolved ? [] : episodeCausalByCurrency,
   };
 };
 
@@ -768,21 +799,28 @@ export const billingFinancialNotificationService = {
 
       let email: { subject: string; text: string; html: string };
       try {
-        const context = obligation
-          ? await buildEmailContext(obligation, delivery)
-          : await buildSuspensionEpisodeEmailContext(delivery);
+        const context = suspensionEpisodeKind
+          ? await buildSuspensionEpisodeEmailContext(delivery)
+          : obligation
+            ? await buildEmailContext(obligation, delivery)
+            : await buildSuspensionEpisodeEmailContext(delivery);
         if (delivery.notificationKind === "SUSPENSION_RESOLVED") {
           const policy = await billingPolicyService.getCompanyBillingPolicy(delivery.companyId);
+          const company = await companyRepository.findById(delivery.companyId);
           const openSuspension =
             await billingFinancialSuspensionRepository.findOpenAutomaticByCompany(
               delivery.companyId,
             );
+          const administrativeBlock =
+            company != null && !isCompanyOperationallyActive(company.status);
           email = buildSuspensionResolvedEmail(context, {
             otherOperationalRestrictionsRemain:
               policy.commercialModality === "TRIAL_EXPIRED_READ_ONLY" ||
               policy.operationalRestriction === "TRIAL_EXPIRED_READ_ONLY" ||
               policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED" ||
-              openSuspension != null,
+              policy.operationalRestriction !== "NONE" ||
+              openSuspension != null ||
+              administrativeBlock,
           });
         } else {
           email = buildEmailForKind(delivery.notificationKind, context, at);

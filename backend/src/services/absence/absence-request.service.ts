@@ -1016,6 +1016,7 @@ export const absenceRequestService = {
       conversationId?: string | null;
     },
   ): Promise<{ detail: AbsenceRequestDetail; isExisting: boolean }> {
+    await commercialOperationalAccessService.assertCanMutateAbsenceRequests(companyId);
     const idempotencyComment = `whatsapp-edit:${input.sourceMessageSid}`;
     const timezone = await resolveCompanyTimezone(companyId);
     const pool = getPool();

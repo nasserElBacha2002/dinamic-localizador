@@ -38,6 +38,7 @@ import {
   type FinancialReversalFingerprint,
 } from "../../utils/billing/billing-financial-transfer-idempotency";
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
+import { shouldPersistFinancialSuspensionChanges } from "../../utils/billing/billing-financial-suspension-enforcement";
 import { billingFinancialNotificationService } from "./billing-financial-notification.service";
 import { billingFinancialSuspensionService } from "./billing-financial-suspension.service";
 
@@ -247,11 +248,13 @@ export const billingFinancialTransferService = {
           movement: result.movement,
           referenceNow,
         });
-        await billingFinancialSuspensionService.reevaluateCompanyInTransaction(transaction, {
-          companyId: input.companyId,
-          referenceNow,
-          source: "payment",
-        });
+        if (shouldPersistFinancialSuspensionChanges()) {
+          await billingFinancialSuspensionService.reevaluateCompanyInTransaction(transaction, {
+            companyId: input.companyId,
+            referenceNow,
+            source: "payment",
+          });
+        }
       }
 
       if (ownsTransaction) {
@@ -418,11 +421,13 @@ export const billingFinancialTransferService = {
           reversalMovement: result.movement,
           referenceNow,
         });
-        await billingFinancialSuspensionService.reevaluateCompanyInTransaction(transaction, {
-          companyId: input.companyId,
-          referenceNow,
-          source: "payment",
-        });
+        if (shouldPersistFinancialSuspensionChanges()) {
+          await billingFinancialSuspensionService.reevaluateCompanyInTransaction(transaction, {
+            companyId: input.companyId,
+            referenceNow,
+            source: "payment",
+          });
+        }
       }
 
       if (ownsTransaction) {

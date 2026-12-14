@@ -16,6 +16,12 @@ export type FinancialNotificationEmailContext = {
   eventNetPaidAmount?: string | null;
   pendingBalance?: string | null;
   dueAt?: Date | null;
+  /** Episode-level causal totals; never a single-obligation stand-in for company debt. */
+  episodeCausalByCurrency?: Array<{
+    currency: string;
+    pendingBalance: string;
+    obligationCount: number;
+  }>;
 };
 
 const plain = (value: string): string => value.replace(/[\r\n]+/g, " ").trim();
@@ -119,6 +125,23 @@ const snapshotMoneyLines = (
         : null,
     ].filter((line): line is { text: string; html: string } => line != null);
   }
+  if (kind === "SUSPENSION_APPLIED") {
+    const causal = context.episodeCausalByCurrency ?? [];
+    if (causal.length === 0) {
+      return [];
+    }
+    return causal.map((row) => {
+      const obligationWord = row.obligationCount === 1 ? "obligación" : "obligaciones";
+      const line = `Deuda causal del episodio (${row.currency}): ${formatMoney(row.pendingBalance, row.currency)} (${row.obligationCount} ${obligationWord})`;
+      return {
+        text: line,
+        html: `<li>${escapeHtml(line)}</li>`,
+      };
+    });
+  }
+  if (kind === "SUSPENSION_RESOLVED") {
+    return [];
+  }
   const legacyPaid = context.paidAmount
       ? [
           {
@@ -148,11 +171,18 @@ const buildBody = (input: {
   const company = plain(input.context.companyName);
   const subject = input.introText.split("\n")[0] ?? `Notificación financiera — ${company}`;
   const moneyLines = snapshotMoneyLines(input.context, input.notificationKind);
+  const episodeKind =
+    input.notificationKind === "SUSPENSION_APPLIED" ||
+    input.notificationKind === "SUSPENSION_RESOLVED";
   const detailsText = [
     `Empresa: ${company}`,
     input.context.planName ? `Plan: ${input.context.planName}` : null,
-    `Período: ${formatPeriod(input.context.contractPeriodStart, input.context.contractPeriodEnd)}`,
-    `Importe: ${formatMoney(input.context.originalAmount, input.context.currency)}`,
+    episodeKind
+      ? null
+      : `Período: ${formatPeriod(input.context.contractPeriodStart, input.context.contractPeriodEnd)}`,
+    episodeKind
+      ? null
+      : `Importe: ${formatMoney(input.context.originalAmount, input.context.currency)}`,
     ...moneyLines.map((line) => line.text),
     input.context.dueAt
       ? `Vencimiento: ${input.context.dueAt.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "long" })}`
@@ -168,8 +198,12 @@ const buildBody = (input: {
     input.context.planName
       ? `<li>Plan: ${escapeHtml(plain(input.context.planName))}</li>`
       : null,
-    `<li>Período: ${escapeHtml(formatPeriod(input.context.contractPeriodStart, input.context.contractPeriodEnd))}</li>`,
-    `<li>Importe: ${escapeHtml(formatMoney(input.context.originalAmount, input.context.currency))}</li>`,
+    episodeKind
+      ? null
+      : `<li>Período: ${escapeHtml(formatPeriod(input.context.contractPeriodStart, input.context.contractPeriodEnd))}</li>`,
+    episodeKind
+      ? null
+      : `<li>Importe: ${escapeHtml(formatMoney(input.context.originalAmount, input.context.currency))}</li>`,
     ...moneyLines.map((line) => line.html),
     input.context.dueAt
       ? `<li>Vencimiento: ${escapeHtml(input.context.dueAt.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "long" }))}</li>`
@@ -234,6 +268,7 @@ export const buildDueReminderOnEmail = (
     introHtml: `<p>Hoy vence una obligación financiera pendiente.</p>`,
     context,
     includeBank: true,
+    notificationKind: "DUE_REMINDER_ON",
   });
 
 export const buildPaymentPartialEmail = (
@@ -296,11 +331,11 @@ export const buildSuspensionResolvedEmail = (
   options?: { otherOperationalRestrictionsRemain?: boolean },
 ): { subject: string; text: string; html: string } => {
   const restoredHtml = options?.otherOperationalRestrictionsRemain
-    ? `<p>Levantamos la suspensión operativa por mora. Podés seguir con restricciones comerciales vigentes; revisá el estado de tu cuenta.</p>`
-    : `<p>Levantamos la suspensión operativa por mora. Ya podés volver a operar con normalidad.</p>`;
+    ? `<p>Levantamos la suspensión operativa por mora. Pueden seguir vigentes otras restricciones comerciales o administrativas; revisá el estado de tu cuenta.</p>`
+    : `<p>Levantamos la suspensión operativa por mora. El acceso operativo queda sujeto al resto de las condiciones comerciales de la cuenta.</p>`;
   const restoredText = options?.otherOperationalRestrictionsRemain
-    ? "Levantamos la suspensión operativa por mora. Podés seguir con restricciones comerciales vigentes."
-    : "Levantamos la suspensión operativa por mora. Ya podés volver a operar con normalidad.";
+    ? "Levantamos la suspensión operativa por mora. Pueden seguir vigentes otras restricciones comerciales o administrativas."
+    : "Levantamos la suspensión operativa por mora. El acceso operativo queda sujeto al resto de las condiciones comerciales de la cuenta.";
   return buildBody({
     introText: `Suspensión por mora resuelta — ${plain(context.companyName)} ${restoredText}`,
     introHtml: restoredHtml,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import sql from "mssql";
 import { afterEach, describe, it, mock } from "node:test";
 import { setTestPool } from "../../database/connection";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 
 const COMPANY_ID = "11111111-1111-1111-1111-111111111111";
@@ -105,6 +106,7 @@ describe("absenceRequestService.updateFromWhatsapp idempotency heal", () => {
 
   it("re-runs post-commit side effects when edit marker already exists", async () => {
     setupUnitTestEnv();
+    await mockCommercialOperationalAccessAllowAll();
     useFakeTransaction();
     const { bumpCalls, ensureCalls, absenceRequestService } = await stubAlreadyAppliedPath();
 
@@ -124,6 +126,7 @@ describe("absenceRequestService.updateFromWhatsapp idempotency heal", () => {
 
   it("heals again on duplicate retry with same MessageSid without duplicate bump", async () => {
     setupUnitTestEnv();
+    await mockCommercialOperationalAccessAllowAll();
     useFakeTransaction();
     const { bumpCalls, ensureCalls, absenceRequestService } = await stubAlreadyAppliedPath();
 

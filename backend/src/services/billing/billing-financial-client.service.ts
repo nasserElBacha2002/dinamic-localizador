@@ -65,6 +65,47 @@ const shouldSurfaceFinancialDebt = async (companyId: string): Promise<boolean> =
   return true;
 };
 
+const companyHasExigibleFinancialObligations = async (companyId: string): Promise<boolean> => {
+  const referenceNow = new Date();
+  const scanBatchSize = 100;
+  let sqlOffset = 0;
+  for (;;) {
+    const batch = await billingFinancialObligationRepository.listForAdminFiltersPaged({
+      companyId,
+      limit: scanBatchSize,
+      offset: sqlOffset,
+    });
+    if (batch.rows.length === 0) {
+      return false;
+    }
+    const movements = await billingFinancialTransferMovementRepository.listByCompanyAndObligationIds(
+      companyId,
+      batch.rows.map((row) => row.id),
+    );
+    const grouped = new Map<string, typeof movements>();
+    for (const movement of movements) {
+      const key = movement.billingFinancialObligationId.toUpperCase();
+      const list = grouped.get(key) ?? [];
+      list.push(movement);
+      grouped.set(key, list);
+    }
+    for (const row of batch.rows) {
+      const balance = deriveBillingFinancialObligationBalance({
+        obligation: row,
+        movements: grouped.get(row.id.toUpperCase()) ?? [],
+        referenceNow,
+      });
+      if (EXIGIBLE_STATUSES.has(balance.status) && !isZeroDecimal(balance.pendingBalance)) {
+        return true;
+      }
+    }
+    sqlOffset += batch.rows.length;
+    if (sqlOffset >= batch.total) {
+      return false;
+    }
+  }
+};
+
 const isZeroDecimal = (value: string): boolean => value === "0" || value === "0.000000";
 
 const resolveClientContractSummary = async (
@@ -103,11 +144,13 @@ export const billingFinancialClientService = {
     currency?: string,
   ): Promise<BillingFinancialClientBankInstructionsList> {
     const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
-    if (policy.isExempt || !policy.requiresPayment) {
-      return { accounts: [] };
-    }
     if (policy.commercialModality === "TRIAL" || policy.operationalRestriction === "TRIAL_LIMITS") {
       return { accounts: [] };
+    }
+    if (policy.isExempt || !policy.requiresPayment) {
+      if (!(await companyHasExigibleFinancialObligations(companyId))) {
+        return { accounts: [] };
+      }
     }
     if (currency) {
       return {

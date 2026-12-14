@@ -143,4 +143,30 @@ describe("DIN-634 operational coverage — authorization", () => {
       /async registerExitWithoutArrival\([\s\S]*?assertCanCompleteAttendance\(input\.companyId, null\)/,
     );
   });
+
+  it("WhatsApp absence edits and internal sync jobs require commercial mutation asserts", () => {
+    const absenceSource = readFileSync(
+      join(process.cwd(), "src/services/absence/absence-request.service.ts"),
+      "utf8",
+    );
+    assert.match(
+      absenceSource,
+      /async updateFromWhatsapp\([\s\S]*?assertCanMutateAbsenceRequests\(companyId\)/,
+    );
+
+    const jobSource = readFileSync(
+      join(process.cwd(), "src/services/absence/absence-operational-reconciliation.service.ts"),
+      "utf8",
+    );
+    assert.match(
+      jobSource,
+      /async executeClaimedJob\([\s\S]*?assertCanMutateAbsenceRequests\(job\.companyId\)/,
+    );
+
+    const transferSource = readFileSync(
+      join(process.cwd(), "src/services/billing/billing-financial-transfer.service.ts"),
+      "utf8",
+    );
+    assert.match(transferSource, /shouldPersistFinancialSuspensionChanges\(\)/);
+  });
 });

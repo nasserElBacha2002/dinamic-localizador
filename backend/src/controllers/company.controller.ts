@@ -240,7 +240,10 @@ export const companyController = {
       typeof req.query.currency === "string" && req.query.currency.trim().length === 3
         ? req.query.currency.trim().toUpperCase()
         : undefined;
-    const data = billingFinancialClientService.getBankInstructionsForCompany(currency);
+    const data = await billingFinancialClientService.getBankInstructionsForCompany(
+      companyId,
+      currency,
+    );
     res.status(200).json({ data });
   },
 

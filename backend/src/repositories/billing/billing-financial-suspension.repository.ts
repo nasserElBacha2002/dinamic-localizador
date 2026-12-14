@@ -11,7 +11,10 @@ import type {
   BillingFinancialSuspensionOrigin,
   BillingFinancialSuspensionResolutionCause,
 } from "../../constants/billing-financial-suspension";
-import { quantizeToSqlDecimal18_6 } from "../../utils/billing/commercial-benefit-decimal";
+import {
+  parseSqlServerDecimal18_6,
+  quantizeToSqlDecimal18_6,
+} from "../../utils/billing/commercial-benefit-decimal";
 
 const toIso = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -38,7 +41,7 @@ const mapObligationRow = (
   suspensionId: String(row.suspension_id),
   companyId: String(row.company_id),
   obligationId: String(row.obligation_id),
-  snapshotPendingBalance: String(row.snapshot_pending_balance),
+  snapshotPendingBalance: parseSqlServerDecimal18_6(row.snapshot_pending_balance),
   snapshotCurrency: String(row.snapshot_currency),
   snapshotDueAt: toIso(row.snapshot_due_at as Date | string),
 });
@@ -150,7 +153,22 @@ export const billingFinancialSuspensionRepository = {
     return mapSuspensionRow(result.recordset[0] as Record<string, unknown>);
   },
 
-  async linkObligationsInTransaction(
+  async findOpenAutomaticWithObligationsInTransaction(
+    transaction: sql.Transaction,
+    companyId: string,
+  ): Promise<BillingFinancialSuspensionWithObligations | null> {
+    const suspension = await this.findOpenAutomaticByCompanyInTransaction(transaction, companyId);
+    if (!suspension) {
+      return null;
+    }
+    const withObligations = await attachObligations(transaction, companyId, [suspension]);
+    return withObligations[0] ?? null;
+  },
+
+  /**
+   * Appends immutable causal snapshots for a new episode. Never updates or deletes existing rows.
+   */
+  async insertInitialCausalObligationsInTransaction(
     transaction: sql.Transaction,
     input: {
       suspensionId: string;
@@ -164,34 +182,24 @@ export const billingFinancialSuspensionRepository = {
     },
   ): Promise<void> {
     for (const obligation of input.obligations) {
-      const pending = quantizeToSqlDecimal18_6(obligation.snapshotPendingBalance);
+      const pendingText = quantizeToSqlDecimal18_6(obligation.snapshotPendingBalance);
       await new sql.Request(transaction)
         .input("suspensionId", sql.UniqueIdentifier, input.suspensionId)
         .input("companyId", sql.UniqueIdentifier, input.companyId)
         .input("obligationId", sql.UniqueIdentifier, obligation.obligationId)
-        .input("pendingBalance", sql.Decimal(18, 6), pending)
+        .input("pendingBalanceText", sql.NVarChar(40), pendingText)
         .input("currency", sql.Char(3), obligation.snapshotCurrency)
         .input("dueAt", sql.DateTime2, obligation.snapshotDueAt)
         .query(`
-          MERGE dbo.billing_financial_suspension_obligations AS target
-          USING (
-            SELECT
-              @suspensionId AS suspension_id,
-              @companyId AS company_id,
-              @obligationId AS obligation_id,
-              @pendingBalance AS snapshot_pending_balance,
-              @currency AS snapshot_currency,
-              @dueAt AS snapshot_due_at
-          ) AS source
-          ON target.suspension_id = source.suspension_id
-         AND target.obligation_id = source.obligation_id
-          WHEN MATCHED THEN
-            UPDATE SET
-              snapshot_pending_balance = source.snapshot_pending_balance,
-              snapshot_currency = source.snapshot_currency,
-              snapshot_due_at = source.snapshot_due_at
-          WHEN NOT MATCHED THEN
-            INSERT (
+          IF NOT EXISTS (
+            SELECT 1
+            FROM dbo.billing_financial_suspension_obligations
+            WHERE suspension_id = @suspensionId
+              AND company_id = @companyId
+              AND obligation_id = @obligationId
+          )
+          BEGIN
+            INSERT INTO dbo.billing_financial_suspension_obligations (
               suspension_id,
               company_id,
               obligation_id,
@@ -200,13 +208,14 @@ export const billingFinancialSuspensionRepository = {
               snapshot_due_at
             )
             VALUES (
-              source.suspension_id,
-              source.company_id,
-              source.obligation_id,
-              source.snapshot_pending_balance,
-              source.snapshot_currency,
-              source.snapshot_due_at
+              @suspensionId,
+              @companyId,
+              @obligationId,
+              CAST(@pendingBalanceText AS DECIMAL(18, 6)),
+              @currency,
+              @dueAt
             );
+          END;
         `);
     }
   },

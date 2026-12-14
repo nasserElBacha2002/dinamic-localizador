@@ -14,7 +14,7 @@ export type ObligationFinancialScope = {
   movements: BillingFinancialTransferMovement[];
 };
 
-const acquireCompanyFinancialLock = async (
+export const acquireCompanyFinancialLock = async (
   transaction: sql.Transaction,
   companyId: string,
   timeoutError: AppError,

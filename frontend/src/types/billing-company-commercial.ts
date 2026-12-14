@@ -50,11 +50,26 @@ export type FinancialSuspensionPublicView = {
 };
 
 export type FinancialSuspensionDetailedView = FinancialSuspensionPublicView & {
-  obligations: Array<{
+  operationalAccessRestricted: boolean;
+  otherRestrictionsRemain: boolean;
+  causalDebtByCurrency: Array<{
+    currency: string;
+    pendingBalance: string;
+    obligationCount: number;
+  }>;
+  causalObligations: Array<{
     obligationId: string;
     pendingBalance: string;
     currency: string;
     dueAt: string;
+  }>;
+  historicalEpisodeObligations: Array<{
+    obligationId: string;
+    pendingBalance: string;
+    currency: string;
+    dueAt: string;
+    episodeStartedAt: string;
+    episodeResolvedAt: string | null;
   }>;
 };
 
@@ -318,5 +333,7 @@ export interface CompanyCommercialWorkspace {
   contactHref?: string | null;
   financialDebtAlert?: CompanyFinancialDebtAlert | null;
   financialSuspensionPublic?: FinancialSuspensionPublicView | null;
+  /** Open episode in persistence (may differ from effective restriction when exempt). */
+  financialSuspensionRecord?: FinancialSuspensionPublicView | null;
   financialSuspensionView?: FinancialSuspensionDetailedView | null;
 }

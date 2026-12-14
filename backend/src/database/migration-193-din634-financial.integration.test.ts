@@ -1172,6 +1172,20 @@ describeEphemeral("migration 193 DIN-634 rollback empty disposable database", ()
     assert.equal(await tableExists(pool, "billing_financial_obligations"), true);
     assert.equal((await getAppliedMigrations(pool)).has(MIGRATION_193), true);
 
+    const applied = await getAppliedMigrations(pool);
+    if (applied.has("196_billing_financial_suspensions.sql")) {
+      await applySqlScriptInTransaction(
+        pool,
+        readRollback("196_billing_financial_suspensions_rollback.sql"),
+      );
+    }
+    if (applied.has("195_billing_financial_notification_deliveries.sql")) {
+      await applySqlScriptInTransaction(
+        pool,
+        readRollback("195_billing_financial_notification_deliveries_rollback.sql"),
+      );
+    }
+
     await apply193RollbackOnDisposableDatabase(pool);
 
     assert.equal(await tableExists(pool, "billing_financial_obligations"), false);

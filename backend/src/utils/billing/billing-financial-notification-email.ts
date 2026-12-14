@@ -293,11 +293,19 @@ export const buildSuspensionAppliedEmail = (
 
 export const buildSuspensionResolvedEmail = (
   context: FinancialNotificationEmailContext,
-): { subject: string; text: string; html: string } =>
-  buildBody({
-    introText: `Suspensión por mora resuelta — ${plain(context.companyName)}`,
-    introHtml: `<p>Levantamos la suspensión operativa por mora. Ya podés volver a operar con normalidad.</p>`,
+  options?: { otherOperationalRestrictionsRemain?: boolean },
+): { subject: string; text: string; html: string } => {
+  const restoredHtml = options?.otherOperationalRestrictionsRemain
+    ? `<p>Levantamos la suspensión operativa por mora. Podés seguir con restricciones comerciales vigentes; revisá el estado de tu cuenta.</p>`
+    : `<p>Levantamos la suspensión operativa por mora. Ya podés volver a operar con normalidad.</p>`;
+  const restoredText = options?.otherOperationalRestrictionsRemain
+    ? "Levantamos la suspensión operativa por mora. Podés seguir con restricciones comerciales vigentes."
+    : "Levantamos la suspensión operativa por mora. Ya podés volver a operar con normalidad.";
+  return buildBody({
+    introText: `Suspensión por mora resuelta — ${plain(context.companyName)} ${restoredText}`,
+    introHtml: restoredHtml,
     context,
     includeBank: false,
     notificationKind: "SUSPENSION_RESOLVED",
   });
+};

@@ -14,9 +14,11 @@ import {
   teardownDatabaseIntegration,
 } from "../test-helpers/integration-test";
 import { assertIntegrationDdlAllowed } from "../test-helpers/integration-test-sql-guard";
-import { assertEphemeralBillingDatabaseName } from "../test-helpers/ephemeral-database-names";
+import { isAnyEphemeralTestDatabaseName } from "../test-helpers/ephemeral-database-names";
 import { applySqlScriptInTransaction, getAppliedMigrations } from "./run-migrations";
-import { resolveConfiguredPublicTrialOffer } from "../utils/billing/public-trial-offer";
+import { seedBillingLaunchPlan } from "../services/billing/billing-launch-plan.seed";
+import { launchPlanFixedMonthlyUsd } from "../utils/billing/launch-plan-contract";
+import { BILLING_LAUNCH_INCLUDED_SEAT_MAX, BILLING_LAUNCH_INCLUDED_SEAT_MIN } from "../constants/billing-launch-plan";
 import { computePublicTrialRegistrationDigest, hashTrialVerificationToken } from "../utils/companies/public-trial-registration-idempotency";
 
 const integrationDbEnabled = process.env.DINAMIC_TEST_SQL_ACTIVE === "true";
@@ -57,7 +59,7 @@ const assertFinancialTestDatabaseContext = async (): Promise<void> => {
     (await getPool().request().query(`SELECT DB_NAME() AS database_name`)).recordset[0]
       ?.database_name ?? "",
   );
-  assertEphemeralBillingDatabaseName(databaseName);
+  assert.equal(isAnyEphemeralTestDatabaseName(databaseName), true);
   assert.notEqual(databaseName.toLowerCase(), "dinamic_attendance");
 };
 
@@ -133,6 +135,7 @@ describeMigration194("migration 194 DIN-634 registration bank transfer flow", ()
     await applySqlScriptInTransaction(
       getPool(),
       readMigration("194_company_registration_bank_transfer_flow.sql"),
+      { registerMigrationName: "194_company_registration_bank_transfer_flow.sql" },
     );
     const restored = await readConstraintDefinition(
       "CK_company_registration_requests_registration_flow",
@@ -161,25 +164,27 @@ describeMigration194("migration 194 DIN-634 registration bank transfer flow", ()
   it("rollback 194 aborts when CHECKOUT_BANK_TRANSFER registration requests exist", async () => {
     await assertFinancialTestDatabaseContext();
     const pool = getPool();
-    const offer = await resolveConfiguredPublicTrialOffer();
+    const launch = await seedBillingLaunchPlan({ strictInitialPrice: true });
+    assert.ok(launch.priceId, "launch plan seed must expose a current price for rollback 194");
     const suffix = randomUUID().slice(0, 8);
     const key = `din634-rb194-${suffix}`.padEnd(12, "0");
     const email = `din634.rb194.${suffix}@test.local`;
+    const amount = launchPlanFixedMonthlyUsd();
     const digest = computePublicTrialRegistrationDigest({
       companyName: `DIN634 Rollback194 ${suffix}`,
       defaultTimezone: "America/Argentina/Buenos_Aires",
       taxIdNormalized: String(Date.now()).padStart(11, "0").slice(-11),
       ownerName: "Owner",
       ownerEmail: email,
-      billingPlanId: offer.billingPlanId,
-      billingPlanTierId: offer.billingPlanTierId,
-      billingPlanPriceId: offer.billingPlanPriceId,
-      amount: offer.agreedAmount,
-      currency: offer.currency,
-      billingPeriod: offer.billingPeriod,
-      priceKind: offer.priceKind,
-      seatMin: offer.seatMin,
-      seatMax: offer.seatMax,
+      billingPlanId: launch.planId,
+      billingPlanTierId: launch.tierId,
+      billingPlanPriceId: launch.priceId,
+      amount,
+      currency: "USD",
+      billingPeriod: "MONTHLY",
+      priceKind: "REGULAR",
+      seatMin: BILLING_LAUNCH_INCLUDED_SEAT_MIN,
+      seatMax: BILLING_LAUNCH_INCLUDED_SEAT_MAX,
     });
     const id = randomUUID();
     try {
@@ -190,15 +195,15 @@ describeMigration194("migration 194 DIN-634 registration bank transfer flow", ()
         .input("defaultTimezone", sql.NVarChar(80), "America/Argentina/Buenos_Aires")
         .input("ownerName", sql.NVarChar(150), "Owner")
         .input("ownerEmail", sql.NVarChar(255), email)
-        .input("billingPlanId", sql.UniqueIdentifier, offer.billingPlanId)
-        .input("billingPlanTierId", sql.UniqueIdentifier, offer.billingPlanTierId)
-        .input("billingPlanPriceId", sql.UniqueIdentifier, offer.billingPlanPriceId)
-        .input("agreedAmount", sql.Decimal(18, 6), offer.agreedAmount)
-        .input("currency", sql.Char(3), offer.currency)
-        .input("billingPeriod", sql.NVarChar(20), offer.billingPeriod)
-        .input("priceKind", sql.NVarChar(20), offer.priceKind)
-        .input("seatMin", sql.Int, offer.seatMin)
-        .input("seatMax", sql.Int, offer.seatMax)
+        .input("billingPlanId", sql.UniqueIdentifier, launch.planId)
+        .input("billingPlanTierId", sql.UniqueIdentifier, launch.tierId)
+        .input("billingPlanPriceId", sql.UniqueIdentifier, launch.priceId)
+        .input("agreedAmount", sql.Decimal(18, 6), amount)
+        .input("currency", sql.Char(3), "USD")
+        .input("billingPeriod", sql.NVarChar(20), "MONTHLY")
+        .input("priceKind", sql.NVarChar(20), "REGULAR")
+        .input("seatMin", sql.Int, BILLING_LAUNCH_INCLUDED_SEAT_MIN)
+        .input("seatMax", sql.Int, BILLING_LAUNCH_INCLUDED_SEAT_MAX)
         .input("commercialSnapshot", sql.NVarChar(sql.MAX), "{}")
         .input("idempotencyKey", sql.NVarChar(128), key)
         .input("requestDigest", sql.Char(64), digest)
@@ -209,7 +214,7 @@ describeMigration194("migration 194 DIN-634 registration bank transfer flow", ()
           hashTrialVerificationToken(randomBytes(32).toString("base64url")),
         )
         .input("tokenExpiresAt", sql.DateTime2, new Date(Date.now() + 60 * 60 * 1000))
-        .input("offerValidatedAt", sql.DateTime2, offer.validatedAt)
+        .input("offerValidatedAt", sql.DateTime2, new Date())
         .query(`
         INSERT INTO dbo.company_registration_requests (
           id, status, registration_flow, company_name, default_timezone, owner_name,

@@ -3,6 +3,11 @@ import type { BillingFinancialNotificationKind } from "../../constants/billing-f
 
 const normalizeId = (value: string): string => value.trim().toLowerCase();
 
+const SUSPENSION_EPISODE_KINDS = new Set<BillingFinancialNotificationKind>([
+  "SUSPENSION_APPLIED",
+  "SUSPENSION_RESOLVED",
+]);
+
 /** Fixed-length SHA-256 hex (64 chars); identity excludes scheduled_at. */
 export const buildFinancialNotificationDeduplicationKey = (input: {
   kind: BillingFinancialNotificationKind;
@@ -10,8 +15,9 @@ export const buildFinancialNotificationDeduplicationKey = (input: {
   recipientEmail: string;
   billingFinancialObligationId?: string | null;
   billingFinancialTransferMovementId?: string | null;
+  billingFinancialSuspensionId?: string | null;
 }): string => {
-  const payload = [
+  const segments = [
     input.kind,
     normalizeId(input.companyId),
     input.billingFinancialObligationId
@@ -20,7 +26,18 @@ export const buildFinancialNotificationDeduplicationKey = (input: {
     input.billingFinancialTransferMovementId
       ? normalizeId(input.billingFinancialTransferMovementId)
       : "-",
-    input.recipientEmail.trim().toLowerCase(),
-  ].join("|");
+  ];
+
+  if (SUSPENSION_EPISODE_KINDS.has(input.kind)) {
+    segments.push(
+      input.billingFinancialSuspensionId
+        ? normalizeId(input.billingFinancialSuspensionId)
+        : "-",
+    );
+  }
+
+  segments.push(input.recipientEmail.trim().toLowerCase());
+
+  const payload = segments.join("|");
   return createHash("sha256").update(payload, "utf8").digest("hex");
 };

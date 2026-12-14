@@ -7,6 +7,7 @@ export type BillingFinancialNotificationDelivery = {
   id: string;
   companyId: string;
   billingFinancialObligationId: string | null;
+  billingFinancialSuspensionId: string | null;
   billingFinancialTransferMovementId: string | null;
   notificationKind: BillingFinancialNotificationKind;
   recipientEmail: string;

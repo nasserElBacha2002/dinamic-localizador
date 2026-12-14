@@ -13,6 +13,7 @@ const OBLIGATIONS_SEGMENT = "platform-billing-financial-obligations" as const;
 const COMPANY_OBLIGATIONS_SEGMENT = "platform-billing-company-financial-obligations" as const;
 const SUMMARY_SEGMENT = "platform-billing-company-financial-summary" as const;
 const DETAIL_SEGMENT = "platform-billing-financial-obligation-detail" as const;
+const SUSPENSIONS_SEGMENT = "platform-company-financial-suspensions" as const;
 
 export const billingFinancialQueryKeys = {
   obligations(auth: BillingFinancialAuthScope, query: ListFinancialObligationsQuery) {
@@ -34,6 +35,9 @@ export const billingFinancialQueryKeys = {
   detailPrefix(auth: BillingFinancialAuthScope, companyId: string) {
     return [...auth, DETAIL_SEGMENT, companyId] as const;
   },
+  suspensions(auth: BillingFinancialAuthScope, companyId: string | null) {
+    return [...auth, SUSPENSIONS_SEGMENT, companyId] as const;
+  },
 };
 
 export async function invalidateBillingFinancialQueries(
@@ -49,4 +53,8 @@ export async function invalidateBillingFinancialQueries(
   await queryClient.invalidateQueries({
     queryKey: billingFinancialQueryKeys.detailPrefix(auth, input.companyId),
   });
+  await queryClient.invalidateQueries({
+    queryKey: billingFinancialQueryKeys.suspensions(auth, input.companyId),
+  });
+  await queryClient.invalidateQueries({ queryKey: ["company-commercial-workspace"] });
 }

@@ -19,7 +19,7 @@ const basePolicy = (): CompanyBillingPolicy => ({
 });
 
 describe("billing financial suspension policy overlay", () => {
-  it("marks suspension flags without changing restriction when enforcement is off", () => {
+  it("hides suspension flags and restriction when enforcement is off", () => {
     const original = process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED;
     process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED = "false";
     const policy = applyFinancialSuspensionPolicyOverlay(basePolicy(), {
@@ -34,8 +34,31 @@ describe("billing financial suspension policy overlay", () => {
       createdAt: "2030-02-01T00:00:00.000Z",
       updatedAt: "2030-02-01T00:00:00.000Z",
     });
-    assert.equal(policy.financialSuspensionActive, true);
+    assert.equal(policy.financialSuspensionActive, false);
     assert.equal(policy.operationalRestriction, "NONE");
+    process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED = original;
+  });
+
+  it("does not apply operational restriction when company is exempt despite open episode", () => {
+    const original = process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED;
+    process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED = "true";
+    const policy = applyFinancialSuspensionPolicyOverlay(
+      { ...basePolicy(), isExempt: true, requiresPayment: false },
+      {
+        id: "11111111-1111-1111-1111-111111111111",
+        companyId: basePolicy().companyId,
+        suspensionCause: "AUTOMATIC_DELINQUENCY",
+        origin: "AUTOMATIC_SYSTEM",
+        startedAt: "2030-02-01T00:00:00.000Z",
+        resolvedAt: null,
+        resolutionCause: null,
+        adminActorUserId: null,
+        createdAt: "2030-02-01T00:00:00.000Z",
+        updatedAt: "2030-02-01T00:00:00.000Z",
+      },
+    );
+    assert.equal(policy.operationalRestriction, "NONE");
+    assert.equal(policy.financialSuspensionActive, false);
     process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED = original;
   });
 

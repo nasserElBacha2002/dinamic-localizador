@@ -5,6 +5,7 @@ import type { BillingFinancialNotificationKind } from "../../constants/billing-f
 import { companyRepository } from "../../repositories/companies/company.repository";
 import { billingFinancialNotificationRepository } from "../../repositories/billing/billing-financial-notification.repository";
 import { billingFinancialObligationRepository } from "../../repositories/billing/billing-financial-obligation.repository";
+import { billingFinancialSuspensionRepository } from "../../repositories/billing/billing-financial-suspension.repository";
 import { billingFinancialTransferMovementRepository } from "../../repositories/billing/billing-financial-transfer-movement.repository";
 import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
 import { billingSubscriptionRepository } from "../../repositories/billing/billing-subscription.repository";
@@ -39,7 +40,9 @@ import {
   scheduleDueReminderOnAt,
 } from "../../utils/billing/billing-financial-notification-temporal-policy";
 import { dedupeFinancialNotificationRecipients } from "../../utils/billing/billing-financial-notification-recipients";
+import { evaluateObligationMorosity } from "../../utils/billing/billing-financial-morosity-policy";
 import { decimal18_6Equal } from "../../utils/billing/commercial-benefit-decimal";
+import { isBillingFinancialSuspensionEnforcementEnabled } from "../../utils/billing/billing-financial-suspension-enforcement";
 import { sendEmail } from "../email.service";
 import { billingPolicyService } from "./billing-policy.service";
 
@@ -128,6 +131,91 @@ const buildEmailContext = async (
   return context;
 };
 
+const SUSPENSION_EPISODE_NOTIFICATION_KINDS = new Set<BillingFinancialNotificationKind>([
+  "SUSPENSION_APPLIED",
+  "SUSPENSION_RESOLVED",
+]);
+
+const buildSuspensionEpisodeEmailContext = async (
+  delivery: BillingFinancialNotificationDelivery,
+): Promise<FinancialNotificationEmailContext> => {
+  const company = await companyRepository.findById(delivery.companyId);
+  const suspensionId = delivery.billingFinancialSuspensionId;
+  if (!suspensionId) {
+    throw new Error("Missing billingFinancialSuspensionId for suspension notification");
+  }
+  const history = await billingFinancialSuspensionRepository.listHistoryByCompany(delivery.companyId);
+  const episode = history.find((row) => row.id.toUpperCase() === suspensionId.toUpperCase());
+  const resolved = delivery.notificationKind === "SUSPENSION_RESOLVED";
+  const snapshots = episode?.obligations ?? [];
+  const primary = snapshots[0];
+  const episodeCurrency =
+    snapshots.length === 1
+      ? primary?.snapshotCurrency ?? null
+      : snapshots.length > 1
+        ? "MULTI"
+        : null;
+  return {
+    companyName: company?.name ?? "Empresa",
+    planName: null,
+    originalAmount: resolved || snapshots.length === 0 ? null : primary?.snapshotPendingBalance ?? null,
+    currency: resolved ? null : episodeCurrency,
+    pendingBalance: null,
+    dueAt: resolved || !primary ? null : parseContractInstant(primary.snapshotDueAt),
+  };
+};
+
+const revalidateSuspensionEpisodeDelivery = async (input: {
+  delivery: BillingFinancialNotificationDelivery;
+  referenceNow: Date;
+}): Promise<string | null> => {
+  const suspensionId = input.delivery.billingFinancialSuspensionId;
+  if (!suspensionId) {
+    return "MISSING_SUSPENSION_EPISODE";
+  }
+  const history = await billingFinancialSuspensionRepository.listHistoryByCompany(input.delivery.companyId);
+  const episode = history.find((row) => row.id.toUpperCase() === suspensionId.toUpperCase());
+  if (!episode || episode.companyId.toUpperCase() !== input.delivery.companyId.toUpperCase()) {
+    return "SUSPENSION_EPISODE_NOT_FOUND";
+  }
+
+  const policy = await billingPolicyService.getCompanyBillingPolicy(input.delivery.companyId);
+  const openSuspension =
+    await billingFinancialSuspensionRepository.findOpenAutomaticByCompany(input.delivery.companyId);
+
+  if (input.delivery.notificationKind === "SUSPENSION_RESOLVED") {
+    if (episode.resolvedAt == null) {
+      return "OBSOLETE";
+    }
+    if (openSuspension && openSuspension.id.toUpperCase() !== episode.id.toUpperCase()) {
+      return "OBSOLETE_NEW_SUSPENSION";
+    }
+    if (policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED") {
+      return "OBSOLETE_STILL_RESTRICTED";
+    }
+    return null;
+  }
+
+  if (input.delivery.notificationKind === "SUSPENSION_APPLIED") {
+    if (
+      policy.isExempt ||
+      !policy.requiresPayment ||
+      !isBillingFinancialSuspensionEnforcementEnabled()
+    ) {
+      return "OBSOLETE";
+    }
+    if (episode.resolvedAt != null) {
+      return "OBSOLETE";
+    }
+    if (!openSuspension || openSuspension.id.toUpperCase() !== episode.id.toUpperCase()) {
+      return "OBSOLETE";
+    }
+    return null;
+  }
+
+  return null;
+};
+
 const revalidateDeliveryAgainstCurrentState = async (input: {
   delivery: BillingFinancialNotificationDelivery;
   obligation: BillingFinancialObligation;
@@ -160,6 +248,26 @@ const revalidateDeliveryAgainstCurrentState = async (input: {
     (balance.status === "PAID" || decimal18_6Equal(balance.pendingBalance, "0"))
   ) {
     return "OBSOLETE";
+  }
+  if (input.delivery.notificationKind === "SUSPENSION_PROXIMITY") {
+    const policy = await billingPolicyService.getCompanyBillingPolicy(input.obligation.companyId);
+    if (
+      policy.isExempt ||
+      !policy.requiresPayment ||
+      !isBillingFinancialSuspensionEnforcementEnabled()
+    ) {
+      return "OBSOLETE";
+    }
+    const morosity = evaluateObligationMorosity({
+      obligation: input.obligation,
+      movements,
+      referenceNow: input.referenceNow,
+      graceDays: env.BILLING_FINANCIAL_SUSPENSION_GRACE_DAYS,
+      proximityLeadDays: env.BILLING_FINANCIAL_SUSPENSION_PROXIMITY_LEAD_DAYS,
+    });
+    if (morosity.kind !== "proximity") {
+      return "OBSOLETE_WINDOW";
+    }
   }
   return null;
 };
@@ -231,6 +339,7 @@ export const billingFinancialNotificationService = {
       notificationKind: BillingFinancialNotificationKind;
       billingFinancialObligationId?: string | null;
       billingFinancialTransferMovementId?: string | null;
+      billingFinancialSuspensionId?: string | null;
       scheduledAt: Date;
       eventMovementAmount?: string | null;
       eventNetPaidAmount?: string | null;
@@ -250,11 +359,13 @@ export const billingFinancialNotificationService = {
         recipientEmail: recipient.email,
         billingFinancialObligationId: input.billingFinancialObligationId,
         billingFinancialTransferMovementId: input.billingFinancialTransferMovementId,
+        billingFinancialSuspensionId: input.billingFinancialSuspensionId,
       });
       await billingFinancialNotificationRepository.enqueueInTransaction(transaction, {
         companyId: input.companyId,
         billingFinancialObligationId: input.billingFinancialObligationId,
         billingFinancialTransferMovementId: input.billingFinancialTransferMovementId,
+        billingFinancialSuspensionId: input.billingFinancialSuspensionId,
         notificationKind: input.notificationKind,
         recipientEmail: recipient.email,
         scheduledAt: input.scheduledAt,
@@ -392,6 +503,7 @@ export const billingFinancialNotificationService = {
     transaction: sql.Transaction,
     input: {
       companyId: string;
+      billingFinancialSuspensionId: string;
       billingFinancialObligationId?: string | null;
       scheduledAt: Date;
       eventPendingBalance?: string | null;
@@ -400,6 +512,7 @@ export const billingFinancialNotificationService = {
     await this.enqueueForRecipientsInTransaction(transaction, {
       companyId: input.companyId,
       notificationKind: "SUSPENSION_APPLIED",
+      billingFinancialSuspensionId: input.billingFinancialSuspensionId,
       billingFinancialObligationId: input.billingFinancialObligationId,
       scheduledAt: input.scheduledAt,
       eventPendingBalance: input.eventPendingBalance ?? null,
@@ -410,13 +523,19 @@ export const billingFinancialNotificationService = {
     transaction: sql.Transaction,
     input: {
       companyId: string;
+      billingFinancialSuspensionId: string;
+      billingFinancialObligationId?: string | null;
       scheduledAt: Date;
+      eventPendingBalance?: string | null;
     },
   ): Promise<void> {
     await this.enqueueForRecipientsInTransaction(transaction, {
       companyId: input.companyId,
       notificationKind: "SUSPENSION_RESOLVED",
+      billingFinancialSuspensionId: input.billingFinancialSuspensionId,
+      billingFinancialObligationId: input.billingFinancialObligationId,
       scheduledAt: input.scheduledAt,
+      eventPendingBalance: input.eventPendingBalance ?? null,
     });
   },
 
@@ -582,54 +701,92 @@ export const billingFinancialNotificationService = {
         continue;
       }
 
-      if (!delivery.billingFinancialObligationId) {
+      const suspensionEpisodeKind = SUSPENSION_EPISODE_NOTIFICATION_KINDS.has(
+        delivery.notificationKind,
+      );
+
+      let obligation: BillingFinancialObligation | null = null;
+      if (delivery.billingFinancialObligationId) {
+        obligation = await billingFinancialObligationRepository.findByIdForCompany(
+          delivery.companyId,
+          delivery.billingFinancialObligationId,
+        );
+        if (!obligation && !suspensionEpisodeKind) {
+          await cancelDelivery("OBLIGATION_NOT_FOUND", "Obligation not found");
+          continue;
+        }
+      } else if (!suspensionEpisodeKind) {
         await cancelDelivery("MISSING_OBLIGATION", "Missing obligation reference");
         continue;
-      }
-
-      const obligation = await billingFinancialObligationRepository.findByIdForCompany(
-        delivery.companyId,
-        delivery.billingFinancialObligationId,
-      );
-      if (!obligation) {
-        await cancelDelivery("OBLIGATION_NOT_FOUND", "Obligation not found");
+      } else if (!delivery.billingFinancialSuspensionId) {
+        await cancelDelivery("MISSING_SUSPENSION_EPISODE", "Missing suspension episode reference");
         continue;
       }
 
-      if (
-        delivery.notificationKind === "DUE_REMINDER_BEFORE" ||
-        delivery.notificationKind === "DUE_REMINDER_ON"
-      ) {
-        if (!isReminderInWindow(delivery, obligation, at)) {
-          await cancelDelivery("OBSOLETE_WINDOW", "Reminder outside delivery window");
-          continue;
-        }
+      if (obligation) {
         if (
-          await shouldSkipReminderForObligation({
-            companyId: delivery.companyId,
-            obligationId: delivery.billingFinancialObligationId,
-            referenceNow: at,
-          })
+          delivery.notificationKind === "DUE_REMINDER_BEFORE" ||
+          delivery.notificationKind === "DUE_REMINDER_ON"
         ) {
-          await cancelDelivery("OBSOLETE", "Obligation already settled or not billable");
+          if (!isReminderInWindow(delivery, obligation, at)) {
+            await cancelDelivery("OBSOLETE_WINDOW", "Reminder outside delivery window");
+            continue;
+          }
+          if (
+            await shouldSkipReminderForObligation({
+              companyId: delivery.companyId,
+              obligationId: delivery.billingFinancialObligationId!,
+              referenceNow: at,
+            })
+          ) {
+            await cancelDelivery("OBSOLETE", "Obligation already settled or not billable");
+            continue;
+          }
+        }
+
+        const staleReason = await revalidateDeliveryAgainstCurrentState({
+          delivery,
+          obligation,
+          referenceNow: at,
+        });
+        if (staleReason) {
+          await cancelDelivery(staleReason, "Delivery no longer applicable");
           continue;
         }
       }
 
-      const staleReason = await revalidateDeliveryAgainstCurrentState({
-        delivery,
-        obligation,
-        referenceNow: at,
-      });
-      if (staleReason) {
-        await cancelDelivery(staleReason, "Delivery no longer applicable");
-        continue;
+      if (suspensionEpisodeKind) {
+        const episodeStale = await revalidateSuspensionEpisodeDelivery({
+          delivery,
+          referenceNow: at,
+        });
+        if (episodeStale) {
+          await cancelDelivery(episodeStale, "Suspension episode no longer applicable");
+          continue;
+        }
       }
 
       let email: { subject: string; text: string; html: string };
       try {
-        const context = await buildEmailContext(obligation, delivery);
-        email = buildEmailForKind(delivery.notificationKind, context, at);
+        const context = obligation
+          ? await buildEmailContext(obligation, delivery)
+          : await buildSuspensionEpisodeEmailContext(delivery);
+        if (delivery.notificationKind === "SUSPENSION_RESOLVED") {
+          const policy = await billingPolicyService.getCompanyBillingPolicy(delivery.companyId);
+          const openSuspension =
+            await billingFinancialSuspensionRepository.findOpenAutomaticByCompany(
+              delivery.companyId,
+            );
+          email = buildSuspensionResolvedEmail(context, {
+            otherOperationalRestrictionsRemain:
+              policy.commercialModality === "TRIAL_EXPIRED_READ_ONLY" ||
+              policy.operationalRestriction === "TRIAL_EXPIRED_READ_ONLY" ||
+              policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED" ||
+              openSuspension != null,
+          });
+        } else {
+          email = buildEmailForKind(delivery.notificationKind, context, at);
+        }
       } catch (error) {
         await failDelivery("retry", "EMAIL_PREP_FAILED", sanitizeErrorMessage(error));
         continue;

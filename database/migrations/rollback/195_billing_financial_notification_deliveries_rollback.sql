@@ -58,6 +58,15 @@ BEGIN
             THROW 50195, 'Rollback blocked: billing financial notification deliveries contain data.', 1;
         END;
 
+        IF OBJECT_ID(N'dbo.billing_financial_suspensions', N'U') IS NOT NULL
+           OR EXISTS (
+                SELECT 1 FROM dbo.system_migrations
+                WHERE migration_name = N'196_billing_financial_suspensions.sql'
+           )
+        BEGIN
+            THROW 50195, 'Rollback blocked: roll back 196 before 195.', 1;
+        END;
+
         IF OBJECT_ID(N'dbo.TR_bfnd_references_guard', N'TR') IS NOT NULL
         BEGIN
             DROP TRIGGER dbo.TR_bfnd_references_guard;

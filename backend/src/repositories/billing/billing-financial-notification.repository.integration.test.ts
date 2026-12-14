@@ -50,15 +50,15 @@ const seedFixture = async (): Promise<Fixture> => {
       INSERT INTO dbo.companies (id, name, default_timezone, status)
       VALUES (@companyId, N'DIN634 notification', N'America/Argentina/Buenos_Aires', N'ACTIVE');
       INSERT INTO dbo.users (id, name, email, password_hash, role, active)
-      VALUES (@userId, N'Owner', @email, N'hash', N'COMPANY_ADMIN', 1);
-      INSERT INTO dbo.company_users (company_id, user_id, role, status)
-      VALUES (@companyId, @userId, N'OWNER', N'ACTIVE');
+      VALUES (@userId, N'Owner', @email, N'hash', N'ADMIN', 1);
+      INSERT INTO dbo.user_company_memberships (user_id, company_id, role, status, is_default)
+      VALUES (@userId, @companyId, N'OWNER', N'ACTIVE', 1);
     `);
 
   await pool
     .request()
     .input("planId", sql.UniqueIdentifier, planId)
-    .input("code", sql.NVarChar(64), `PLAN-${randomUUID().slice(0, 8)}`)
+    .input("code", sql.NVarChar(64), `PLAN-${randomUUID().slice(0, 8).toUpperCase()}`)
     .query(`
       INSERT INTO dbo.billing_plans (id, plan_code, display_name, plan_kind, is_active)
       VALUES (@planId, @code, N'DIN634', N'CUSTOM', 1);
@@ -85,7 +85,7 @@ const seedFixture = async (): Promise<Fixture> => {
       )
       VALUES (
         @termId, @subscriptionId, 100.000000, N'USD', N'MONTHLY',
-        N'FIXED', 1, 10, '2030-01-01T00:00:00.000Z', N'STANDARD_PAID'
+        N'REGULAR', 1, 10, '2030-01-01T00:00:00.000Z', N'STANDARD_PAID'
       );
 
       INSERT INTO dbo.billing_financial_obligations (
@@ -280,5 +280,67 @@ describeEphemeral("billing financial notification repository integration", () =>
       },
     );
     await badTx.rollback();
+  });
+
+  it("lists only active OWNER and ADMIN memberships as financial recipients", async () => {
+    const fixture = await seedFixture();
+    const pool = getPool();
+    const adminUserId = randomUUID();
+    const hrUserId = randomUUID();
+    const inactiveUserId = randomUUID();
+    const adminEmail = `bfnd-admin-${randomUUID().slice(0, 8)}@din634.test`;
+    const hrEmail = `bfnd-hr-${randomUUID().slice(0, 8)}@din634.test`;
+    const inactiveEmail = `bfnd-inactive-${randomUUID().slice(0, 8)}@din634.test`;
+
+    await pool
+      .request()
+      .input("companyId", sql.UniqueIdentifier, fixture.companyId)
+      .input("adminUserId", sql.UniqueIdentifier, adminUserId)
+      .input("hrUserId", sql.UniqueIdentifier, hrUserId)
+      .input("inactiveUserId", sql.UniqueIdentifier, inactiveUserId)
+      .input("adminEmail", sql.NVarChar(255), adminEmail)
+      .input("hrEmail", sql.NVarChar(255), hrEmail)
+      .input("inactiveEmail", sql.NVarChar(255), inactiveEmail)
+      .query(`
+        INSERT INTO dbo.users (id, name, email, password_hash, role, active)
+        VALUES
+          (@adminUserId, N'Admin', @adminEmail, N'hash', N'ADMIN', 1),
+          (@hrUserId, N'HR', @hrEmail, N'hash', N'ADMIN', 1),
+          (@inactiveUserId, N'Inactive', @inactiveEmail, N'hash', N'ADMIN', 1);
+        INSERT INTO dbo.user_company_memberships (user_id, company_id, role, status, is_default)
+        VALUES
+          (@adminUserId, @companyId, N'ADMIN', N'ACTIVE', 0),
+          (@hrUserId, @companyId, N'HR', N'ACTIVE', 0),
+          (@inactiveUserId, @companyId, N'ADMIN', N'INACTIVE', 0);
+      `);
+
+    const recipients =
+      await billingFinancialNotificationRepository.listAuthorizedRecipientsForCompany(
+        fixture.companyId,
+      );
+    const emails = recipients.map((row) => row.email.toLowerCase()).sort();
+    assert.deepEqual(emails, [adminEmail.toLowerCase(), fixture.recipientEmail.toLowerCase()].sort());
+
+    assert.equal(
+      await billingFinancialNotificationRepository.isRecipientAuthorizedForFinancialNotification({
+        companyId: fixture.companyId,
+        recipientEmail: fixture.recipientEmail,
+      }),
+      true,
+    );
+    assert.equal(
+      await billingFinancialNotificationRepository.isRecipientAuthorizedForFinancialNotification({
+        companyId: fixture.companyId,
+        recipientEmail: hrEmail,
+      }),
+      false,
+    );
+    assert.equal(
+      await billingFinancialNotificationRepository.isRecipientAuthorizedForFinancialNotification({
+        companyId: fixture.companyId,
+        recipientEmail: inactiveEmail,
+      }),
+      false,
+    );
   });
 });

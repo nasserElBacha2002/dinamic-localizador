@@ -57,6 +57,68 @@ BEGIN
             THROW 50196, 'Rollback blocked: billing financial suspensions contain data.', 1;
         END;
 
+        DECLARE @suspension_notification_rows INT = 0;
+        IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+        BEGIN
+            SELECT @suspension_notification_rows = COUNT(*)
+            FROM dbo.billing_financial_notification_deliveries WITH (TABLOCKX, HOLDLOCK)
+            WHERE notification_kind IN (
+                N'SUSPENSION_PROXIMITY',
+                N'SUSPENSION_APPLIED',
+                N'SUSPENSION_RESOLVED'
+            );
+        END;
+
+        IF @suspension_notification_rows > 0
+        BEGIN
+            THROW 50196, 'Rollback blocked: billing financial suspension notifications contain data.', 1;
+        END;
+
+        IF OBJECT_ID(N'dbo.TR_billing_financial_suspension_obligations_immutable', N'TR') IS NOT NULL
+        BEGIN
+            DROP TRIGGER dbo.TR_billing_financial_suspension_obligations_immutable;
+        END;
+
+        IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+           AND EXISTS (
+               SELECT 1 FROM sys.check_constraints
+               WHERE name = N'CK_bfnd_suspension_episode_requires_id'
+                 AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+           )
+        BEGIN
+            ALTER TABLE dbo.billing_financial_notification_deliveries
+                DROP CONSTRAINT CK_bfnd_suspension_episode_requires_id;
+        END;
+
+        IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+           AND EXISTS (
+               SELECT 1 FROM sys.check_constraints
+               WHERE name = N'CK_bfnd_suspension_proximity_requires_obligation'
+                 AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+           )
+        BEGIN
+            ALTER TABLE dbo.billing_financial_notification_deliveries
+                DROP CONSTRAINT CK_bfnd_suspension_proximity_requires_obligation;
+        END;
+
+        IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+           AND EXISTS (
+               SELECT 1 FROM sys.foreign_keys
+               WHERE name = N'FK_bfnd_suspension_company'
+                 AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+           )
+        BEGIN
+            ALTER TABLE dbo.billing_financial_notification_deliveries
+                DROP CONSTRAINT FK_bfnd_suspension_company;
+        END;
+
+        IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+           AND COL_LENGTH(N'dbo.billing_financial_notification_deliveries', N'billing_financial_suspension_id') IS NOT NULL
+        BEGIN
+            ALTER TABLE dbo.billing_financial_notification_deliveries
+                DROP COLUMN billing_financial_suspension_id;
+        END;
+
         IF OBJECT_ID(N'dbo.billing_financial_suspension_obligations', N'U') IS NOT NULL
         BEGIN
             DROP TABLE dbo.billing_financial_suspension_obligations;

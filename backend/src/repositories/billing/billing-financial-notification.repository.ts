@@ -10,6 +10,7 @@ import type {
   ClaimedBillingFinancialNotificationDelivery,
 } from "../../types/billing-financial-notification";
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
+import { parseSqlServerDecimal18_6 } from "../../utils/billing/commercial-benefit-decimal";
 
 const requestFrom = (transaction?: sql.Transaction) =>
   transaction ? new sql.Request(transaction) : getPool().request();
@@ -24,6 +25,10 @@ const mapRow = (row: Record<string, unknown>): BillingFinancialNotificationDeliv
     row.billing_financial_obligation_id == null
       ? null
       : String(row.billing_financial_obligation_id),
+  billingFinancialSuspensionId:
+    row.billing_financial_suspension_id == null
+      ? null
+      : String(row.billing_financial_suspension_id),
   billingFinancialTransferMovementId:
     row.billing_financial_transfer_movement_id == null
       ? null
@@ -43,11 +48,11 @@ const mapRow = (row: Record<string, unknown>): BillingFinancialNotificationDeliv
   sentAt: row.sent_at == null ? null : toIso(row.sent_at as Date | string),
   deduplicationKey: String(row.deduplication_key).trim(),
   eventMovementAmount:
-    row.event_movement_amount == null ? null : String(row.event_movement_amount),
+    row.event_movement_amount == null ? null : parseSqlServerDecimal18_6(row.event_movement_amount),
   eventNetPaidAmount:
-    row.event_net_paid_amount == null ? null : String(row.event_net_paid_amount),
+    row.event_net_paid_amount == null ? null : parseSqlServerDecimal18_6(row.event_net_paid_amount),
   eventPendingBalance:
-    row.event_pending_balance == null ? null : String(row.event_pending_balance),
+    row.event_pending_balance == null ? null : parseSqlServerDecimal18_6(row.event_pending_balance),
   lastErrorCode: row.last_error_code == null ? null : String(row.last_error_code),
   lastErrorMessage:
     row.last_error_message == null ? null : String(row.last_error_message),
@@ -63,6 +68,7 @@ DECLARE @inserted TABLE (
   id UNIQUEIDENTIFIER NOT NULL,
   company_id UNIQUEIDENTIFIER NOT NULL,
   billing_financial_obligation_id UNIQUEIDENTIFIER NULL,
+  billing_financial_suspension_id UNIQUEIDENTIFIER NULL,
   billing_financial_transfer_movement_id UNIQUEIDENTIFIER NULL,
   notification_kind NVARCHAR(60) NOT NULL,
   recipient_email NVARCHAR(255) NOT NULL,
@@ -91,6 +97,7 @@ const deliveryOutputIntoColumns = `
   INSERTED.id,
   INSERTED.company_id,
   INSERTED.billing_financial_obligation_id,
+  INSERTED.billing_financial_suspension_id,
   INSERTED.billing_financial_transfer_movement_id,
   INSERTED.notification_kind,
   INSERTED.recipient_email,
@@ -140,6 +147,7 @@ export const billingFinancialNotificationRepository = {
       companyId: string;
       billingFinancialObligationId?: string | null;
       billingFinancialTransferMovementId?: string | null;
+      billingFinancialSuspensionId?: string | null;
       notificationKind: BillingFinancialNotificationKind;
       recipientEmail: string;
       scheduledAt: Date;
@@ -170,6 +178,11 @@ export const billingFinancialNotificationRepository = {
           sql.UniqueIdentifier,
           input.billingFinancialTransferMovementId ?? null,
         )
+        .input(
+          "suspensionId",
+          sql.UniqueIdentifier,
+          input.billingFinancialSuspensionId ?? null,
+        )
         .input("notificationKind", sql.NVarChar(60), input.notificationKind)
         .input("recipientEmail", sql.NVarChar(255), input.recipientEmail.trim())
         .input("scheduledAt", sql.DateTime2, input.scheduledAt)
@@ -183,6 +196,7 @@ export const billingFinancialNotificationRepository = {
             company_id,
             billing_financial_obligation_id,
             billing_financial_transfer_movement_id,
+            billing_financial_suspension_id,
             notification_kind,
             recipient_email,
             scheduled_at,
@@ -198,6 +212,7 @@ export const billingFinancialNotificationRepository = {
             @companyId,
             @obligationId,
             @movementId,
+            @suspensionId,
             @notificationKind,
             @recipientEmail,
             @scheduledAt,
@@ -690,7 +705,7 @@ export const billingFinancialNotificationRepository = {
       .input("email", sql.NVarChar(255), input.recipientEmail.trim())
       .query(`
         SELECT TOP 1 1 AS ok
-        FROM dbo.company_users cu
+        FROM dbo.user_company_memberships cu
         INNER JOIN dbo.users u ON u.id = cu.user_id AND u.active = 1
         WHERE cu.company_id = @companyId
           AND cu.status = N'ACTIVE'
@@ -708,7 +723,7 @@ export const billingFinancialNotificationRepository = {
       .input("companyId", sql.UniqueIdentifier, companyId)
       .query(`
         SELECT u.email, cu.role
-        FROM dbo.company_users cu
+        FROM dbo.user_company_memberships cu
         INNER JOIN dbo.users u ON u.id = cu.user_id AND u.active = 1
         WHERE cu.company_id = @companyId
           AND cu.status = N'ACTIVE'

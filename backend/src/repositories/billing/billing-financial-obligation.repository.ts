@@ -369,6 +369,20 @@ export const billingFinancialObligationRepository = {
       .input("dueAt", sql.DateTime2, input.dueAt)
       .input("createdByUserId", sql.UniqueIdentifier, input.createdByUserId ?? null)
       .query(`
+        DECLARE @inserted TABLE (
+          id UNIQUEIDENTIFIER NOT NULL,
+          company_id UNIQUEIDENTIFIER NOT NULL,
+          billing_subscription_id UNIQUEIDENTIFIER NOT NULL,
+          billing_subscription_term_id UNIQUEIDENTIFIER NOT NULL,
+          contract_period_start DATETIME2 NOT NULL,
+          contract_period_end DATETIME2 NOT NULL,
+          snapshot_agreed_amount DECIMAL(18, 6) NOT NULL,
+          snapshot_currency CHAR(3) NOT NULL,
+          due_at DATETIME2 NOT NULL,
+          created_by_user_id UNIQUEIDENTIFIER NULL,
+          created_at DATETIME2 NOT NULL
+        );
+
         INSERT INTO dbo.billing_financial_obligations (
           id,
           company_id,
@@ -388,11 +402,12 @@ export const billingFinancialObligationRepository = {
           INSERTED.billing_subscription_term_id,
           INSERTED.contract_period_start,
           INSERTED.contract_period_end,
-          CONVERT(VARCHAR(40), INSERTED.snapshot_agreed_amount) AS snapshot_agreed_amount,
+          INSERTED.snapshot_agreed_amount,
           INSERTED.snapshot_currency,
           INSERTED.due_at,
           INSERTED.created_by_user_id,
           INSERTED.created_at
+        INTO @inserted
         VALUES (
           @id,
           @companyId,
@@ -405,7 +420,28 @@ export const billingFinancialObligationRepository = {
           @dueAt,
           @createdByUserId
         );
+
+        SELECT
+          id,
+          company_id,
+          billing_subscription_id,
+          billing_subscription_term_id,
+          contract_period_start,
+          contract_period_end,
+          CONVERT(VARCHAR(40), snapshot_agreed_amount) AS snapshot_agreed_amount,
+          snapshot_currency,
+          due_at,
+          created_by_user_id,
+          created_at
+        FROM @inserted;
       `);
-    return mapRow(result.recordset[0] as Record<string, unknown>);
+    const recordsets = Array.isArray(result.recordsets) ? result.recordsets : [result.recordset];
+    const row = (recordsets[recordsets.length - 1]?.[0] ?? result.recordset[0]) as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) {
+      throw new Error("Financial obligation insert returned no row");
+    }
+    return mapRow(row);
   },
 };

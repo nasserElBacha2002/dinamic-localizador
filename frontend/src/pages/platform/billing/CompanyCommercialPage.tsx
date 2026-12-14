@@ -30,6 +30,7 @@ import {
 } from "../../../hooks/useBillingCompanyCommercial";
 import { useCommercialCatalog } from "../../../hooks/useBillingCommercialCatalog";
 import { useAuth } from "../../../hooks/useAuth";
+import { billingFinancialAuthScope, billingFinancialQueryKeys } from "../../../hooks/billing-financial-query-keys";
 import type { BillingPlanCatalogEntry } from "../../../types/billing-commercial-catalog";
 import type {
   BillingSubscription,
@@ -120,7 +121,10 @@ export function CompanyCommercialPage() {
   const policyQuery = useCompanyCommercialPolicy(companyId, isPlatformAdmin);
   const benefitsQuery = useCompanyCommercialBenefits(companyId, isPlatformAdmin);
   const financialSuspensionsQuery = useQuery({
-    queryKey: ["platform-company-financial-suspensions", companyId],
+    queryKey: billingFinancialQueryKeys.suspensions(
+      billingFinancialAuthScope(user?.id, isPlatformAdmin),
+      companyId,
+    ),
     queryFn: () => getCompanyFinancialSuspensions(companyId!),
     enabled: Boolean(companyId) && isPlatformAdmin,
   });
@@ -530,14 +534,41 @@ export function CompanyCommercialPage() {
             ) : (
               <Stack gap="xs">
                 <Text size="sm">
-                  Activa: {financialSuspensionsQuery.data?.active ? "Sí" : "No"}
+                  Episodio abierto (registro): {financialSuspensionsQuery.data?.active ? "Sí" : "No"}
                   {financialSuspensionsQuery.data?.active?.startedAt
                     ? ` — desde ${formatDateTime(financialSuspensionsQuery.data.active.startedAt)}`
                     : ""}
                 </Text>
                 <Text size="sm">
+                  Restricción operativa efectiva:{" "}
+                  {policyQuery.data?.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED"
+                    ? "Suspendido por mora"
+                    : policyQuery.data?.operationalRestriction ?? "—"}
+                </Text>
+                {financialSuspensionsQuery.data?.active?.obligations.length ? (
+                  <Stack gap={4}>
+                    <Text size="sm" fw={500}>
+                      Snapshots causales del episodio abierto
+                    </Text>
+                    {financialSuspensionsQuery.data.active.obligations.map((row) => (
+                      <Text key={row.obligationId} size="xs" c="dimmed">
+                        {row.snapshotCurrency} {row.snapshotPendingBalance} · vence{" "}
+                        {formatDateTime(row.snapshotDueAt)}
+                      </Text>
+                    ))}
+                  </Stack>
+                ) : null}
+                <Text size="sm">
                   Histórico: {financialSuspensionsQuery.data?.history.length ?? 0} registro(s)
                 </Text>
+                {financialSuspensionsQuery.data?.history
+                  .filter((row) => row.resolvedAt != null)
+                  .slice(0, 5)
+                  .map((row) => (
+                    <Text key={row.id} size="xs" c="dimmed">
+                      Resuelta {formatDateTime(row.resolvedAt!)} — causa {row.resolutionCause ?? "—"}
+                    </Text>
+                  ))}
               </Stack>
             )}
           </SectionCard>

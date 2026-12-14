@@ -11,6 +11,7 @@ const workspaceKey = (
   companyId: string | null,
   role: string | null | undefined,
   canViewCommercialWorkspace: boolean,
+  canViewFinancialAmounts: boolean,
 ) =>
   [
     "company-commercial-workspace",
@@ -18,6 +19,7 @@ const workspaceKey = (
     companyId,
     role ?? "none",
     canViewCommercialWorkspace ? "allowed" : "denied",
+    canViewFinancialAmounts ? "amounts" : "no-amounts",
   ] as const;
 
 export function useCompanyCommercialWorkspace() {
@@ -29,7 +31,13 @@ export function useCompanyCommercialWorkspace() {
     permissionsQuery.data?.permissions.includes("company:settings:update") ?? false;
 
   return useQuery({
-    queryKey: workspaceKey(user?.id, companyId, activeCompany?.role, canViewCommercialWorkspace),
+    queryKey: workspaceKey(
+      user?.id,
+      companyId,
+      activeCompany?.role,
+      canViewCommercialWorkspace,
+      canViewCommercialWorkspace,
+    ),
     queryFn: () => getCompanyCommercialWorkspace(companyId!),
     enabled: Boolean(companyId) && isReady && !authLoading,
     retry: shouldRetryRequest,

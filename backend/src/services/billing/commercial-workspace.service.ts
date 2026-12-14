@@ -27,6 +27,7 @@ export type CompanyCommercialWorkspace = {
   contactHref: string | null;
   financialDebtAlert?: CompanyFinancialDebtAlert | null;
   financialSuspensionPublic?: FinancialSuspensionPublicView | null;
+  financialSuspensionRecord?: FinancialSuspensionPublicView | null;
   financialSuspensionView?: FinancialSuspensionDetailedView | null;
 };
 
@@ -110,9 +111,18 @@ export const commercialWorkspaceService = {
       workspace.financialSuspensionPublic = billingFinancialSuspensionService.buildPublicView(
         suspensionHistory.active,
       );
-      workspace.financialSuspensionView = options?.includeFinancialSuspensionAmounts
-        ? billingFinancialSuspensionService.buildDetailedView(suspensionHistory.active)
-        : null;
+      if (options?.includeFinancialSuspensionAmounts) {
+        workspace.financialSuspensionRecord = suspensionHistory.active
+          ? { active: true, startedAt: suspensionHistory.active.startedAt }
+          : { active: false, startedAt: null };
+      }
+      workspace.financialSuspensionView =
+        options?.includeFinancialSuspensionAmounts && workspace.financialSuspensionPublic?.active
+          ? await billingFinancialSuspensionService.buildLiveCausalDetailedView(
+              companyId,
+              suspensionHistory.active,
+            )
+          : null;
     } catch (error) {
       systemLogger.warn({
         module: "commercial-workspace",

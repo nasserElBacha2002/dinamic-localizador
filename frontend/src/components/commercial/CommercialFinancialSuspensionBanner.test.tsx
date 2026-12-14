@@ -40,7 +40,10 @@ describe("CommercialFinancialSuspensionBanner", () => {
           financialSuspensionView: {
             active: true,
             startedAt: "2030-02-01T00:00:00.000Z",
-            obligations: [
+            operationalAccessRestricted: true,
+            otherRestrictionsRemain: false,
+            causalDebtByCurrency: [{ currency: "USD", pendingBalance: "50.000000", obligationCount: 1 }],
+            causalObligations: [
               {
                 obligationId: "11111111-1111-1111-1111-111111111111",
                 pendingBalance: "50.000000",
@@ -48,11 +51,13 @@ describe("CommercialFinancialSuspensionBanner", () => {
                 dueAt: "2030-01-20T00:00:00.000Z",
               },
             ],
+            historicalEpisodeObligations: [],
           },
         }}
       />,
     );
     assert.match(view, /Servicio suspendido por mora/);
-    assert.match(view, /50\.000000 USD/);
+    assert.match(view, /Deuda causal vigente \(USD\)/);
+    assert.match(view, /50\.000000/);
   });
 });

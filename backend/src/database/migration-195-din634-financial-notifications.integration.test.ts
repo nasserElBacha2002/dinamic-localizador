@@ -14,7 +14,7 @@ import {
   teardownDatabaseIntegration,
 } from "../test-helpers/integration-test";
 import { assertIntegrationDdlAllowed } from "../test-helpers/integration-test-sql-guard";
-import { assertEphemeralBillingDatabaseName } from "../test-helpers/ephemeral-database-names";
+import { isAnyEphemeralTestDatabaseName } from "../test-helpers/ephemeral-database-names";
 import { applySqlScriptInTransaction, getAppliedMigrations } from "./run-migrations";
 
 const integrationDbEnabled = process.env.DINAMIC_TEST_SQL_ACTIVE === "true";
@@ -56,7 +56,7 @@ const assertFinancialTestDatabaseContext = async (): Promise<void> => {
     (await getPool().request().query(`SELECT DB_NAME() AS database_name`)).recordset[0]
       ?.database_name ?? "",
   );
-  assertEphemeralBillingDatabaseName(databaseName);
+  assert.equal(isAnyEphemeralTestDatabaseName(databaseName), true);
   assert.notEqual(databaseName.toLowerCase(), "dinamic_attendance");
 };
 
@@ -89,15 +89,15 @@ const seedNotificationFixture = async (): Promise<NotificationFixtureIds> => {
       INSERT INTO dbo.companies (id, name, default_timezone, status)
       VALUES (@companyId, N'Migration 195', N'America/Argentina/Buenos_Aires', N'ACTIVE');
       INSERT INTO dbo.users (id, name, email, password_hash, role, active)
-      VALUES (@userId, N'Owner', @email, N'hash', N'COMPANY_ADMIN', 1);
-      INSERT INTO dbo.company_users (company_id, user_id, role, status)
-      VALUES (@companyId, @userId, N'OWNER', N'ACTIVE');
+      VALUES (@userId, N'Owner', @email, N'hash', N'ADMIN', 1);
+      INSERT INTO dbo.user_company_memberships (user_id, company_id, role, status, is_default)
+      VALUES (@userId, @companyId, N'OWNER', N'ACTIVE', 1);
     `);
 
   await pool
     .request()
     .input("planId", sql.UniqueIdentifier, planId)
-    .input("code", sql.NVarChar(64), `PLAN-${randomUUID().slice(0, 8)}`)
+    .input("code", sql.NVarChar(64), `PLAN-${randomUUID().slice(0, 8).toUpperCase()}`)
     .query(`
       INSERT INTO dbo.billing_plans (id, plan_code, display_name, plan_kind, is_active)
       VALUES (@planId, @code, N'M195', N'CUSTOM', 1);
@@ -122,7 +122,7 @@ const seedNotificationFixture = async (): Promise<NotificationFixtureIds> => {
       )
       VALUES (
         @termId, @subscriptionId, 100.000000, N'USD', N'MONTHLY',
-        N'FIXED', 1, 10, '2030-01-01T00:00:00.000Z', N'STANDARD_PAID'
+        N'REGULAR', 1, 10, '2030-01-01T00:00:00.000Z', N'STANDARD_PAID'
       );
       INSERT INTO dbo.billing_financial_obligations (
         id, company_id, billing_subscription_id, billing_subscription_term_id,
@@ -177,12 +177,21 @@ const cleanupNotificationFixture = async (fixture: NotificationFixtureIds): Prom
     .input("companyId", sql.UniqueIdentifier, fixture.companyId)
     .query(`
       DELETE FROM dbo.billing_financial_notification_deliveries WHERE id = @deliveryId;
+      IF OBJECT_ID(N'dbo.TR_billing_financial_obligations_immutable', N'TR') IS NOT NULL
+        DISABLE TRIGGER dbo.TR_billing_financial_obligations_immutable ON dbo.billing_financial_obligations;
       DELETE FROM dbo.billing_financial_obligations WHERE company_id = @companyId;
+      IF OBJECT_ID(N'dbo.TR_billing_financial_obligations_immutable', N'TR') IS NOT NULL
+        ENABLE TRIGGER dbo.TR_billing_financial_obligations_immutable ON dbo.billing_financial_obligations;
       DELETE FROM dbo.billing_subscription_terms WHERE billing_subscription_id IN (
         SELECT id FROM dbo.billing_subscriptions WHERE company_id = @companyId
       );
       DELETE FROM dbo.billing_subscriptions WHERE company_id = @companyId;
-      DELETE FROM dbo.company_users WHERE company_id = @companyId;
+      DELETE FROM dbo.user_company_memberships WHERE company_id = @companyId;
+      DELETE FROM dbo.users
+      WHERE email LIKE N'migration195-%@din634.test'
+        AND NOT EXISTS (
+          SELECT 1 FROM dbo.user_company_memberships m WHERE m.user_id = users.id
+        );
       DELETE FROM dbo.companies WHERE id = @companyId;
     `);
 };
@@ -196,9 +205,12 @@ describeMigration195("migration 195 DIN-634 financial notification deliveries", 
   before(async () => {
     await setupDatabaseIntegration();
     await assertFinancialTestDatabaseContext();
-    await applySqlScriptInTransaction(getPool(), readMigration(MIGRATION_195), {
-      registerMigrationName: MIGRATION_195,
-    });
+    const applied = await getAppliedMigrations(getPool());
+    if (!applied.has(MIGRATION_195)) {
+      await applySqlScriptInTransaction(getPool(), readMigration(MIGRATION_195), {
+        registerMigrationName: MIGRATION_195,
+      });
+    }
   });
 
   after(async () => {
@@ -206,8 +218,8 @@ describeMigration195("migration 195 DIN-634 financial notification deliveries", 
   });
 
   it("applies migration 195 and exposes notification delivery table", async () => {
-    const applied = await getAppliedMigrations();
-    assert.ok(applied.includes(MIGRATION_195));
+    const applied = await getAppliedMigrations(getPool());
+    assert.ok(applied.has(MIGRATION_195));
 
     const column = await getPool()
       .request()
@@ -239,21 +251,34 @@ describeMigration195("migration 195 DIN-634 financial notification deliveries", 
   });
 
   it("rolls back and reapplies migration 195 restoring schema and marker", async () => {
+    const pool = getPool();
+    const appliedBefore = await getAppliedMigrations(pool);
+    if (appliedBefore.has("196_billing_financial_suspensions.sql")) {
+      await applySqlScriptInTransaction(
+        pool,
+        readRollback("196_billing_financial_suspensions_rollback.sql"),
+      );
+    }
     await applySqlScriptInTransaction(
-      getPool(),
+      pool,
       readRollback("195_billing_financial_notification_deliveries_rollback.sql"),
     );
-    const tableMissing = await getPool()
+    const tableMissing = await pool
       .request()
       .query(`SELECT OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') AS table_id`);
     assert.equal(tableMissing.recordset[0]?.table_id, null);
-    let applied = await getAppliedMigrations();
-    assert.equal(applied.includes(MIGRATION_195), false);
+    let applied = await getAppliedMigrations(pool);
+    assert.equal(applied.has(MIGRATION_195), false);
 
-    await applySqlScriptInTransaction(getPool(), readMigration(MIGRATION_195), {
+    await applySqlScriptInTransaction(pool, readMigration(MIGRATION_195), {
       registerMigrationName: MIGRATION_195,
     });
-    applied = await getAppliedMigrations();
-    assert.equal(applied.includes(MIGRATION_195), true);
+    applied = await getAppliedMigrations(pool);
+    assert.equal(applied.has(MIGRATION_195), true);
+    if (appliedBefore.has("196_billing_financial_suspensions.sql")) {
+      await applySqlScriptInTransaction(pool, readMigration("196_billing_financial_suspensions.sql"), {
+        registerMigrationName: "196_billing_financial_suspensions.sql",
+      });
+    }
   });
 });

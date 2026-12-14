@@ -67,4 +67,28 @@ describe("billingFinancialClientService", () => {
     assert.equal(alert?.status, "PENDING");
     assert.equal(alert?.obligationId, OBLIGATION_ID);
   });
+
+  it("hides bank instructions for trial and exempt companies", async () => {
+    mock.method(billingPolicyService, "getCompanyBillingPolicy", async () => ({
+      companyId: COMPANY_ID,
+      isExempt: false,
+      exemptionReason: null,
+      requiresPayment: true,
+      commercialModality: "TRIAL",
+      operationalRestriction: "TRIAL_LIMITS",
+    }));
+    const trial = await billingFinancialClientService.getBankInstructionsForCompany(COMPANY_ID);
+    assert.deepEqual(trial.accounts, []);
+
+    mock.method(billingPolicyService, "getCompanyBillingPolicy", async () => ({
+      companyId: COMPANY_ID,
+      isExempt: true,
+      exemptionReason: "PERMANENT",
+      requiresPayment: false,
+      commercialModality: "EXEMPT",
+      operationalRestriction: "NONE",
+    }));
+    const exempt = await billingFinancialClientService.getBankInstructionsForCompany(COMPANY_ID);
+    assert.deepEqual(exempt.accounts, []);
+  });
 });

@@ -36,8 +36,87 @@ const assertOperationalAllowed = async (
 const financialSuspensionMessage = (base: string): string =>
   `${base} Regularizá el pago pendiente para recuperar el acceso operativo.`;
 
+const isReadOnlyOperationalRestriction = (
+  restriction: CommercialOperationalRestriction,
+): boolean =>
+  restriction === "TRIAL_EXPIRED_READ_ONLY" || restriction === "FINANCIAL_PAYMENT_SUSPENDED";
+
+const mutationBlockedMessage = (
+  policy: Awaited<ReturnType<typeof billingPolicyService.getCompanyBillingPolicy>>,
+  kind: "generic" | "employee" | "location" | "operation" | "import",
+): string => {
+  if (policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED") {
+    if (kind === "employee") {
+      return financialSuspensionMessage(
+        "No podés dar de alta o reactivar colaboradores con el servicio suspendido por mora.",
+      );
+    }
+    if (kind === "location") {
+      return financialSuspensionMessage(
+        "No podés crear nuevas ubicaciones operativas con el servicio suspendido por mora.",
+      );
+    }
+    if (kind === "operation") {
+      return financialSuspensionMessage(
+        "No podés crear nuevas operaciones con el servicio suspendido por mora.",
+      );
+    }
+    if (kind === "import") {
+      return financialSuspensionMessage(
+        "No podés ejecutar importaciones operativas con el servicio suspendido por mora.",
+      );
+    }
+    return financialSuspensionMessage(
+      "Las acciones operativas están suspendidas por mora en el pago.",
+    );
+  }
+  if (kind === "operation") {
+    return "Tu período de prueba venció. Solo podés consultar información histórica.";
+  }
+  if (kind === "import") {
+    return "No podés ejecutar importaciones operativas con la prueba vencida.";
+  }
+  if (kind === "employee") {
+    return "No podés dar de alta o reactivar colaboradores con la prueba vencida.";
+  }
+  if (kind === "location") {
+    return "No podés crear nuevas ubicaciones operativas con la prueba vencida.";
+  }
+  return "Tu período de prueba venció. Solo podés consultar información histórica.";
+};
+
 export const commercialOperationalAccessService = {
   assertOperationalAllowedForPolicy,
+
+  async assertCanMutateOperationalSurface(companyId: string): Promise<void> {
+    const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    assertOperationalAllowedForPolicy(
+      policy,
+      "MUTATION",
+      mutationBlockedMessage(policy, "generic"),
+    );
+  },
+
+  async assertCanRunImport(companyId: string): Promise<void> {
+    const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    assertOperationalAllowedForPolicy(
+      policy,
+      "IMPORT",
+      mutationBlockedMessage(policy, "import"),
+    );
+  },
+
+  async assertCanMutateAbsenceRequests(companyId: string): Promise<void> {
+    await this.assertCanMutateOperationalSurface(companyId);
+  },
+
+  async assertCanMutatePayrollReceipts(companyId: string): Promise<void> {
+    await this.assertCanMutateOperationalSurface(companyId);
+  },
+
+  async assertCanMaterializeRecurringWorkdays(companyId: string): Promise<void> {
+    await this.assertCanMutateOperationalSurface(companyId);
+  },
 
   async assertCanMutateEmployeesInTransaction(
     transaction: sql.Transaction,
@@ -166,18 +245,20 @@ export const commercialOperationalAccessService = {
   },
 
   async assertCanMutateEmployees(companyId: string): Promise<void> {
-    await assertOperationalAllowed(
-      companyId,
+    const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    assertOperationalAllowedForPolicy(
+      policy,
       "EMPLOYEE_MUTATION",
-      "No podés dar de alta o reactivar colaboradores con la prueba vencida.",
+      mutationBlockedMessage(policy, "employee"),
     );
   },
 
   async assertCanCreateLocation(companyId: string): Promise<void> {
-    await assertOperationalAllowed(
-      companyId,
+    const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    assertOperationalAllowedForPolicy(
+      policy,
       "NEW_LOCATION",
-      "No podés crear nuevas ubicaciones operativas con la prueba vencida.",
+      mutationBlockedMessage(policy, "location"),
     );
   },
 

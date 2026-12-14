@@ -10,9 +10,8 @@ USE dinamic_attendance;
 GO
 
 IF OBJECT_ID(N'dbo.billing_financial_obligations', N'U') IS NULL
-    OR OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NULL
 BEGIN
-    THROW 50196, 'Precondition failed: financial obligations/notifications missing before 196.', 1;
+    THROW 50196, 'Precondition failed: financial obligations missing before 196.', 1;
 END;
 GO
 
@@ -65,6 +64,17 @@ BEGIN
 END;
 GO
 
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'UQ_bfs_company_id'
+      AND object_id = OBJECT_ID(N'dbo.billing_financial_suspensions')
+)
+BEGIN
+    CREATE UNIQUE INDEX UQ_bfs_company_id
+        ON dbo.billing_financial_suspensions (company_id, id);
+END;
+GO
+
 IF OBJECT_ID(N'dbo.billing_financial_suspension_obligations', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.billing_financial_suspension_obligations (
@@ -76,12 +86,72 @@ BEGIN
         snapshot_due_at DATETIME2 NOT NULL,
         CONSTRAINT PK_billing_financial_suspension_obligations
             PRIMARY KEY (suspension_id, obligation_id),
-        CONSTRAINT FK_bfso_suspension
-            FOREIGN KEY (suspension_id) REFERENCES dbo.billing_financial_suspensions (id),
+        CONSTRAINT FK_bfso_suspension_company
+            FOREIGN KEY (company_id, suspension_id)
+            REFERENCES dbo.billing_financial_suspensions (company_id, id),
         CONSTRAINT FK_bfso_obligation_company
             FOREIGN KEY (company_id, obligation_id)
-            REFERENCES dbo.billing_financial_obligations (company_id, id)
+            REFERENCES dbo.billing_financial_obligations (company_id, id),
+        CONSTRAINT CK_bfso_currency
+            CHECK (snapshot_currency LIKE '[A-Z][A-Z][A-Z]'),
+        CONSTRAINT CK_bfso_snapshot_pending_positive
+            CHECK (snapshot_pending_balance > 0),
+        CONSTRAINT CK_bfso_snapshot_due_not_null
+            CHECK (snapshot_due_at IS NOT NULL)
     );
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_bfso_company_suspension'
+      AND object_id = OBJECT_ID(N'dbo.billing_financial_suspension_obligations')
+)
+BEGIN
+    CREATE INDEX IX_bfso_company_suspension
+        ON dbo.billing_financial_suspension_obligations (company_id, suspension_id);
+END;
+GO
+
+IF OBJECT_ID(N'dbo.TR_billing_financial_suspension_obligations_immutable', N'TR') IS NULL
+BEGIN
+    EXEC(N'
+    CREATE TRIGGER dbo.TR_billing_financial_suspension_obligations_immutable
+    ON dbo.billing_financial_suspension_obligations
+    AFTER UPDATE, DELETE
+    AS
+    BEGIN
+        SET NOCOUNT ON;
+
+        IF EXISTS (SELECT 1 FROM deleted)
+        BEGIN
+            THROW 50196, ''Billing financial suspension obligation snapshots cannot be modified or removed.'', 1;
+        END;
+    END;
+    ');
+END;
+GO
+
+IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+   AND COL_LENGTH(N'dbo.billing_financial_notification_deliveries', N'billing_financial_suspension_id') IS NULL
+BEGIN
+    ALTER TABLE dbo.billing_financial_notification_deliveries
+        ADD billing_financial_suspension_id UNIQUEIDENTIFIER NULL;
+END;
+GO
+
+IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.foreign_keys
+        WHERE name = N'FK_bfnd_suspension_company'
+          AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+   )
+   AND EXISTS (SELECT 1 FROM sys.tables WHERE name = N'billing_financial_suspensions')
+BEGIN
+    ALTER TABLE dbo.billing_financial_notification_deliveries
+        ADD CONSTRAINT FK_bfnd_suspension_company
+            FOREIGN KEY (company_id, billing_financial_suspension_id)
+            REFERENCES dbo.billing_financial_suspensions (company_id, id);
 END;
 GO
 
@@ -120,29 +190,83 @@ BEGIN
 END;
 GO
 
-IF EXISTS (
-    SELECT 1 FROM sys.check_constraints
-    WHERE name = N'CK_bfnd_notification_kind'
-      AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
-)
+IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+   AND EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_bfnd_notification_kind'
+          AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+   )
 BEGIN
     ALTER TABLE dbo.billing_financial_notification_deliveries
         DROP CONSTRAINT CK_bfnd_notification_kind;
 END;
 GO
 
-ALTER TABLE dbo.billing_financial_notification_deliveries
-    ADD CONSTRAINT CK_bfnd_notification_kind
-        CHECK (notification_kind IN (
-            N'PAID_CONTRACT_CONFIRMATION',
-            N'NEW_OBLIGATION',
-            N'DUE_REMINDER_BEFORE',
-            N'DUE_REMINDER_ON',
-            N'PAYMENT_PARTIAL',
-            N'PAYMENT_COMPLETE',
-            N'PAYMENT_REVERSAL',
-            N'SUSPENSION_PROXIMITY',
-            N'SUSPENSION_APPLIED',
-            N'SUSPENSION_RESOLVED'
-        ));
+IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_bfnd_notification_kind'
+          AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+   )
+BEGIN
+    ALTER TABLE dbo.billing_financial_notification_deliveries
+        ADD CONSTRAINT CK_bfnd_notification_kind
+            CHECK (notification_kind IN (
+                N'PAID_CONTRACT_CONFIRMATION',
+                N'NEW_OBLIGATION',
+                N'DUE_REMINDER_BEFORE',
+                N'DUE_REMINDER_ON',
+                N'PAYMENT_PARTIAL',
+                N'PAYMENT_COMPLETE',
+                N'PAYMENT_REVERSAL',
+                N'SUSPENSION_PROXIMITY',
+                N'SUSPENSION_APPLIED',
+                N'SUSPENSION_RESOLVED'
+            ));
+END;
+GO
+
+IF OBJECT_ID(N'dbo.billing_financial_suspensions', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_bfs_resolved_after_started'
+          AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_suspensions')
+   )
+BEGIN
+    ALTER TABLE dbo.billing_financial_suspensions
+        ADD CONSTRAINT CK_bfs_resolved_after_started
+            CHECK (resolved_at IS NULL OR resolved_at >= started_at);
+END;
+GO
+
+IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_bfnd_suspension_proximity_requires_obligation'
+          AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+   )
+BEGIN
+    ALTER TABLE dbo.billing_financial_notification_deliveries
+        ADD CONSTRAINT CK_bfnd_suspension_proximity_requires_obligation
+            CHECK (
+                notification_kind <> N'SUSPENSION_PROXIMITY'
+                OR billing_financial_obligation_id IS NOT NULL
+            );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+   AND NOT EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_bfnd_suspension_episode_requires_id'
+          AND parent_object_id = OBJECT_ID(N'dbo.billing_financial_notification_deliveries')
+   )
+BEGIN
+    ALTER TABLE dbo.billing_financial_notification_deliveries
+        ADD CONSTRAINT CK_bfnd_suspension_episode_requires_id
+            CHECK (
+                notification_kind NOT IN (N'SUSPENSION_APPLIED', N'SUSPENSION_RESOLVED')
+                OR billing_financial_suspension_id IS NOT NULL
+            );
+END;
 GO

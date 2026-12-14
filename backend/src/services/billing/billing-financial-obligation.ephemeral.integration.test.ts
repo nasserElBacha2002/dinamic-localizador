@@ -17,6 +17,7 @@ import {
 import { seedBillingLaunchPlan } from "./billing-launch-plan.seed";
 import { billingCatalogService } from "./billing-catalog.service";
 import { billingCompanyExemptionAdminService } from "./billing-company-exemption-admin.service";
+import { billingFinancialObligationRepository } from "../../repositories/billing/billing-financial-obligation.repository";
 import { billingFinancialObligationService } from "./billing-financial-obligation.service";
 import { billingNegotiatedContractService } from "./billing-negotiated-contract.service";
 import { billingSubscriptionService } from "./billing-subscription.service";
@@ -481,6 +482,48 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
           dueAt: new Date("2030-08-20T00:00:00.000Z"),
         }),
       (error: unknown) =>
+        error instanceof AppError &&
+        error.code === "BILLING_FINANCIAL_BILLING_PERIOD_WINDOW_MISMATCH",
+    );
+
+    const overlapCompanyId = await seedDisposableCompany(`Obl overlap seed ${Date.now()}`);
+    const overlapSub = await paidSubscription({
+      companyId: overlapCompanyId,
+      agreedAmount: "400.000000",
+    });
+    const overlapTerm = overlapSub.terms[0];
+    assert.ok(overlapTerm);
+    const overlapPool = getPool();
+    const overlapTx = new sql.Transaction(overlapPool);
+    await overlapTx.begin();
+    try {
+      await billingFinancialObligationRepository.insertInTransaction(overlapTx, {
+        companyId: overlapCompanyId,
+        billingSubscriptionId: overlapSub.id,
+        billingSubscriptionTermId: overlapTerm.id,
+        contractPeriodStart: new Date("2030-08-15T00:00:00.000Z"),
+        contractPeriodEnd: new Date("2030-09-15T00:00:00.000Z"),
+        snapshotAgreedAmount: "400.000000",
+        snapshotCurrency: "USD",
+        dueAt: new Date("2030-08-20T00:00:00.000Z"),
+      });
+      await overlapTx.commit();
+    } catch (error) {
+      await overlapTx.rollback();
+      throw error;
+    }
+
+    await assert.rejects(
+      () =>
+        billingFinancialObligationService.generateFinancialObligation({
+          companyId: overlapCompanyId,
+          billingSubscriptionId: overlapSub.id,
+          billingSubscriptionTermId: overlapTerm.id,
+          contractPeriodStart: new Date("2030-08-01T00:00:00.000Z"),
+          contractPeriodEnd: new Date("2030-09-01T00:00:00.000Z"),
+          dueAt: new Date("2030-08-08T00:00:00.000Z"),
+        }),
+      (error: unknown) =>
         error instanceof AppError && error.code === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP",
     );
   });
@@ -915,14 +958,23 @@ describeEphemeral("billing financial obligation service ephemeral", () => {
       return typeof code === "string" ? code : null;
     };
 
-  if (isSqlTransientConcurrencyError(loserFailure) || overlapCode(loserFailure) === "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT") {
+    const rejectedCode = overlapCode(loserFailure);
+    if (
+      isSqlTransientConcurrencyError(loserFailure) ||
+      rejectedCode === "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT"
+    ) {
       await assert.rejects(
         () => billingFinancialObligationService.generateFinancialObligation(loserPayload),
         (error: unknown) =>
-          overlapCode(error) === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP",
+          overlapCode(error) === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP" ||
+          overlapCode(error) === "BILLING_FINANCIAL_BILLING_PERIOD_WINDOW_MISMATCH",
       );
     } else {
-      assert.equal(overlapCode(loserFailure), "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP");
+      assert.ok(
+        rejectedCode === "BILLING_FINANCIAL_OBLIGATION_PERIOD_OVERLAP" ||
+          rejectedCode === "BILLING_FINANCIAL_BILLING_PERIOD_WINDOW_MISMATCH",
+        `unexpected concurrent overlap rejection: ${rejectedCode}`,
+      );
     }
 
     const count = await getPool()

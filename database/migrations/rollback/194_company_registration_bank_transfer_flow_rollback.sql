@@ -75,6 +75,12 @@ BEGIN
             ADD CONSTRAINT CK_company_registration_requests_registration_flow
                 CHECK (registration_flow IN (N'CHECKOUT_SIMULATION', N'FREE_TRIAL'));
 
+        IF OBJECT_ID(N'dbo.system_migrations', N'U') IS NOT NULL
+        BEGIN
+            DELETE FROM dbo.system_migrations
+            WHERE migration_name = N'194_company_registration_bank_transfer_flow.sql';
+        END;
+
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH

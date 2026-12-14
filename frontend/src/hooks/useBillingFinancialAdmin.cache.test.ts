@@ -43,4 +43,15 @@ describe("billing financial query cache", () => {
     assert.equal(summaryState?.isInvalidated, true);
     assert.equal(detailState?.isInvalidated, true);
   });
+
+  it("isolates platform suspension history between auth scopes", () => {
+    const client = new QueryClient();
+    const scopeA = billingFinancialAuthScope("user-a", true);
+    const scopeB = billingFinancialAuthScope("user-b", true);
+    const companyId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    client.setQueryData(billingFinancialQueryKeys.suspensions(scopeA, companyId), {
+      active: { startedAt: "secret" },
+    });
+    assert.equal(client.getQueryData(billingFinancialQueryKeys.suspensions(scopeB, companyId)), undefined);
+  });
 });

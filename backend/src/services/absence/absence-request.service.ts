@@ -18,6 +18,7 @@ import type {
   UpdateNeedsInfoAbsenceRequestInput,
 } from "../../schemas/absence-request.schema";
 import type { AbsenceDayPeriod, AbsenceRequestDetail } from "../../types/absence";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 import { rollbackTransactionSafely } from "../../utils/sql-transaction";
 import {
   absenceEmployeeLockResource,
@@ -177,6 +178,7 @@ const createRequest = async (
     performedByEmployeeId?: string | null;
   },
 ): Promise<AbsenceRequestDetail> => {
+  await commercialOperationalAccessService.assertCanMutateAbsenceRequests(companyId);
   const timezone = await resolveCompanyTimezone(companyId);
   const employee = await validateEmployee(companyId, input.employeeId);
   const absenceType = await validateAbsenceType(companyId, input.absenceTypeId, {

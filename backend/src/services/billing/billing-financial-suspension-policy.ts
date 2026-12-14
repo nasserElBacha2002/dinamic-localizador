@@ -1,12 +1,20 @@
-import { env } from "../../config/env";
 import type { CompanyBillingPolicy } from "../../types/billing-company-exemption";
 import type { BillingFinancialSuspension } from "../../types/billing-financial-suspension";
+import { shouldExposeEffectiveFinancialSuspension } from "../../utils/billing/billing-financial-suspension-enforcement";
 
 export const applyFinancialSuspensionPolicyOverlay = (
   policy: CompanyBillingPolicy,
   openSuspension: BillingFinancialSuspension | null,
 ): CompanyBillingPolicy => {
-  if (!openSuspension) {
+  if (!openSuspension || !shouldExposeEffectiveFinancialSuspension()) {
+    return {
+      ...policy,
+      financialSuspensionActive: false,
+      financialSuspensionStartedAt: null,
+    };
+  }
+
+  if (policy.isExempt || !policy.requiresPayment) {
     return {
       ...policy,
       financialSuspensionActive: false,
@@ -19,17 +27,6 @@ export const applyFinancialSuspensionPolicyOverlay = (
     financialSuspensionActive: true,
     financialSuspensionStartedAt: openSuspension.startedAt,
   };
-
-  const enforcementRaw = process.env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED;
-  const enforcementEnabled =
-    enforcementRaw === "true"
-      ? true
-      : enforcementRaw === "false"
-        ? false
-        : env.BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED;
-  if (!enforcementEnabled) {
-    return withSuspension;
-  }
 
   if (policy.operationalRestriction === "TRIAL_EXPIRED_READ_ONLY") {
     return withSuspension;

@@ -98,7 +98,17 @@ const resolveClientContractSummary = async (
 };
 
 export const billingFinancialClientService = {
-  getBankInstructionsForCompany(currency?: string): BillingFinancialClientBankInstructionsList {
+  async getBankInstructionsForCompany(
+    companyId: string,
+    currency?: string,
+  ): Promise<BillingFinancialClientBankInstructionsList> {
+    const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    if (policy.isExempt || !policy.requiresPayment) {
+      return { accounts: [] };
+    }
+    if (policy.commercialModality === "TRIAL" || policy.operationalRestriction === "TRIAL_LIMITS") {
+      return { accounts: [] };
+    }
     if (currency) {
       return {
         accounts: [billingFinancialBankTransferConfig.getBankInstructionsForCurrency(currency)],

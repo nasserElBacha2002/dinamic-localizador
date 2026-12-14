@@ -31,7 +31,7 @@ export function replayCampaignPageView(initial: URLSearchParams): void {
   if (!measurementId) return;
 
   const url = new URL(window.location.href);
-  if (campaignParams(url.searchParams).size === 0) {
+  if (!campaignParams(url.searchParams).toString()) {
     initial.forEach((value, key) => url.searchParams.set(key, value));
   }
 

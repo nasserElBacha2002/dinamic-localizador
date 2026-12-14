@@ -32,13 +32,13 @@ describe("PrivacyPolicyPage", () => {
       assert.equal(document.body.textContent?.includes(section.body), true);
     }
     assert.ok(document.body.textContent?.includes("LinkedIn"));
-    assert.equal(document.body.textContent?.includes("Última actualización: 9 de diciembre de 2026"), true);
+    assert.equal(document.body.textContent?.includes("Última actualización: 14 de diciembre de 2026"), true);
     assert.equal(document.body.textContent?.includes("app.dinamicoperations.com"), true);
     assert.equal(document.body.textContent?.includes("alta exitosa de la prueba gratuita"), true);
     assert.equal(document.body.textContent?.includes("no carga la etiqueta de Google Ads"), true);
     assert.equal(
       document.body.textContent?.includes(
-        "También usamos datos de navegación para saber cuántas personas visitan el sitio, desde qué búsquedas o anuncios llegan y cuántas solicitan una demo; con cookies, solo si las aceptás.",
+        "También usamos datos de navegación para saber cuántas personas visitan el sitio, desde qué búsquedas o anuncios llegan y cuántas solicitan una demo.",
       ),
       true,
     );
@@ -46,7 +46,9 @@ describe("PrivacyPolicyPage", () => {
     assert.equal(document.body.textContent?.includes("Google LLC (EE. UU.)"), true);
     assert.equal(document.body.textContent?.includes("El sitio no usa cookies"), false);
     assert.equal(document.body.textContent?.includes("modo de consentimiento de Google"), true);
-    assert.equal(document.body.textContent?.includes("avisos sin cookies"), true);
+    assert.equal(document.body.textContent?.includes("avisos sin cookies publicitarias"), true);
+    assert.match(document.body.textContent ?? "", /Google Analytics 4 por defecto/);
+    assert.match(document.body.textContent ?? "", /Si rechazás o revocás, denegamos también las cookies de analítica/);
     const providers = PRIVACY_POLICY.sections.find((section) => section.title === "5. Proveedores");
     const cookies = PRIVACY_POLICY.sections.find((section) => section.title === "6. Cookies y medición");
     assert.equal(providers?.body.includes("LinkedIn Corporation"), true);

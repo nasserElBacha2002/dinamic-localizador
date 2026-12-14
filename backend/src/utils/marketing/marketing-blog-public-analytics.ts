@@ -18,6 +18,12 @@ const CONSENT_DENIED = {
   analytics_storage: "denied",
 } as const;
 
+const CONSENT_DEFAULT = {
+  ...CONSENT_DENIED,
+  analytics_storage: "granted",
+  wait_for_update: 500,
+} as const;
+
 const CONSENT_GRANTED = {
   ad_storage: "granted",
   ad_user_data: "granted",
@@ -36,11 +42,15 @@ const buildGtagSnippet = (measurementId: string, cspNonce?: string | null): stri
   const boot = `
 window.dataLayer = window.dataLayer || [];
 window.gtag = window.gtag || function gtag(){window.dataLayer.push(arguments);};
-window.gtag('consent','default',${JSON.stringify(CONSENT_DENIED)});
+window.gtag('consent','default',${JSON.stringify(CONSENT_DEFAULT)});
 window.gtag('set','ads_data_redaction',true);
+window.gtag('set','url_passthrough',true);
 try {
-  if (localStorage.getItem(${JSON.stringify(MARKETING_COOKIE_CONSENT_STORAGE_KEY)}) === 'accepted') {
+  const choice = localStorage.getItem(${JSON.stringify(MARKETING_COOKIE_CONSENT_STORAGE_KEY)});
+  if (choice === 'accepted') {
     window.gtag('consent','update',${JSON.stringify(CONSENT_GRANTED)});
+  } else if (choice === 'rejected') {
+    window.gtag('consent','update',${JSON.stringify(CONSENT_DENIED)});
   }
 } catch (e) {}
 window.gtag('js', new Date());

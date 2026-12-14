@@ -1,7 +1,7 @@
 export const PRIVACY_POLICY_SEO = {
   title: "Política de privacidad | Dinamic Operations",
   description:
-    "Cómo Dinamic Operations usa los datos del sitio y de la aplicación: responsable, finalidad, medición con consentimiento y tus derechos (Ley 25.326).",
+    "Cómo Dinamic Operations usa los datos del sitio y de la aplicación: responsable, finalidad, cookies y medición y tus derechos (Ley 25.326).",
   canonicalUrl: "https://dinamicoperations.com/privacidad/",
   pathname: "/privacidad/",
 } as const;
@@ -12,7 +12,7 @@ export const PRIVACY_COMMERCIAL_DATA_GUARANTEE =
 
 export const PRIVACY_POLICY = {
   heading: "Política de Privacidad — Dinamic Operations",
-  updated: "Última actualización: 9 de diciembre de 2026",
+  updated: "Última actualización: 14 de diciembre de 2026",
   sections: [
     {
       title: "1. Responsable",
@@ -26,7 +26,7 @@ export const PRIVACY_POLICY = {
       title: "3. Para qué los usamos",
       body: "Usamos tus datos exclusivamente para responder consultas, brindar información sobre Dinamic Operations, coordinar demostraciones y realizar el seguimiento comercial relacionado con la solicitud recibida, tanto si llega por el sitio como por LinkedIn. No te suscribimos automáticamente a newsletters ni autorizamos campañas comerciales ajenas a tu consulta. " +
         PRIVACY_COMMERCIAL_DATA_GUARANTEE +
-        " Los datos técnicos del sitio se usan por seguridad y para prevenir spam. También usamos datos de navegación para saber cuántas personas visitan el sitio, desde qué búsquedas o anuncios llegan y cuántas solicitan una demo; con cookies, solo si las aceptás. En la aplicación medimos de la misma forma las visitas y el alta exitosa de la prueba gratuita.",
+        " Los datos técnicos del sitio se usan por seguridad y para prevenir spam. También usamos datos de navegación para saber cuántas personas visitan el sitio, desde qué búsquedas o anuncios llegan y cuántas solicitan una demo. En la aplicación medimos de la misma forma las visitas y el alta exitosa de la prueba gratuita.",
     },
     {
       title: "4. Dónde se guardan y quién accede",
@@ -38,7 +38,7 @@ export const PRIVACY_POLICY = {
     },
     {
       title: "6. Cookies y medición",
-      body: "Usamos Google Analytics 4 y la etiqueta de conversiones de Google Ads de Dinamic Operations en dinamicoperations.com, con el modo de consentimiento de Google, y el Insight Tag de LinkedIn en el mismo sitio. El Insight Tag no se carga ni registra medición hasta que aceptás las cookies de medición; si rechazás o revocás el consentimiento, dejamos de cargarlo y borramos en nuestro dominio las cookies de medición que podamos alcanzar desde el navegador (las que LinkedIn deposite en sus propios dominios quedan sujetas a sus políticas). La aplicación en app.dinamicoperations.com usa Google Analytics 4 con ese mismo modo de consentimiento para medir las visitas y el alta exitosa de la prueba gratuita, y no carga la etiqueta de Google Ads ni herramientas de LinkedIn. Mientras no aceptes las cookies de medición en el sitio, ya sea porque no elegiste o porque rechazaste, Google y LinkedIn no guardan ni leen cookies de medición en tu navegador desde nuestras páginas; Google puede recibir avisos sin cookies, por ejemplo que se vio una página o que se envió una solicitud de demo, junto con datos técnicos como el tipo de navegador, la hora y la dirección IP de conexión. Google usa esos avisos de forma agregada para estimar resultados. Si aceptás en el sitio, Google puede guardar cookies como _ga y _ga_* y _gcl_*, y LinkedIn puede cargar su script desde snap.licdn.com y guardar cookies de medición (por ejemplo con prefijo li_) para atribuir visitas y conversiones como una solicitud de demo aceptada. En ningún caso les enviamos tu nombre, email, teléfono, empresa, identificadores de la cuenta ni ningún otro dato que cargues en un formulario. La elección se guarda por separado en el sitio y en la aplicación: podés cambiarla desde «Preferencias de cookies», al pie del sitio o en la aplicación.",
+      body: "En dinamicoperations.com usamos Google Analytics 4 por defecto para medir visitas y solicitudes de demo. Google Analytics puede usar cookies de analítica como _ga y _ga_*. Las cookies publicitarias de Google Ads (por ejemplo, _gcl_*) y el Insight Tag de LinkedIn se habilitan si aceptás. Mientras el consentimiento publicitario está denegado, Google puede recibir avisos sin cookies publicitarias junto con datos técnicos como el tipo de navegador, la hora y la dirección IP de conexión. Si rechazás o revocás, denegamos también las cookies de analítica, dejamos de cargar el Insight Tag y borramos las cookies de medición que podemos alcanzar desde nuestro dominio. Las cookies que LinkedIn deposite en sus propios dominios quedan sujetas a sus políticas. La aplicación en app.dinamicoperations.com usa Google Analytics 4 con el modo de consentimiento de Google para medir visitas y el alta exitosa de la prueba gratuita. En la aplicación, las cookies de analítica requieren aceptación y la aplicación no carga la etiqueta de Google Ads ni herramientas de LinkedIn. No enviamos a estas herramientas el nombre, email, teléfono, empresa, identificadores de cuenta ni otros datos que cargues en formularios. La elección se guarda por separado en el sitio y en la aplicación. Podés cambiarla desde «Preferencias de cookies» al pie del sitio o en la aplicación.",
     },
     {
       title: "7. Cuánto tiempo los guardamos",

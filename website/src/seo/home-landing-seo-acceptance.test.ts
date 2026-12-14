@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { cleanup } from "@testing-library/react";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 import { LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
-import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
+import { HERO_CONTENT, LANDING_SEO, SITUATIONS } from "../content/landing-content";
 import { FaqPage } from "../pages/FaqPage";
 import { renderPage } from "../test/render-page";
 import React from "react";
@@ -68,14 +68,19 @@ describe("home landing SEO (DIN-471)", () => {
     const articleText = extractHomePrerenderArticleText(wrapped);
     validateHomeEditorialText(articleText, "prerender modular");
     assert.match(html, new RegExp(`<h1>${escapeRegex(HERO_CONTENT.title)}</h1>`));
-    assert.match(
-      html,
-      /<a href="https:\/\/app\.dinamicoperations\.com\/registro\/prueba-gratis">Probá gratis 15 días<\/a>/,
-    );
+    assert.ok(html.includes(HERO_CONTENT.trialNote));
+    assert.doesNotMatch(html, /15 días|TODO \(Nasser\)|¿De qué depende el precio\?/i);
     assert.doesNotMatch(html, /sin tarjeta de cr[eé]dito/i);
     assert.doesNotMatch(html, /href="\/registro/);
     assert.match(html, /href="\/preguntas-frecuentes\/"/);
     assert.doesNotMatch(html, /data-faq-id/);
+    assert.match(html, /id="preguntas-frecuentes-home"/);
+    assert.match(html, /<p>En menos de una semana está todo activo<\/p>/);
+    assert.match(html, /data-slot="launch-offer-faq" hidden aria-hidden="true"><\/div>/);
+    assert.match(html, /data-slot="launch-offer-hero" hidden aria-hidden="true"><\/div>/);
+    for (const { title } of SITUATIONS) {
+      assert.ok(html.includes(`<h3>${title}</h3>`), title);
+    }
     assertHomePrerenderNotHiddenByDefaultCss(head);
     assertHomePrerenderHiddenWhenJsEnabled(head);
   });
@@ -88,10 +93,8 @@ describe("home landing SEO (DIN-471)", () => {
     }
     const built = readFileSync(distIndex, "utf8");
     assert.match(built, /id="home-seo-prerender"/);
-    assert.match(
-      built,
-      /<a href="https:\/\/app\.dinamicoperations\.com\/registro\/prueba-gratis">Probá gratis 15 días<\/a>/,
-    );
+    assert.ok(built.includes(HERO_CONTENT.trialNote));
+    assert.doesNotMatch(built, /15 días|TODO \(Nasser\)|¿De qué depende el precio\?/i);
     assert.doesNotMatch(built, /sin tarjeta de cr[eé]dito/i);
     assert.doesNotMatch(built, /href="\/registro/);
     assert.match(built, new RegExp(escapeRegex(LANDING_SEO.title)));

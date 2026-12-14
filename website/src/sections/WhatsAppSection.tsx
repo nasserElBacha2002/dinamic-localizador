@@ -197,6 +197,7 @@ export function WhatsAppSection() {
     <section
       ref={sectionRef}
       className={`${shared.section} ${classes.whatsappSection}`}
+      id="control"
       aria-labelledby="whatsapp-title"
       data-testid="whatsapp-section"
       data-mobile-layout={isMobile ? "compact" : "default"}

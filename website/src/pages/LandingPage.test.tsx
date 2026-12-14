@@ -7,17 +7,21 @@ import { installLayoutPolyfills } from "../test/layout-polyfills";
 installLayoutPolyfills();
 
 import assert from "node:assert/strict";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+
 import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
 import { installMobileMatchMedia } from "../test/match-media-mobile";
 import { LANDING_FAQ } from "../content/landing-editorial";
-import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
+import { HERO_CONTENT, LANDING_SEO, PRODUCT_VIDEO } from "../content/landing-content";
 
+let cleanup: typeof import("@testing-library/react").cleanup;
+let fireEvent: typeof import("@testing-library/react").fireEvent;
+let waitFor: typeof import("@testing-library/react").waitFor;
 let renderPage: typeof import("../test/render-page").renderPage;
 let LandingPage: React.ComponentType;
 
 before(async () => {
+  ({ cleanup, fireEvent, waitFor } = await import("@testing-library/react"));
   ({ renderPage } = await import("../test/render-page"));
   ({ LandingPage } = await import("./LandingPage"));
 });
@@ -26,13 +30,123 @@ afterEach(() => {
   cleanup();
 });
 
+it("mide los clics de la home y el envío de demo sin datos personales", async (t) => {
+  const { resetMarketingEventsForTests } = await import("../analytics/marketing-events");
+  resetMarketingEventsForTests();
+  t.after(resetMarketingEventsForTests);
+  const events: unknown[][] = [];
+  const originalGtag = window.gtag;
+  window.gtag = (...args) => { events.push(args); };
+  t.after(() => { window.gtag = originalGtag; });
+
+  const env = globalThis as { __VITE_API_URL__?: string };
+  env.__VITE_API_URL__ = "http://api.test.local/api";
+  t.after(() => { delete env.__VITE_API_URL__; });
+
+  t.mock.method(globalThis, "fetch", async (input: unknown) => {
+    const url = String(input);
+    if (url.endsWith("/trial-registration")) {
+      return Response.json({ data: { enabled: true, available: true } });
+    }
+    if (url.endsWith("/demo-requests")) {
+      return Response.json({ data: { delivered: true, outcome: "delivered", message: "Recibimos tu solicitud" } });
+    }
+    assert.ok(url.endsWith("/catalog"), url);
+    return Response.json({ data: { plans: [{
+      planId: "test-custom",
+      planKind: "CUSTOM",
+      displayName: "Plan a medida",
+      marketingFeatures: [],
+      tiers: [],
+    }, {
+      planId: "test-trial",
+      offerKind: "TRIAL",
+      planKind: "STANDARD",
+      displayName: "Prueba 15 días",
+      marketingBadge: "Prueba 15 días",
+      marketingDrive: "Probá gratis 15 días",
+      marketingFeatures: [],
+      trialLimits: {
+        durationDays: 15,
+        seatMax: 12,
+        locationMax: 4,
+        whatsappDailyTurns: 15,
+        whatsappWeeklyTurns: 45,
+        whatsappDailyOutbounds: 25,
+        whatsappWeeklyOutbounds: 75,
+        registrationAvailable: true,
+      },
+      tiers: [],
+    }] } });
+  });
+
+  const { container, findByTestId, getByLabelText, getByRole } = renderPage(<LandingPage />);
+  const click = (selector: string) => {
+    const link = container.querySelector(selector);
+    assert.ok(link, selector);
+    link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link);
+  };
+  await findByTestId("trial-registration-cta");
+  const faq = container.querySelector("#preguntas-frecuentes-home");
+  assert.match(faq?.textContent ?? "", /Hasta 12 colaboradores/);
+  assert.match(faq?.textContent ?? "", /Hasta 4 ubicaciones operativas/);
+  assert.doesNotMatch(container.querySelector("[data-offer-kind='TRIAL']")?.textContent ?? "", /WhatsApp|Hasta 12|15 días/);
+
+  const assertEvent = (name: string, cta_origin?: string) => {
+    assert.deepEqual(events.at(-1), ["event", name, cta_origin ? { page_path: "/", cta_origin } : { page_path: "/" }]);
+  };
+  assertEvent("landing_view");
+  for (const [selector, origin] of [
+    ["header a[href='#solicitar-demo']", "header"],
+    ["section[aria-labelledby='hero-title'] a[href='#solicitar-demo']", "hero"],
+    [".marketing-root > footer a[href='#solicitar-demo']", "footer"],
+    ["[data-testid='cta-post-video'] a[href='#solicitar-demo']", "post_video"],
+    ["[data-testid='cta-post-situations'] a[href='#solicitar-demo']", "situations"],
+    ["[data-plan-kind='CUSTOM'] a[href='#solicitar-demo']", "commercial_custom_plan"],
+  ]) {
+    click(selector);
+    assertEvent("cta_demo_click", origin);
+  }
+  click("section[aria-labelledby='hero-title'] a[href='#como-funciona']");
+  assertEvent("cta_how_it_works_click", "hero");
+  click("[data-testid='cta-post-situations'] a[href='#como-funciona']");
+  assertEvent("cta_how_it_works_click", "situations");
+  fireEvent.click(getByRole("button", { name: "Menú de navegación" }));
+  const menuId = getByRole("button", { name: "Menú de navegación" }).getAttribute("aria-controls");
+  assert.ok(menuId);
+  click(`nav[id="${menuId}"] a[href='#solicitar-demo']`);
+  assertEvent("cta_demo_click", "header");
+  click("[data-plan-kind='CUSTOM'] a[href='#solicitar-demo']");
+  const heroTrial = container.querySelector("[data-testid='hero-trial-cta']");
+  assert.equal(heroTrial?.tagName, "P");
+  assert.equal(heroTrial?.textContent?.trim(), HERO_CONTENT.trialNote);
+  assert.equal(heroTrial?.querySelector("a, button"), null);
+  click("[data-testid='trial-registration-cta']");
+  assertEvent("cta_trial_click", "commercial");
+
+  const name = getByLabelText(/Nombre y apellido/);
+  fireEvent.focus(name);
+  assertEvent("demo_form_start");
+  fireEvent.change(name, { target: { value: "Prueba Local" } });
+  fireEvent.change(getByLabelText(/^Empresa/), { target: { value: "Empresa de prueba" } });
+  fireEvent.change(getByLabelText(/Email/), { target: { value: "prueba@example.test" } });
+  fireEvent.change(getByRole("combobox"), { target: { value: "1-25" } });
+  fireEvent.submit(container.querySelector("#solicitar-demo-form")!);
+  await waitFor(() => {
+    assert.deepEqual(events.at(-1), ["event", "demo_request", {
+      page_path: "/", cta_origin: "commercial_custom_plan", employee_range: "1-25",
+    }]);
+  });
+});
+
 describe("LandingPage", () => {
   it("renderiza hero, CTA de demo y secciones clave", () => {
     const { getByRole, getAllByRole, container } = renderPage(<LandingPage />);
 
     assert.ok(getByRole("heading", { level: 1, name: HERO_CONTENT.title }));
     assert.equal(container.querySelectorAll("h1").length, 1);
-    assert.ok(getAllByRole("link", { name: /Solicitar/i }).length >= 1);
+    assert.ok(getAllByRole("link", { name: /Solicitá una demo/i }).length >= 1);
     assert.ok(getByRole("heading", { level: 2, name: /PLANIFICÁ\s+DETECTÁ\s+RESOLVÉ/i }));
     assert.equal(getByRole("link", { name: LANDING_FAQ.sectionTitle }).getAttribute("href"), "/preguntas-frecuentes/");
     assert.equal(container.querySelector("[data-faq-id]"), null);
@@ -44,6 +158,7 @@ describe("LandingPage", () => {
     const heroCopy = heroTitle.parentElement;
     assert.ok(heroCopy);
     assert.ok(getByText(HERO_CONTENT.lead));
+    assert.ok(HERO_CONTENT.lead.split(/\s+/).length <= 20);
     assert.equal(queryByText(/Mirá Dinamic en acción/i), null);
     const copyText = heroCopy.textContent ?? "";
     assert.equal(/PLANIFICÁ\s*·\s*DETECTÁ\s*·\s*RESOLVÉ/i.test(copyText), false);
@@ -159,16 +274,38 @@ describe("LandingPage", () => {
     assert.match(section.textContent ?? "", /Mirá cómo Dinamic Operations convierte/i);
     assert.equal(container.querySelectorAll('[data-testid="product-flow-divider"]').length, 0);
     const video = getByTestId("product-video") as HTMLVideoElement;
-    assert.equal(video.getAttribute("src"), "/video/dinamic-operations-60s-horizontal.mp4");
-    assert.equal(video.hasAttribute("autoplay"), true);
+    assert.equal(video.getAttribute("src"), PRODUCT_VIDEO.desktopSrc);
+    assert.equal(video.getAttribute("poster"), PRODUCT_VIDEO.poster);
+    assert.equal(video.getAttribute("preload"), "none");
+    assert.equal(video.hasAttribute("autoplay"), false);
+    assert.equal(video.getAttribute("width"), String(PRODUCT_VIDEO.width));
+    assert.equal(video.getAttribute("height"), String(PRODUCT_VIDEO.height));
     assert.equal(video.muted, true);
     assert.equal(video.loop, true);
+    fireEvent.pause(video);
+    assert.ok(getByRole("button", { name: /Reproducir video demostrativo/i }));
+    fireEvent.playing(video);
     assert.ok(getByRole("button", { name: /Activar sonido del video/i }));
+  });
+
+  it("difiere el MP4 en mobile y lo habilita desde el botón de reproducción", (t) => {
+    const originalMatchMedia = window.matchMedia.bind(window);
+    t.mock.method(window, "matchMedia", (query: string) =>
+      originalMatchMedia(query === "(max-width: 768px)" ? "all" : query),
+    );
+    t.mock.method(IntersectionObserver.prototype, "observe", () => {});
+    const { getByRole, getByTestId } = renderPage(<LandingPage />);
+    const video = getByTestId("product-video") as HTMLVideoElement;
+    assert.equal(video.hasAttribute("src"), false);
+    const play = t.mock.method(video, "play", async () => {});
+    fireEvent.click(getByRole("button", { name: "Reproducir video demostrativo" }));
+    assert.equal(video.getAttribute("src"), PRODUCT_VIDEO.mobileSrc);
+    assert.equal(play.mock.callCount(), 1);
   });
 
   it("no muestra éxito falso en el formulario demo sin API configurada", () => {
     const { getByRole, getByText, queryByText } = renderPage(<LandingPage />);
-    const submit = getByRole("button", { name: "Solicitar una demo" });
+    const submit = getByRole("button", { name: "Solicitá una demo" });
     assert.equal(submit.hasAttribute("disabled"), true);
     assert.ok(getByText(/vinculada al API/i));
     assert.equal(queryByText(/backend/i), null);
@@ -260,8 +397,8 @@ describe("LandingPage", () => {
     restoreMatchMedia();
   });
 
-  it("expone bandas CTA intermedias con destinos correctos", () => {
-    const { getByTestId } = renderPage(<LandingPage />);
+  it("expone una sola banda CTA en el tablero fusionado y mantiene la del video", () => {
+    const { getByTestId, queryByTestId, container } = renderPage(<LandingPage />);
 
     const postVideo = getByTestId("cta-post-video");
     assert.ok(postVideo.querySelector('a[href="#solicitar-demo"]'));
@@ -271,8 +408,58 @@ describe("LandingPage", () => {
     assert.ok(postSituations.querySelector('a[href="#solicitar-demo"]'));
     assert.ok(postSituations.querySelector('a[href="#como-funciona"]'));
 
-    const postAnalytics = getByTestId("cta-post-analytics");
-    assert.ok(postAnalytics.querySelector('a[href="#como-funciona"]'));
+    assert.equal(queryByTestId("cta-post-analytics"), null);
+    assert.equal(container.querySelector("#situaciones")?.querySelectorAll("aside[aria-label]").length, 1);
+    assert.equal(getByTestId("operations-summary-section").closest("section")?.id, "situaciones");
+  });
+
+  it("el menú móvil mantiene foco y se cierra con Escape, selección o toque fuera", () => {
+    const { getByRole, container } = renderPage(<LandingPage />);
+    const button = getByRole("button", { name: "Menú de navegación" });
+    const menu = document.getElementById(button.getAttribute("aria-controls") ?? "");
+    assert.ok(menu);
+    assert.equal(menu.hidden, true);
+    fireEvent.click(button);
+    assert.equal(button.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(Array.from(menu.querySelectorAll("a"), (a) => a.textContent), [
+      "Cómo funciona", "Control", "Situaciones", "Ingresar", "Solicitá una demo",
+    ]);
+    const control = menu.querySelector<HTMLAnchorElement>("a[href='#control']");
+    assert.ok(control);
+    control.focus();
+    fireEvent.keyDown(control, { key: "Escape" });
+    assert.equal(document.activeElement, button);
+    assert.equal(button.getAttribute("aria-expanded"), "false");
+    assert.equal(menu.hidden, true);
+    fireEvent.click(button);
+    fireEvent.pointerDown(container);
+    assert.equal(menu.hidden, true);
+    fireEvent.click(button);
+    control.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(control);
+    assert.equal(menu.hidden, true);
+    assert.equal(container.querySelector("#control")?.getAttribute("data-testid"), "whatsapp-section");
+  });
+
+  it("muestra límites de la prueba, respuesta de puesta en marcha y slots vacíos", () => {
+    const { container, getByRole } = renderPage(<LandingPage />);
+    const faq = container.querySelector("#preguntas-frecuentes-home");
+    assert.ok(faq);
+    assert.match(faq.textContent ?? "", /Hasta 10 colaboradores/);
+    assert.match(faq.textContent ?? "", /Hasta 3 ubicaciones operativas/);
+    assert.match(faq.textContent ?? "", /15 turnos por día y 45 por semana/);
+    assert.match(faq.textContent ?? "", /25 por día y 75 por semana/);
+    assert.match(faq.textContent ?? "", /En menos de una semana está todo activo/);
+    assert.doesNotMatch(faq.textContent ?? "", /TODO \(Nasser\)|precio|15 días/i);
+    assert.doesNotMatch(container.textContent ?? "", /15 días/i);
+    const security = getByRole("link", { name: "Seguridad privada" });
+    assert.equal(security.getAttribute("href"), "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/");
+    for (const slot of ["launch-offer-hero", "launch-offer-faq"]) {
+      const node = container.querySelector(`[data-slot="${slot}"]`);
+      assert.ok(node?.hasAttribute("hidden"));
+      assert.equal(node?.getAttribute("aria-hidden"), "true");
+      assert.equal(node?.childNodes.length, 0);
+    }
   });
 
   it("navbar muestra lockup horizontal e isotipo para el viewport", () => {
@@ -305,7 +492,7 @@ describe("LandingPage", () => {
   });
 
   it("no duplica ids de anclas de navegación tras el montaje", () => {
-    const anchorIds = ["como-funciona", "situaciones", "solicitar-demo"];
+    const anchorIds = ["como-funciona", "control", "situaciones", "operations-today", "comercial", "preguntas-frecuentes-home", "solicitar-demo"];
     renderPage(<LandingPage />);
     for (const id of anchorIds) {
       assert.equal(document.querySelectorAll(`#${id}`).length, 1, `id duplicado: ${id}`);
@@ -330,7 +517,7 @@ describe("LandingPage", () => {
     const { getAllByRole } = renderPage(<LandingPage />);
     const logins = getAllByRole("link", { name: "Ingresar" });
     assert.ok(logins.every((link) => link.getAttribute("href") === "/login"));
-    const demoLinks = getAllByRole("link", { name: /Solicitar una demo/i });
+    const demoLinks = getAllByRole("link", { name: /Solicitá una demo/i });
     assert.ok(demoLinks.length >= 2);
     assert.ok(demoLinks.some((link) => link.getAttribute("href") === "#solicitar-demo"));
     assert.ok(getAllByRole("link", { name: "Cómo funciona" }).length >= 1);
@@ -481,7 +668,7 @@ describe("LandingPage", () => {
       assert.ok(
         Array.from(customCard.querySelectorAll("a")).some(
           (link) =>
-            link.textContent === "Contactar ventas" && link.getAttribute("href") === "#solicitar-demo",
+            link.textContent === "Solicitá una demo" && link.getAttribute("href") === "#solicitar-demo",
         ),
       );
       assert.ok(

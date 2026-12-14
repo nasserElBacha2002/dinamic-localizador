@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { getOperationsLoginUrl } from "../config/operations-app-url";
 import { EDITORIAL_INDEX_PATH } from "../content/editorial/index-path";
@@ -30,7 +31,7 @@ export function MarketingFooter({ marketingRoot = "", demoHref = "#solicitar-dem
             href={demoHref}
             onClick={() => trackMarketingEvent("cta_demo_click", { location: "footer" })}
           >
-            Solicitar una demo
+            {DEMO_CTA_LABEL}
           </a>
           <a href={EDITORIAL_INDEX_PATH}>Recursos</a>
           <a href="/blog/">Blog de gestión operativa</a>

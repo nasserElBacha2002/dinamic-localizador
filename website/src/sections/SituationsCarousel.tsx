@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { MobileSlideCarousel } from "../components/MobileSlideCarousel";
 import { SectionCtaBand } from "../components/SectionCtaBand";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
-import { SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../content/landing-content";
+import { DEMO_CTA_LABEL, HOW_IT_WORKS_LABEL, SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../content/landing-content";
 import { useInView } from "../hooks/useInView";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import shared from "../styles/landing-shared.module.css";
+import { OperationsSummary } from "./OperationsSummary";
 import { SituationMicroDemo } from "./SituationMicroDemo";
 import classes from "./sections.module.css";
 
@@ -103,17 +104,19 @@ export function SituationsCarousel() {
           </MobileSlideCarousel>
         ) : null}
 
+        <OperationsSummary />
+
         <SectionCtaBand
           testId="cta-post-situations"
           title="¿Estas situaciones también pasan en tu operación?"
           description="Te mostramos cómo detectarlas antes y resolverlas desde un solo lugar."
           primary={{
-            label: "Solicitar una demo",
+            label: DEMO_CTA_LABEL,
             href: "#solicitar-demo",
             trackLocation: "situations",
           }}
           secondary={{
-            label: "Ver cómo funciona",
+            label: HOW_IT_WORKS_LABEL,
             href: "#como-funciona",
             trackLocation: "situations",
             trackEvent: "how_it_works",

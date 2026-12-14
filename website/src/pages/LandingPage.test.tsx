@@ -91,7 +91,7 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
   assert.equal(container.querySelector("#preguntas-frecuentes-home"), null);
   assert.equal(
     container.querySelector("[data-testid='home-setup-fact']")?.textContent,
-    "Menos de una semana para ponerlo en marcha",
+    "En menos de una semana lo ponés en marcha",
   );
   const trialCard = container.querySelector("[data-offer-kind='TRIAL']");
   assert.ok(trialCard);
@@ -461,7 +461,7 @@ describe("LandingPage", () => {
     assert.equal(container.querySelector("#preguntas-frecuentes-home"), null);
     assert.doesNotMatch(container.textContent ?? "", /¿Qué incluye la prueba\?|¿Cuánto lleva ponerlo en marcha\?/);
     const fact = container.querySelector("[data-testid='home-setup-fact']");
-    assert.equal(fact?.textContent, "Menos de una semana para ponerlo en marcha");
+    assert.equal(fact?.textContent, "En menos de una semana lo ponés en marcha");
     const hero = container.querySelector("section[aria-labelledby='hero-title']");
     assert.ok(hero?.contains(fact));
     assert.doesNotMatch(container.textContent ?? "", /TODO \(Nasser\)/);

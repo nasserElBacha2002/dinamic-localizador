@@ -11,7 +11,7 @@ import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleanup } from "@testing-library/react";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
-import { LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
+import { FAQ_PRIMARY_CTA_LABEL, LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO, SITUATIONS } from "../content/landing-content";
 import { FaqPage } from "../pages/FaqPage";
 import { renderPage } from "../test/render-page";
@@ -128,17 +128,24 @@ describe("home landing SEO (DIN-471)", () => {
     assertHomeInitialHtmlFragmentTargets(wrapped);
   });
 
-  it("paridad completa de las 10 FAQ entre prerender y DOM", (t) => {
+  it("DIN-670: paridad de las 14 FAQ entre JSON-LD, prerender y React", (t) => {
     const skip = requireDistOrGate(existsSync(distFaq), "dist FAQ prerender");
     if (skip) {
       t.skip(skip);
       return;
     }
-    assert.equal(LANDING_FAQ.items.length, 12);
+    assert.equal(LANDING_FAQ.items.length, 14);
     const prerender = readFileSync(distFaq, "utf8");
     assert.match(prerender, /rel="canonical" href="https:\/\/dinamicoperations\.com\/preguntas-frecuentes\/"/);
-    assert.doesNotMatch(prerender, /home-seo-prerender|FAQPage/);
-    for (const item of LANDING_FAQ.items) {
+    assert.doesNotMatch(prerender, /home-seo-prerender|15 días/i);
+    const schemaScripts = [...prerender.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.equal(schemaScripts.length, 1);
+    const schema = JSON.parse(schemaScripts[0][1]);
+    assert.equal(schema["@type"], "FAQPage");
+    assert.equal(schema["@context"], "https://schema.org");
+    assert.equal(schema.mainEntity.length, 14);
+    assert.match(prerender, /<a class="faq-primary-cta" href="\/#solicitar-demo">Solicitá una demo<\/a>/);
+    for (const [index, item] of LANDING_FAQ.items.entries()) {
       const plain = landingFaqAnswerPlainText(item);
       assert.ok(prerender.includes(item.question), `pregunta ${item.id}`);
       const detailBlock =
@@ -148,10 +155,18 @@ describe("home landing SEO (DIN-471)", () => {
         detailBlock.match(/<div class="faq-answer">[\s\S]*?<\/div>/)?.[0] ?? detailBlock;
       const answerText = normalizeFaqAnswerText(stripHtmlForEditorial(answerOnly));
       assert.equal(answerText, normalizeFaqAnswerText(plain), `respuesta completa FAQ ${item.id}`);
+      const summary = detailBlock.match(/<summary>(.*?)<\/summary>/)?.[1] ?? "";
+      assert.deepEqual(schema.mainEntity[index], {
+        "@type": "Question",
+        name: stripHtmlForEditorial(summary),
+        acceptedAnswer: { "@type": "Answer", text: answerText },
+      });
     }
     const { container, getByRole } = renderPage(React.createElement(FaqPage));
     assert.ok(getByRole("heading", { level: 1, name: LANDING_FAQ.sectionTitle }));
-    assert.equal(container.querySelectorAll("[data-faq-id]").length, 12);
+    assert.equal(container.querySelectorAll("[data-faq-id]").length, 14);
+    assert.equal(container.querySelector(".faq-primary-cta")?.textContent?.trim(), FAQ_PRIMARY_CTA_LABEL);
+    assert.equal(container.querySelectorAll('script[type="application/ld+json"]').length, 0);
     for (const item of LANDING_FAQ.items) {
       const node = container.querySelector(`[data-faq-id="${item.id}"]`);
       assert.ok(node, `React FAQ nodo ${item.id}`);

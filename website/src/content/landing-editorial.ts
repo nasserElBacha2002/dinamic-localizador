@@ -75,6 +75,9 @@ export const LANDING_PDR_FRAMEWORK = {
   ],
 } as const;
 
+// DIN-642: después del 5/1/2027, reemplazar el texto por el CTA de la oferta de lanzamiento.
+export const FAQ_PRIMARY_CTA_LABEL = "Solicitá una demo";
+
 export const LANDING_FAQ_IDS = {
   whatIs: "what-is",
   whoFor: "who-for",
@@ -88,6 +91,8 @@ export const LANDING_FAQ_IDS = {
   requestDemo: "request-demo",
   trialIncludes: "trial-includes",
   securityPrivate: "security-private",
+  beyondAttendance: "beyond-attendance",
+  tryBeforeContracting: "try-before-contracting",
 } as const;
 
 export type LandingFaqAnswerLinkSegment = {
@@ -126,9 +131,17 @@ export const LANDING_FAQ = {
         {
           type: "text",
           value:
-            "Para empresas de limpieza, facility services y servicios tercerizados con equipos en varios clientes o edificios, y para operaciones con múltiples puntos de servicio. Más detalle en ",
+            "Para empresas que prestan servicios con personal repartido en varios clientes, edificios o sedes: limpieza, seguridad privada, mantenimiento y facility management, equipos en terreno y operaciones con varias sucursales. Lo que tienen en común es que necesitan saber, al empezar cada turno, qué servicio quedó sin cubrir y quién puede reemplazar. Mirá cómo se aplica en ",
         },
-        { type: "link", href: LANDING_INTERNAL_LINKS.limpieza, label: "software para empresas de limpieza" },
+        { type: "link", href: LANDING_INTERNAL_LINKS.limpieza, label: "limpieza" },
+        { type: "text", value: ", " },
+        { type: "link", href: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", label: "seguridad privada" },
+        { type: "text", value: ", " },
+        { type: "link", href: "/casos-de-uso/gestion-de-servicios-de-mantenimiento/", label: "mantenimiento" },
+        { type: "text", value: ", " },
+        { type: "link", href: "/casos-de-uso/coordinacion-de-equipos-en-terreno/", label: "equipos en terreno" },
+        { type: "text", value: " y " },
+        { type: "link", href: "/casos-de-uso/control-de-personal-en-multiples-sucursales/", label: "varias sucursales" },
         { type: "text", value: "." },
       ],
     },
@@ -189,7 +202,7 @@ export const LANDING_FAQ = {
           type: "text",
           value: "Completá el formulario en menos de un minuto y coordinamos una demo a tu medida. ",
         },
-        { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: "Pedí tu demo gratis" },
+        { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: FAQ_PRIMARY_CTA_LABEL },
         { type: "text", value: "." },
       ],
     },
@@ -213,6 +226,25 @@ export const LANDING_FAQ = {
           href: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/",
           label: "Ver el caso de uso de seguridad privada",
         },
+      ],
+    },
+    {
+      id: LANDING_FAQ_IDS.beyondAttendance,
+      question: "¿Dinamic Operations es solo un sistema de fichadas?",
+      answer:
+        "No. El registro de llegada por WhatsApp es una parte: el sistema parte de la planificación (qué servicio, dónde, quién y en qué horario), compara lo previsto con lo que pasa y te ayuda a decidir la cobertura cuando alguien falta.",
+    },
+    {
+      id: LANDING_FAQ_IDS.tryBeforeContracting,
+      question: "¿Puedo probarlo antes de contratar?",
+      answer: [
+        {
+          type: "text",
+          value:
+            "Sí. Podés pedir una demo para verlo aplicado a tu operación. Si después empezás a usarlo, el primer mes es de prueba y sin compromiso, así podés evaluar si te sirve antes de contratar. ",
+        },
+        { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: FAQ_PRIMARY_CTA_LABEL },
+        { type: "text", value: "." },
       ],
     },
   ] satisfies ReadonlyArray<LandingFaqItem>,

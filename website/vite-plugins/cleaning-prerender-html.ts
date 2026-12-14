@@ -1,8 +1,10 @@
 import {
+  CLEANING_LANDING_CRITERIA,
   CLEANING_LANDING_DASHBOARD_IMAGE,
   CLEANING_LANDING_FINAL_CTA,
   CLEANING_LANDING_FAQ,
   CLEANING_LANDING_HERO,
+  CLEANING_LANDING_INTERNAL_LINKS,
   CLEANING_LANDING_PROBLEMS,
   CLEANING_LANDING_TEAM_WORKFLOW,
   CLEANING_LANDING_USE_CASE,
@@ -27,8 +29,10 @@ export function buildCleaningPrerenderHtml(): string {
   <header>
     <p>Software para empresas de limpieza</p>
     <h1>${escapeHtml(CLEANING_LANDING_HERO.title)}</h1>
+    <p>${escapeHtml(CLEANING_LANDING_HERO.audience)}</p>
     <p>${escapeHtml(CLEANING_LANDING_HERO.lead)}</p>
     <p><a href="${escapeHtml(CLEANING_LANDING_HERO.ctaPrimary.href)}">${escapeHtml(CLEANING_LANDING_HERO.ctaPrimary.label)}</a></p>
+    <p><a href="${escapeHtml(CLEANING_LANDING_HERO.ctaSecondary.href)}">${escapeHtml(CLEANING_LANDING_HERO.ctaSecondary.label)}</a></p>
   </header>
   <section aria-labelledby="cleaning-prerender-use-case">
     <h2 id="cleaning-prerender-use-case">${escapeHtml(CLEANING_LANDING_USE_CASE.sectionTitle)}</h2>
@@ -46,6 +50,14 @@ ${renderCleaningProblemItemsHtml()}
     <h2 id="cleaning-prerender-team">${escapeHtml(CLEANING_LANDING_TEAM_WORKFLOW.sectionTitle)}</h2>
 ${renderCleaningTeamWorkflowHtml()}
   </section>
+  <section id="${escapeHtml(CLEANING_LANDING_INTERNAL_LINKS.criteria.slice(1))}" aria-labelledby="cleaning-prerender-criteria">
+    <h2 id="cleaning-prerender-criteria">${escapeHtml(CLEANING_LANDING_CRITERIA.sectionTitle)}</h2>
+    <ol>
+${CLEANING_LANDING_CRITERIA.items.map((item) => `      <li>${escapeHtml(item)}</li>`).join("\n")}
+    </ol>
+    <p>${escapeHtml(CLEANING_LANDING_CRITERIA.scope)}</p>
+${CLEANING_LANDING_CRITERIA.links.map(({ href, label }) => `    <p><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></p>`).join("\n")}
+  </section>
   <section aria-labelledby="cleaning-prerender-faq">
     <h2 id="cleaning-prerender-faq">${escapeHtml(CLEANING_LANDING_FAQ.sectionTitle)}</h2>
 ${renderCleaningFaqHtml()}
@@ -54,6 +66,7 @@ ${renderCleaningFaqHtml()}
     <h2 id="cleaning-prerender-final-cta">${escapeHtml(CLEANING_LANDING_FINAL_CTA.title)}</h2>
     <p>${escapeHtml(CLEANING_LANDING_FINAL_CTA.lead)}</p>
     <p><a href="${escapeHtml(CLEANING_LANDING_HERO.ctaPrimary.href)}">${escapeHtml(CLEANING_LANDING_HERO.ctaPrimary.label)}</a></p>
+    <p><a href="${escapeHtml(CLEANING_LANDING_FINAL_CTA.ctaSecondary.href)}">${escapeHtml(CLEANING_LANDING_FINAL_CTA.ctaSecondary.label)}</a></p>
   </section>
   <footer>
     <a href="/">Volver al inicio de Dinamic Operations</a>

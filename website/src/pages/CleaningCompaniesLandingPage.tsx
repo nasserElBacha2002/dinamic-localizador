@@ -3,6 +3,7 @@ import { trackMarketingEvent } from "../analytics/marketing-events";
 import { MarketingFooter } from "../components/MarketingFooter";
 import { MarketingHeader } from "../components/MarketingHeader";
 import {
+  CLEANING_LANDING_CRITERIA,
   CLEANING_LANDING_DASHBOARD_IMAGE,
   CLEANING_LANDING_FAQ,
   CLEANING_LANDING_FINAL_CTA,
@@ -56,14 +57,18 @@ export function CleaningCompaniesLandingPage() {
             <h1 id="cleaning-hero-title" className={shared.title}>
               {CLEANING_LANDING_HERO.title}
             </h1>
+            <p className={shared.lead}>{CLEANING_LANDING_HERO.audience}</p>
             <p className={shared.lead}>{CLEANING_LANDING_HERO.lead}</p>
-            <p style={{ marginTop: "1.5rem" }}>
+            <p className={classes.heroActions}>
               <a
                 className={shared.btnPrimary}
                 href={CLEANING_LANDING_HERO.ctaPrimary.href}
                 onClick={() => trackMarketingEvent("cta_demo_click", { location: "cleaning_hero" })}
               >
                 {CLEANING_LANDING_HERO.ctaPrimary.label}
+              </a>
+              <a className={shared.btnGhost} href={CLEANING_LANDING_HERO.ctaSecondary.href}>
+                {CLEANING_LANDING_HERO.ctaSecondary.label}
               </a>
             </p>
           </div>
@@ -145,7 +150,30 @@ export function CleaningCompaniesLandingPage() {
           </div>
         </section>
 
-        <section className={classes.contentSection} aria-labelledby="cleaning-faq-title">
+        <section
+          id={CLEANING_LANDING_INTERNAL_LINKS.criteria.slice(1)}
+          className={classes.contentSection}
+          aria-labelledby="cleaning-criteria-title"
+        >
+          <div className={shared.sectionInner}>
+            <h2 id="cleaning-criteria-title" className={classes.sectionTitle}>
+              {CLEANING_LANDING_CRITERIA.sectionTitle}
+            </h2>
+            <div className={classes.prose}>
+              <ol className={classes.criteriaList}>
+                {CLEANING_LANDING_CRITERIA.items.map((item) => <li key={item}>{item}</li>)}
+              </ol>
+              <p className={classes.proseParagraph}>{CLEANING_LANDING_CRITERIA.scope}</p>
+              {CLEANING_LANDING_CRITERIA.links.map(({ href, label }) => (
+                <p key={href} className={classes.proseParagraph}>
+                  <a href={href}>{label}</a>
+                </p>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className={classes.contentSectionAlt} aria-labelledby="cleaning-faq-title">
           <div className={shared.sectionInner}>
             <h2 id="cleaning-faq-title" className={classes.sectionTitle}>
               {CLEANING_LANDING_FAQ.sectionTitle}
@@ -173,13 +201,16 @@ export function CleaningCompaniesLandingPage() {
             <p className={shared.lead} style={{ marginTop: "0.75rem" }}>
               {CLEANING_LANDING_FINAL_CTA.lead}
             </p>
-            <p style={{ marginTop: "1.25rem" }}>
+            <p className={classes.finalActions}>
               <a
                 className={shared.btnPrimary}
                 href={CLEANING_LANDING_HERO.ctaPrimary.href}
                 onClick={() => trackMarketingEvent("cta_demo_click", { location: "cleaning_footer_cta" })}
               >
                 {CLEANING_LANDING_HERO.ctaPrimary.label}
+              </a>
+              <a className={shared.btnGhost} href={CLEANING_LANDING_FINAL_CTA.ctaSecondary.href}>
+                {CLEANING_LANDING_FINAL_CTA.ctaSecondary.label}
               </a>
             </p>
           </div>

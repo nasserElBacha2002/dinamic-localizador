@@ -23,6 +23,14 @@ export type GenerateBillingFinancialObligationInput = {
   dueAt: Date | string;
   /** Injectable clock for tests and enlisted flows (defaults to system time). */
   referenceNow?: Date | string;
+  /** Only `RECURRING_AUTOMATIC` may use env-configured recovery (caller values are verified, not trusted). */
+  generationChannel?: "CHECKOUT" | "RECURRING_AUTOMATIC";
+  /**
+   * @deprecated Ignored unless generationChannel is RECURRING_AUTOMATIC; must match env exactly.
+   */
+  recurringRecoveryAuthorizedFrom?: Date | string;
+  /** @deprecated Derived from subscription terms; caller override is rejected. */
+  contractAnniversaryAnchorDay?: number;
   createdByUserId?: string | null;
   /** Future public registration / checkout flows may enlist an outer transaction. */
   enlistedTransaction?: sql.Transaction;

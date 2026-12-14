@@ -1,4 +1,10 @@
 import type { BillingFinancialObligationStatus } from "./billing-financial-admin";
+import type {
+  FinancialSuspensionDetailedView,
+  FinancialSuspensionPublicView,
+} from "./billing-company-commercial";
+
+export type { FinancialSuspensionDetailedView, FinancialSuspensionPublicView };
 
 export type BillingFinancialClientObligation = {
   id: string;

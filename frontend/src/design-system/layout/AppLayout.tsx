@@ -3,6 +3,7 @@ import { useDisclosure } from "@mantine/hooks";
 import type { PropsWithChildren } from "react";
 import { CommercialTrialBanner } from "../../components/commercial/CommercialTrialBanner";
 import { CommercialFinancialDebtBanner } from "../../components/commercial/CommercialFinancialDebtBanner";
+import { CommercialFinancialSuspensionBanner } from "../../components/commercial/CommercialFinancialSuspensionBanner";
 import { useCompanyCommercialWorkspace } from "../../hooks/useCompanyCommercialWorkspace";
 import { useCompanyPermissions } from "../../hooks/useCompanyUsers";
 import { AppSidebar } from "./AppSidebar";
@@ -42,6 +43,10 @@ export function AppLayout({ children }: PropsWithChildren) {
       <AppShell.Main>
         <Stack gap="md">
           <CommercialTrialBanner workspace={workspaceQuery.data ?? null} policy={policy} />
+          <CommercialFinancialSuspensionBanner
+            workspace={workspaceQuery.data ?? null}
+            canViewAmounts={canViewFinancialPortal}
+          />
           {canViewFinancialPortal ? (
             <CommercialFinancialDebtBanner workspace={workspaceQuery.data ?? null} />
           ) : null}

@@ -147,6 +147,28 @@ export const billingFinancialObligationRepository = {
     return row ? mapRow(row) : null;
   },
 
+  async findLatestContractPeriodEndForSubscription(
+    companyId: string,
+    billingSubscriptionId: string,
+  ): Promise<Date | null> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .query(`
+        SELECT TOP 1 contract_period_end
+        FROM dbo.billing_financial_obligations
+        WHERE company_id = @companyId
+          AND billing_subscription_id = @billingSubscriptionId
+        ORDER BY contract_period_end DESC
+      `);
+    const row = result.recordset[0] as { contract_period_end?: Date | string } | undefined;
+    if (!row?.contract_period_end) {
+      return null;
+    }
+    return new Date(row.contract_period_end);
+  },
+
   async listBySubscriptionForUpdate(
     transaction: sql.Transaction,
     companyId: string,

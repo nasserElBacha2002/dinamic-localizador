@@ -16,6 +16,7 @@ import { commercialSeatQuotaSettingsService } from "../services/billing/commerci
 import { billingCompanyCommercialModalityAdminService } from "../services/billing/billing-company-commercial-modality-admin.service";
 import { billingCompanyExemptionAdminService } from "../services/billing/billing-company-exemption-admin.service";
 import { billingFinancialAdminService } from "../services/billing/billing-financial-admin.service";
+import { billingFinancialSuspensionService } from "../services/billing/billing-financial-suspension.service";
 import { parseStrictCommercialInstant } from "../utils/billing/commercial-instant";
 
 const parseDate = (value: string): Date => new Date(value);
@@ -529,5 +530,11 @@ export const billingCommercialController = {
       adminRequestKey: body.adminRequestKey,
     });
     res.status(201).json({ data });
+  },
+
+  async listCompanyFinancialSuspensions(req: Request, res: Response) {
+    const companyId = String(req.params.companyId);
+    const data = await billingFinancialSuspensionService.listCompanySuspensionHistory(companyId);
+    res.status(200).json({ data });
   },
 };

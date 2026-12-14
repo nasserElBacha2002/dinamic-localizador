@@ -37,12 +37,15 @@ const utcDaysInMonth = (year: number, monthIndex0: number): number =>
   new Date(Date.UTC(year, monthIndex0 + 1, 0)).getUTCDate();
 
 /** Adds calendar months in UTC, clamping the day-of-month (e.g. Jan 31 → Feb 28/29). */
-const addUtcCalendarMonthsClamped = (start: Date, monthsToAdd: number): Date => {
-  const startDay = start.getUTCDate();
+const addUtcCalendarMonthsWithAnchorDay = (
+  start: Date,
+  monthsToAdd: number,
+  anniversaryAnchorDay: number,
+): Date => {
   const totalMonths = start.getUTCMonth() + monthsToAdd;
   const year = start.getUTCFullYear() + Math.floor(totalMonths / 12);
   const month = ((totalMonths % 12) + 12) % 12;
-  const day = Math.min(startDay, utcDaysInMonth(year, month));
+  const day = Math.min(anniversaryAnchorDay, utcDaysInMonth(year, month));
   return new Date(
     Date.UTC(
       year,
@@ -56,15 +59,21 @@ const addUtcCalendarMonthsClamped = (start: Date, monthsToAdd: number): Date => 
   );
 };
 
+/** Day-of-month from the original contractual anniversary instant (preserved across months). */
+export const resolveContractAnniversaryAnchorDay = (anniversaryAnchor: Date): number =>
+  anniversaryAnchor.getUTCDate();
+
 export const addUtcBillingPeriodEnd = (
   billingPeriod: BillingPeriod,
   periodStart: Date,
+  anniversaryAnchorDay?: number,
 ): Date => {
+  const anchorDay = anniversaryAnchorDay ?? periodStart.getUTCDate();
   if (billingPeriod === "MONTHLY") {
-    return addUtcCalendarMonthsClamped(periodStart, 1);
+    return addUtcCalendarMonthsWithAnchorDay(periodStart, 1, anchorDay);
   }
   if (billingPeriod === "YEARLY") {
-    return addUtcCalendarMonthsClamped(periodStart, 12);
+    return addUtcCalendarMonthsWithAnchorDay(periodStart, 12, anchorDay);
   }
   throw new AppError(
     400,
@@ -77,8 +86,9 @@ export const assertContractBillingPeriodWindow = (
   billingPeriod: BillingPeriod,
   periodStart: Date,
   periodEnd: Date,
+  anniversaryAnchorDay?: number,
 ): void => {
-  const expectedEnd = addUtcBillingPeriodEnd(billingPeriod, periodStart);
+  const expectedEnd = addUtcBillingPeriodEnd(billingPeriod, periodStart, anniversaryAnchorDay);
   if (periodEnd.getTime() !== expectedEnd.getTime()) {
     throw new AppError(
       400,

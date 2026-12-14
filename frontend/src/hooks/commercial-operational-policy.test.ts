@@ -15,6 +15,13 @@ describe("deriveCommercialOperationalPolicy", () => {
     assert.equal(policy.allowExistingAttendanceCheckout, true);
   });
 
+  it("blocks operational writes for financial payment suspension", () => {
+    const policy = deriveCommercialOperationalPolicy("FINANCIAL_PAYMENT_SUSPENDED", true);
+    assert.equal(policy.financialPaymentSuspended, true);
+    assert.equal(policy.blockNewAttendance, true);
+    assert.match(policy.reason, /suspendido por mora/i);
+  });
+
   it("leaves historical, paid, exempt and active trial clients unrestricted in the UI", () => {
     for (const restriction of ["NONE", "TRIAL_LIMITS", null, undefined]) {
       const policy = deriveCommercialOperationalPolicy(restriction, true);

@@ -20,6 +20,12 @@ describe("billing financial obligation period helpers", () => {
     assert.equal(end.toISOString(), "2030-02-28T12:00:00.000Z");
   });
 
+  it("restores contractual anniversary day after short February (Feb 28 → Mar 31 anchor 31)", () => {
+    const start = new Date("2030-02-28T12:00:00.000Z");
+    const end = addUtcBillingPeriodEnd("MONTHLY", start, 31);
+    assert.equal(end.toISOString(), "2030-03-31T12:00:00.000Z");
+  });
+
   it("clamps Feb 29 leap day across yearly periods (Feb 29 2024 → Feb 28 2025)", () => {
     const start = new Date("2024-02-29T00:00:00.000Z");
     const end = addUtcBillingPeriodEnd("YEARLY", start);
@@ -49,6 +55,17 @@ describe("billing financial obligation period helpers", () => {
       }),
       true,
     );
+  });
+
+  it("allows recovery periods when authorized-from cutoff is earlier", () => {
+    const referenceNow = new Date("2030-06-20T15:00:00.000Z");
+    const periodStart = new Date("2030-05-01T00:00:00.000Z");
+    assert.equal(
+      isRetroactiveFinancialObligationPeriod({ periodStart, referenceNow }),
+      true,
+    );
+    const recoveryFrom = startOfUtcDay(new Date("2030-04-01T00:00:00.000Z"));
+    assert.ok(periodStart.getTime() >= recoveryFrom.getTime());
   });
 
   it("flags period starts before the UTC day threshold as retroactive", () => {

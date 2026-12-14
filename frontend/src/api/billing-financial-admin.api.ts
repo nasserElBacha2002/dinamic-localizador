@@ -8,6 +8,7 @@ import type {
   RegisterFinancialPaymentResult,
   RegisterFinancialReversalInput,
   RegisterFinancialReversalResult,
+  CompanyFinancialSuspensionHistory,
 } from "../types/billing-financial-admin";
 
 export async function listFinancialObligations(
@@ -71,6 +72,15 @@ export async function registerFinancialReversal(
   const { data } = await apiClient.post<{ data: RegisterFinancialReversalResult }>(
     `platform/billing/companies/${companyId}/financial-obligations/${obligationId}/payments/${paymentMovementId}/reversals`,
     input,
+  );
+  return data.data;
+}
+
+export async function getCompanyFinancialSuspensions(
+  companyId: string,
+): Promise<CompanyFinancialSuspensionHistory> {
+  const { data } = await apiClient.get<{ data: CompanyFinancialSuspensionHistory }>(
+    `platform/billing/companies/${companyId}/financial-suspensions`,
   );
   return data.data;
 }

@@ -217,6 +217,12 @@ billingCommercialRouter.get(
 );
 
 billingCommercialRouter.get(
+  "/companies/:companyId/financial-suspensions",
+  validate(companyIdParamsSchema, "params"),
+  asyncHandler(billingCommercialController.listCompanyFinancialSuspensions),
+);
+
+billingCommercialRouter.get(
   "/companies/:companyId/financial-obligations/:obligationId",
   validate(financialObligationParamsSchema, "params"),
   asyncHandler(billingCommercialController.getFinancialObligationDetail),

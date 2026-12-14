@@ -13,6 +13,7 @@ import { companyRegistrationRequestRepository } from "../../repositories/compani
 import { userRepository } from "../../repositories/identity/user.repository";
 import type { PublicCompanyRegistrationCheckoutInput } from "../../schemas/public-company-registration.schema";
 import { billingFinancialObligationService } from "../billing/billing-financial-obligation.service";
+import { billingFinancialNotificationService } from "../billing/billing-financial-notification.service";
 import { billingPolicyService } from "../billing/billing-policy.service";
 import { billingSubscriptionService } from "../billing/billing-subscription.service";
 import { publicCommercialOfferValidator } from "../../utils/billing/public-commercial-offer";
@@ -293,7 +294,7 @@ const activatePaidRegistration = async (input: {
       term: initialTerm,
       billingPeriod: input.validatedOffer.billingPeriod,
     });
-    await billingFinancialObligationService.generateFinancialObligation({
+    const obligationResult = await billingFinancialObligationService.generateFinancialObligation({
       companyId: provisioned.company.id,
       billingSubscriptionId: subscription.id,
       billingSubscriptionTermId: schedule.billingSubscriptionTermId,
@@ -304,6 +305,16 @@ const activatePaidRegistration = async (input: {
       createdByUserId: actorUserId,
       enlistedTransaction: input.transaction,
     });
+    if (!obligationResult.idempotentReplay) {
+      await billingFinancialNotificationService.enqueuePaidContractConfirmationInTransaction(
+        input.transaction,
+        {
+          companyId: provisioned.company.id,
+          obligation: obligationResult.obligation,
+          scheduledAt: effectiveFrom,
+        },
+      );
+    }
     initialObligationDueAt = schedule.dueAt;
   }
 

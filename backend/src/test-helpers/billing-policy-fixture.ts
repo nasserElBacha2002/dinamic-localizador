@@ -12,5 +12,7 @@ export const billingPolicyFixture = (
   operationalRestriction: "NONE",
   trialEndsAt: null,
   trialStartedAt: null,
+  financialSuspensionActive: false,
+  financialSuspensionStartedAt: null,
   ...overrides,
 });

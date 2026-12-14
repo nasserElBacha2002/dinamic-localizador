@@ -25,6 +25,7 @@ const OPERATIONAL_RESTRICTION_LABEL: Record<
   NONE: "Sin restricción",
   TRIAL_LIMITS: "Límites de prueba",
   TRIAL_EXPIRED_READ_ONLY: "Solo lectura (prueba vencida)",
+  FINANCIAL_PAYMENT_SUSPENDED: "Suspendido por mora de pago",
 };
 
 export function formatCommercialModality(modality: CommercialModality | undefined): string {

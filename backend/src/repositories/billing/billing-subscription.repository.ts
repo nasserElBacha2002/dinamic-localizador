@@ -402,6 +402,27 @@ export const billingSubscriptionRepository = {
     return mapRow(row);
   },
 
+  async listActiveSubscriptionsForRecurringBatch(input: {
+    limit: number;
+    afterSubscriptionId?: string | null;
+  }): Promise<BillingSubscription[]> {
+    const limit = Math.min(Math.max(input.limit, 1), 200);
+    const request = getPool().request().input("limit", sql.Int, limit);
+    const afterClause = input.afterSubscriptionId
+      ? (request.input("afterId", sql.UniqueIdentifier, input.afterSubscriptionId),
+        "AND id > @afterId")
+      : "";
+    const result = await request.query(`
+      SELECT TOP (@limit) *
+      FROM dbo.billing_subscriptions
+      WHERE subscription_status = N'ACTIVE'
+        AND ended_at IS NULL
+        ${afterClause}
+      ORDER BY id ASC
+    `);
+    return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
+  },
+
   async extendOpenSubscriptionEffectiveToInTransaction(
     transaction: sql.Transaction,
     subscriptionId: string,

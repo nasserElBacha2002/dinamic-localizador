@@ -1,6 +1,8 @@
 import { Alert, Button, Group, Stack, Tabs, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { getCompanyFinancialSuspensions } from "../../../api/billing-financial-admin.api";
 import { PlatformCompanyLookupAutocomplete } from "../../../components/lookups/PlatformCompanyLookupAutocomplete";
 import {
   DataTable,
@@ -117,6 +119,11 @@ export function CompanyCommercialPage() {
   const contractsQuery = useCompanyCommercialContracts(companyId, isPlatformAdmin);
   const policyQuery = useCompanyCommercialPolicy(companyId, isPlatformAdmin);
   const benefitsQuery = useCompanyCommercialBenefits(companyId, isPlatformAdmin);
+  const financialSuspensionsQuery = useQuery({
+    queryKey: ["platform-company-financial-suspensions", companyId],
+    queryFn: () => getCompanyFinancialSuspensions(companyId!),
+    enabled: Boolean(companyId) && isPlatformAdmin,
+  });
 
   const createAgreementMutation = useCreateNegotiatedAgreement();
   const modifyTermsMutation = useModifyContractualTerms();
@@ -510,6 +517,29 @@ export function CompanyCommercialPage() {
               </Text>
               <Text size="sm">Plan personalizado: {contracts.isCustomPlan ? "Sí" : "No"}</Text>
             </Stack>
+          </SectionCard>
+
+          <SectionCard title="Suspensiones financieras por mora">
+            {financialSuspensionsQuery.isLoading ? (
+              <LoadingState message="Cargando suspensiones..." />
+            ) : financialSuspensionsQuery.isError ? (
+              <ErrorState
+                title="Error al cargar suspensiones"
+                message={getApiErrorMessage(financialSuspensionsQuery.error)}
+              />
+            ) : (
+              <Stack gap="xs">
+                <Text size="sm">
+                  Activa: {financialSuspensionsQuery.data?.active ? "Sí" : "No"}
+                  {financialSuspensionsQuery.data?.active?.startedAt
+                    ? ` — desde ${formatDateTime(financialSuspensionsQuery.data.active.startedAt)}`
+                    : ""}
+                </Text>
+                <Text size="sm">
+                  Histórico: {financialSuspensionsQuery.data?.history.length ?? 0} registro(s)
+                </Text>
+              </Stack>
+            )}
           </SectionCard>
 
           <SectionCard

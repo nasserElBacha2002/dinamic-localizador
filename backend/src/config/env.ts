@@ -208,6 +208,55 @@ const envSchema = z
     BILLING_TRIAL_REMINDER_LEAD_DAYS: z.coerce.number().int().positive().max(14).default(3),
     /** When true, records delivery ledger without SMTP (safe for tests). */
     BILLING_TRIAL_REMINDER_DRY_RUN: z.stringbool().default(true),
+    /** DIN-634 Fase 4 — recurring financial obligations worker (default OFF). */
+    BILLING_FINANCIAL_RECURRING_OBLIGATION_WORKER_ENABLED: z.stringbool().default(false),
+    BILLING_FINANCIAL_RECURRING_OBLIGATION_WORKER_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(3_600_000),
+    BILLING_FINANCIAL_RECURRING_OBLIGATION_BATCH_SIZE: z.coerce.number().int().positive().max(200).default(25),
+    BILLING_FINANCIAL_RECURRING_OBLIGATION_MAX_PERIODS_PER_RUN: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(12)
+      .default(3),
+    BILLING_FINANCIAL_RECURRING_OBLIGATION_DRY_RUN: z.stringbool().default(true),
+    BILLING_FINANCIAL_RECURRING_OBLIGATION_RECOVERY_AUTHORIZED_FROM: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(10).max(40).optional(),
+    ),
+    /** DIN-634 Fase 4 — financial email notification worker (default OFF). */
+    BILLING_FINANCIAL_NOTIFICATION_WORKER_ENABLED: z.stringbool().default(false),
+    BILLING_FINANCIAL_NOTIFICATION_WORKER_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(300_000),
+    BILLING_FINANCIAL_NOTIFICATION_BATCH_SIZE: z.coerce.number().int().positive().max(200).default(20),
+    BILLING_FINANCIAL_NOTIFICATION_LEASE_MS: z.coerce.number().int().positive().default(120_000),
+    BILLING_FINANCIAL_NOTIFICATION_MAX_ATTEMPTS: z.coerce.number().int().positive().max(20).default(5),
+    BILLING_FINANCIAL_NOTIFICATION_RETRY_BASE_MS: z.coerce.number().int().positive().default(30_000),
+    BILLING_FINANCIAL_NOTIFICATION_DRY_RUN: z.stringbool().default(true),
+    BILLING_FINANCIAL_DUE_REMINDER_LEAD_DAYS: z.coerce.number().int().positive().max(30).default(3),
+    /** DIN-634 Fase 5 — financial delinquency suspension worker (default OFF). */
+    BILLING_FINANCIAL_SUSPENSION_WORKER_ENABLED: z.stringbool().default(false),
+    BILLING_FINANCIAL_SUSPENSION_WORKER_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(3_600_000),
+    BILLING_FINANCIAL_SUSPENSION_BATCH_SIZE: z.coerce.number().int().positive().max(200).default(25),
+    BILLING_FINANCIAL_SUSPENSION_DRY_RUN: z.stringbool().default(true),
+    BILLING_FINANCIAL_SUSPENSION_ENFORCEMENT_ENABLED: z.stringbool().default(false),
+    BILLING_FINANCIAL_SUSPENSION_GRACE_DAYS: z.coerce.number().int().nonnegative().max(60).default(5),
+    BILLING_FINANCIAL_SUSPENSION_PROXIMITY_LEAD_DAYS: z.coerce
+      .number()
+      .int()
+      .nonnegative()
+      .max(30)
+      .default(1),
     /** Google Cloud Storage — absence attachments (optional until feature enabled). */
     GCS_PROJECT_ID: z.string().min(1).optional(),
     GCS_BUCKET_NAME: z.string().min(1).optional(),

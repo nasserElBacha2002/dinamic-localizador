@@ -33,4 +33,6 @@ export interface CompanyBillingPolicy {
   operationalRestriction: CommercialOperationalRestriction;
   trialEndsAt: string | null;
   trialStartedAt: string | null;
+  financialSuspensionActive: boolean;
+  financialSuspensionStartedAt: string | null;
 }

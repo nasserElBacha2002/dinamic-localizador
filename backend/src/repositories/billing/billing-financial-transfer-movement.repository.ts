@@ -65,6 +65,23 @@ export const billingFinancialTransferMovementRepository = {
     return row ? mapRow(row) : null;
   },
 
+  async findByIdForCompany(
+    companyId: string,
+    movementId: string,
+  ): Promise<BillingFinancialTransferMovement | null> {
+    const result = await getPool()
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("movementId", sql.UniqueIdentifier, movementId)
+      .query(`
+        ${MOVEMENT_SELECT}
+        FROM dbo.billing_financial_transfer_movements
+        WHERE company_id = @companyId AND id = @movementId
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
   async findByIdForCompanyInTransaction(
     transaction: sql.Transaction,
     companyId: string,

@@ -33,10 +33,30 @@ export interface CompanyBillingPolicy {
   enforceSeatLimit: boolean;
   allowCommercialSuspension: boolean;
   commercialModality?: CommercialModality;
-  operationalRestriction?: "NONE" | "TRIAL_LIMITS" | "TRIAL_EXPIRED_READ_ONLY";
+  operationalRestriction?:
+    | "NONE"
+    | "TRIAL_LIMITS"
+    | "TRIAL_EXPIRED_READ_ONLY"
+    | "FINANCIAL_PAYMENT_SUSPENDED";
   trialEndsAt?: string | null;
   trialStartedAt?: string | null;
+  financialSuspensionActive?: boolean;
+  financialSuspensionStartedAt?: string | null;
 }
+
+export type FinancialSuspensionPublicView = {
+  active: boolean;
+  startedAt: string | null;
+};
+
+export type FinancialSuspensionDetailedView = FinancialSuspensionPublicView & {
+  obligations: Array<{
+    obligationId: string;
+    pendingBalance: string;
+    currency: string;
+    dueAt: string;
+  }>;
+};
 
 export interface BillingSubscription {
   id: string;
@@ -297,4 +317,6 @@ export interface CompanyCommercialWorkspace {
   locationsUsed?: number | null;
   contactHref?: string | null;
   financialDebtAlert?: CompanyFinancialDebtAlert | null;
+  financialSuspensionPublic?: FinancialSuspensionPublicView | null;
+  financialSuspensionView?: FinancialSuspensionDetailedView | null;
 }

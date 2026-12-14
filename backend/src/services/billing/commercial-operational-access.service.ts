@@ -7,6 +7,9 @@ const codeForRestriction = (restriction: CommercialOperationalRestriction): stri
   if (restriction === "TRIAL_EXPIRED_READ_ONLY") {
     return "COMMERCIAL_TRIAL_EXPIRED";
   }
+  if (restriction === "FINANCIAL_PAYMENT_SUSPENDED") {
+    return "COMMERCIAL_FINANCIAL_SUSPENDED";
+  }
   return "COMMERCIAL_TRIAL_RESTRICTED";
 };
 
@@ -30,6 +33,9 @@ const assertOperationalAllowed = async (
   assertOperationalAllowedForPolicy(policy, actionCode, message);
 };
 
+const financialSuspensionMessage = (base: string): string =>
+  `${base} Regularizá el pago pendiente para recuperar el acceso operativo.`;
+
 export const commercialOperationalAccessService = {
   assertOperationalAllowedForPolicy,
 
@@ -41,7 +47,9 @@ export const commercialOperationalAccessService = {
     assertOperationalAllowedForPolicy(
       policy,
       "EMPLOYEE_MUTATION",
-      "No podés dar de alta o reactivar colaboradores con la prueba vencida.",
+      policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED"
+        ? financialSuspensionMessage("No podés dar de alta o reactivar colaboradores con el servicio suspendido por mora.")
+        : "No podés dar de alta o reactivar colaboradores con la prueba vencida.",
     );
   },
 
@@ -53,26 +61,36 @@ export const commercialOperationalAccessService = {
     assertOperationalAllowedForPolicy(
       policy,
       "NEW_OPERATION",
-      "Tu período de prueba venció. Solo podés consultar información histórica.",
+      policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED"
+        ? financialSuspensionMessage("No podés crear nuevas operaciones con el servicio suspendido por mora.")
+        : "Tu período de prueba venció. Solo podés consultar información histórica.",
     );
   },
 
   async assertCanCreateOperation(companyId: string): Promise<void> {
-    await assertOperationalAllowed(
-      companyId,
-      "NEW_OPERATION",
-      "Tu período de prueba venció. Solo podés consultar información histórica.",
-    );
+    const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    const message =
+      policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED"
+        ? financialSuspensionMessage("No podés crear nuevas operaciones con el servicio suspendido por mora.")
+        : "Tu período de prueba venció. Solo podés consultar información histórica.";
+    assertOperationalAllowedForPolicy(policy, "NEW_OPERATION", message);
   },
 
   async assertCanStartAttendance(companyId: string, occurredAt?: Date): Promise<void> {
     const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
+    void occurredAt;
     if (policy.operationalRestriction === "TRIAL_EXPIRED_READ_ONLY") {
-      void occurredAt;
       throw new AppError(
         403,
         "COMMERCIAL_TRIAL_EXPIRED_NEW_ATTENDANCE",
         "No podés iniciar nuevas asistencias con la prueba vencida.",
+      );
+    }
+    if (policy.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED") {
+      throw new AppError(
+        403,
+        "COMMERCIAL_FINANCIAL_SUSPENDED_NEW_ATTENDANCE",
+        financialSuspensionMessage("No podés iniciar nuevas asistencias con el servicio suspendido por mora."),
       );
     }
     assertOperationalAllowedForPolicy(
@@ -87,30 +105,62 @@ export const commercialOperationalAccessService = {
     existing: { receivedAt: string | null } | null,
   ): Promise<void> {
     const policy = await billingPolicyService.getCompanyBillingPolicy(companyId);
-    if (policy.operationalRestriction !== "TRIAL_EXPIRED_READ_ONLY") {
+    if (policy.operationalRestriction === "TRIAL_EXPIRED_READ_ONLY") {
+      if (!existing?.receivedAt) {
+        throw new AppError(
+          403,
+          "COMMERCIAL_TRIAL_EXPIRED_NEW_ATTENDANCE",
+          "No podés registrar salidas sin una llegada válida con la prueba vencida.",
+        );
+      }
+
+      const trialEndsAt =
+        policy.trialEndsAt != null ? new Date(policy.trialEndsAt) : null;
+      const receivedAt = new Date(existing.receivedAt);
+      if (
+        Number.isNaN(receivedAt.getTime()) ||
+        !trialEndsAt ||
+        Number.isNaN(trialEndsAt.getTime()) ||
+        receivedAt.getTime() > trialEndsAt.getTime()
+      ) {
+        throw new AppError(
+          403,
+          "COMMERCIAL_TRIAL_EXPIRED_CHECKOUT",
+          "No podés cerrar asistencias que no comenzaron válidamente antes del vencimiento de la prueba.",
+        );
+      }
       return;
     }
+
+    if (policy.operationalRestriction !== "FINANCIAL_PAYMENT_SUSPENDED") {
+      return;
+    }
+
     if (!existing?.receivedAt) {
       throw new AppError(
         403,
-        "COMMERCIAL_TRIAL_EXPIRED_NEW_ATTENDANCE",
-        "No podés registrar salidas sin una llegada válida con la prueba vencida.",
+        "COMMERCIAL_FINANCIAL_SUSPENDED_NEW_ATTENDANCE",
+        financialSuspensionMessage("No podés registrar salidas sin una llegada válida con el servicio suspendido."),
       );
     }
 
-    const trialEndsAt =
-      policy.trialEndsAt != null ? new Date(policy.trialEndsAt) : null;
+    const suspensionStartedAt =
+      policy.financialSuspensionStartedAt != null
+        ? new Date(policy.financialSuspensionStartedAt)
+        : null;
     const receivedAt = new Date(existing.receivedAt);
     if (
       Number.isNaN(receivedAt.getTime()) ||
-      !trialEndsAt ||
-      Number.isNaN(trialEndsAt.getTime()) ||
-      receivedAt.getTime() > trialEndsAt.getTime()
+      !suspensionStartedAt ||
+      Number.isNaN(suspensionStartedAt.getTime()) ||
+      receivedAt.getTime() > suspensionStartedAt.getTime()
     ) {
       throw new AppError(
         403,
-        "COMMERCIAL_TRIAL_EXPIRED_CHECKOUT",
-        "No podés cerrar asistencias que no comenzaron válidamente antes del vencimiento de la prueba.",
+        "COMMERCIAL_FINANCIAL_SUSPENDED_CHECKOUT",
+        financialSuspensionMessage(
+          "No podés cerrar asistencias que no comenzaron antes de la suspensión por mora.",
+        ),
       );
     }
   },

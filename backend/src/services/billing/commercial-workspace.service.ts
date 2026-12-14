@@ -7,6 +7,11 @@ import { billingPolicyService } from "./billing-policy.service";
 import { billingFinancialClientService } from "./billing-financial-client.service";
 import { systemLogger } from "../../utils/system-logs/logger";
 import type { CompanyFinancialDebtAlert } from "../../types/billing-financial-client";
+import type {
+  FinancialSuspensionDetailedView,
+  FinancialSuspensionPublicView,
+} from "../../types/billing-financial-suspension";
+import { billingFinancialSuspensionService } from "./billing-financial-suspension.service";
 import sql from "mssql";
 
 export type CompanyCommercialWorkspace = {
@@ -21,6 +26,8 @@ export type CompanyCommercialWorkspace = {
   locationsUsed: number | null;
   contactHref: string | null;
   financialDebtAlert?: CompanyFinancialDebtAlert | null;
+  financialSuspensionPublic?: FinancialSuspensionPublicView | null;
+  financialSuspensionView?: FinancialSuspensionDetailedView | null;
 };
 
 const computeTrialDaysRemaining = (trialEndsAt: string | null): number | null => {
@@ -37,7 +44,10 @@ const computeTrialDaysRemaining = (trialEndsAt: string | null): number | null =>
 export const commercialWorkspaceService = {
   async getCompanyCommercialWorkspace(
     companyId: string,
-    options?: { includeFinancialDebtAlert?: boolean },
+    options?: {
+      includeFinancialDebtAlert?: boolean;
+      includeFinancialSuspensionAmounts?: boolean;
+    },
   ): Promise<CompanyCommercialWorkspace> {
     const billingPolicy = await billingPolicyService.getCompanyBillingPolicy(companyId);
     const trialEndsAt = billingPolicy.trialEndsAt;
@@ -92,6 +102,27 @@ export const commercialWorkspaceService = {
         });
         workspace.financialDebtAlert = null;
       }
+    }
+
+    try {
+      const suspensionHistory =
+        await billingFinancialSuspensionService.listCompanySuspensionHistory(companyId);
+      workspace.financialSuspensionPublic = billingFinancialSuspensionService.buildPublicView(
+        suspensionHistory.active,
+      );
+      workspace.financialSuspensionView = options?.includeFinancialSuspensionAmounts
+        ? billingFinancialSuspensionService.buildDetailedView(suspensionHistory.active)
+        : null;
+    } catch (error) {
+      systemLogger.warn({
+        module: "commercial-workspace",
+        message: "No se pudo resolver el estado de suspensión financiera.",
+        event: "commercial-workspace.financial-suspension-failed",
+        companyId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      workspace.financialSuspensionPublic = null;
+      workspace.financialSuspensionView = null;
     }
 
     return workspace;

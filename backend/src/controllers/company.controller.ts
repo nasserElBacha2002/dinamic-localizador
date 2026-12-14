@@ -187,8 +187,11 @@ export const companyController = {
   async getCommercialWorkspace(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
     const includeFinancialDebtAlert = req.permissions?.has("company:settings:update") ?? false;
+    const includeFinancialSuspensionAmounts =
+      req.permissions?.has("company:settings:update") ?? false;
     const data = await commercialWorkspaceService.getCompanyCommercialWorkspace(companyId, {
       includeFinancialDebtAlert,
+      includeFinancialSuspensionAmounts,
     });
     res.status(200).json({ data });
   },

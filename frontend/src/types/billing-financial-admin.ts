@@ -1,5 +1,33 @@
 import type { BillingSubscriptionTerm } from "./billing-company-commercial";
 
+export type BillingFinancialSuspensionObligationSnapshot = {
+  suspensionId: string;
+  companyId: string;
+  obligationId: string;
+  snapshotPendingBalance: string;
+  snapshotCurrency: string;
+  snapshotDueAt: string;
+};
+
+export type BillingFinancialSuspensionRecord = {
+  id: string;
+  companyId: string;
+  suspensionCause: "AUTOMATIC_DELINQUENCY";
+  origin: "AUTOMATIC_SYSTEM" | "ADMIN_MANUAL";
+  startedAt: string;
+  resolvedAt: string | null;
+  resolutionCause: "AUTOMATIC_DEBT_CLEARED" | "ADMIN_MANUAL" | null;
+  adminActorUserId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  obligations: BillingFinancialSuspensionObligationSnapshot[];
+};
+
+export type CompanyFinancialSuspensionHistory = {
+  active: BillingFinancialSuspensionRecord | null;
+  history: BillingFinancialSuspensionRecord[];
+};
+
 export type BillingFinancialObligationStatus = "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
 
 export type BillingFinancialObligation = {

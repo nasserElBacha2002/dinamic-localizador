@@ -27,6 +27,8 @@ import {
   doContractPeriodsOverlap,
   isRetroactiveFinancialObligationPeriod,
   parseContractInstant,
+  resolveContractAnniversaryAnchorDay,
+  startOfUtcDay,
 } from "../../utils/billing/billing-financial-obligation-period";
 import {
   assertCommercialEligibilityForFinancialObligation,
@@ -36,6 +38,8 @@ import {
 import { isDecimalString } from "../../utils/money-decimal";
 import { acquireTransactionAppLock, billingSubscriptionCompanyLockResource } from "../../utils/sql-app-lock";
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
+import { resolveRecurringRecoveryAuthorizedFrom } from "../../utils/billing/billing-financial-recurring-recovery-config";
+import { resolveContractAnniversaryInstant } from "../../utils/billing/billing-financial-recurring-obligation-schedule";
 import { billingPolicyService } from "./billing-policy.service";
 
 const OPEN_STATUSES = new Set<string>(BILLING_SUBSCRIPTION_OPEN_STATUSES);
@@ -246,6 +250,61 @@ export const billingFinancialObligationService = {
         input.billingSubscriptionTermId,
       );
 
+      const subscriptionTerms = await billingSubscriptionTermRepository.listBySubscriptionId(
+        input.billingSubscriptionId,
+        transaction,
+      );
+      const anniversaryInstant = resolveContractAnniversaryInstant(
+        subscriptionTerms,
+        subscription,
+      );
+      if (!anniversaryInstant) {
+        throw new AppError(
+          409,
+          "BILLING_FINANCIAL_ANNIVERSARY_UNRESOLVED",
+          "No se pudo determinar el aniversario contractual.",
+        );
+      }
+      const derivedAnchorDay = resolveContractAnniversaryAnchorDay(anniversaryInstant);
+      if (
+        input.contractAnniversaryAnchorDay != null &&
+        input.contractAnniversaryAnchorDay !== derivedAnchorDay
+      ) {
+        throw new AppError(
+          403,
+          "BILLING_FINANCIAL_ANNIVERSARY_OVERRIDE_DENIED",
+          "El aniversario contractual no puede sobrescribirse desde el llamador.",
+        );
+      }
+
+      const envRecovery =
+        input.generationChannel === "RECURRING_AUTOMATIC"
+          ? resolveRecurringRecoveryAuthorizedFrom()
+          : undefined;
+      if (
+        input.recurringRecoveryAuthorizedFrom != null &&
+        input.generationChannel !== "RECURRING_AUTOMATIC"
+      ) {
+        throw new AppError(
+          403,
+          "BILLING_FINANCIAL_RECOVERY_NOT_ALLOWED",
+          "La recuperación retroactiva solo aplica al worker recurrente interno.",
+        );
+      }
+      if (input.generationChannel === "RECURRING_AUTOMATIC") {
+        const callerRecoveryMs = input.recurringRecoveryAuthorizedFrom
+          ? startOfUtcDay(parseContractInstant(input.recurringRecoveryAuthorizedFrom)).getTime()
+          : null;
+        const envRecoveryMs = envRecovery ? envRecovery.getTime() : null;
+        if (callerRecoveryMs !== envRecoveryMs) {
+          throw new AppError(
+            403,
+            "BILLING_FINANCIAL_RECOVERY_OVERRIDE_DENIED",
+            "El corte de recuperación no coincide con la configuración autorizada.",
+          );
+        }
+      }
+
       const obligationsForSubscription =
         await billingFinancialObligationRepository.listBySubscriptionForUpdate(
           transaction,
@@ -259,11 +318,14 @@ export const billingFinancialObligationService = {
           referenceNow,
         })
       ) {
-        throw new AppError(
-          400,
-          "BILLING_FINANCIAL_RETROACTIVE_PERIOD",
-          "No se genera deuda retroactiva sin autorización explícita.",
-        );
+        const recoveryFrom = envRecovery ? startOfUtcDay(envRecovery) : null;
+        if (!recoveryFrom || periodStart.getTime() < recoveryFrom.getTime()) {
+          throw new AppError(
+            400,
+            "BILLING_FINANCIAL_RETROACTIVE_PERIOD",
+            "No se genera deuda retroactiva sin autorización explícita.",
+          );
+        }
       }
 
       if (term.cancelledAt != null) {
@@ -274,7 +336,12 @@ export const billingFinancialObligationService = {
         );
       }
 
-      assertContractBillingPeriodWindow(term.billingPeriod, periodStart, periodEnd);
+      assertContractBillingPeriodWindow(
+        term.billingPeriod,
+        periodStart,
+        periodEnd,
+        derivedAnchorDay,
+      );
 
       if (!isTermFinanciallyBillable(term)) {
         if (term.contractKind == null) {

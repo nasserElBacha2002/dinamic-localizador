@@ -38,6 +38,8 @@ import {
   type FinancialReversalFingerprint,
 } from "../../utils/billing/billing-financial-transfer-idempotency";
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
+import { billingFinancialNotificationService } from "./billing-financial-notification.service";
+import { billingFinancialSuspensionService } from "./billing-financial-suspension.service";
 
 const movementLockTimeout = (message: string) =>
   new AppError(409, "BILLING_FINANCIAL_MOVEMENT_LOCK_TIMEOUT", message);
@@ -163,7 +165,7 @@ export const billingFinancialTransferService = {
                 "La clave de idempotencia ya fue usada con datos distintos.",
               );
             }
-            return { kind: "replay" as const, movement: existing };
+            return { kind: "replay" as const, movement: existing, obligation };
           }
 
           if (obligation.snapshotCurrency.trim().toUpperCase() !== currency) {
@@ -212,7 +214,7 @@ export const billingFinancialTransferService = {
                 recordedByUserId: input.recordedByUserId,
               },
             );
-            return { kind: "inserted" as const, movement: inserted };
+            return { kind: "inserted" as const, movement: inserted, obligation };
           } catch (error) {
             const mapped = mapDuplicateMovement(error);
             if (mapped?.code === "BILLING_FINANCIAL_MOVEMENT_IDEMPOTENCY_CONFLICT") {
@@ -223,7 +225,7 @@ export const billingFinancialTransferService = {
                   input.idempotencyKey.trim(),
                 );
               if (raced && paymentMatchesFingerprint(raced, fingerprint)) {
-                return { kind: "replay" as const, movement: raced };
+                return { kind: "replay" as const, movement: raced, obligation };
               }
               throw new AppError(
                 409,
@@ -238,6 +240,19 @@ export const billingFinancialTransferService = {
           }
         },
       );
+
+      if (result.kind === "inserted") {
+        await billingFinancialNotificationService.enqueuePaymentMovementInTransaction(transaction, {
+          obligation: result.obligation,
+          movement: result.movement,
+          referenceNow,
+        });
+        await billingFinancialSuspensionService.reevaluateCompanyInTransaction(transaction, {
+          companyId: input.companyId,
+          referenceNow,
+          source: "payment",
+        });
+      }
 
       if (ownsTransaction) {
         await transaction.commit();
@@ -295,7 +310,7 @@ export const billingFinancialTransferService = {
           billingFinancialObligationId: input.billingFinancialObligationId,
           lockTimeoutError: movementLockTimeout("No se pudo registrar la reversión. Reintentá."),
         },
-        async () => {
+        async (scope) => {
           const existing =
             await billingFinancialTransferMovementRepository.findByCompanyIdempotencyKeyInTransaction(
               transaction,
@@ -310,7 +325,7 @@ export const billingFinancialTransferService = {
                 "La clave de idempotencia ya fue usada con datos distintos.",
               );
             }
-            return { kind: "replay" as const, movement: existing };
+            return { kind: "replay" as const, movement: existing, obligation: scope.obligation };
           }
 
           const payment =
@@ -370,7 +385,7 @@ export const billingFinancialTransferService = {
                 recordedByUserId: input.recordedByUserId,
               },
             );
-            return { kind: "inserted" as const, movement: inserted };
+            return { kind: "inserted" as const, movement: inserted, obligation: scope.obligation };
           } catch (error) {
             const mapped = mapDuplicateMovement(error);
             if (mapped?.code === "BILLING_FINANCIAL_MOVEMENT_IDEMPOTENCY_CONFLICT") {
@@ -381,7 +396,7 @@ export const billingFinancialTransferService = {
                   input.idempotencyKey.trim(),
                 );
               if (raced && reversalMatchesFingerprint(raced, fingerprint)) {
-                return { kind: "replay" as const, movement: raced };
+                return { kind: "replay" as const, movement: raced, obligation: scope.obligation };
               }
               throw new AppError(
                 409,
@@ -396,6 +411,19 @@ export const billingFinancialTransferService = {
           }
         },
       );
+
+      if (result.kind === "inserted") {
+        await billingFinancialNotificationService.enqueueReversalInTransaction(transaction, {
+          obligation: result.obligation,
+          reversalMovement: result.movement,
+          referenceNow,
+        });
+        await billingFinancialSuspensionService.reevaluateCompanyInTransaction(transaction, {
+          companyId: input.companyId,
+          referenceNow,
+          source: "payment",
+        });
+      }
 
       if (ownsTransaction) {
         await transaction.commit();

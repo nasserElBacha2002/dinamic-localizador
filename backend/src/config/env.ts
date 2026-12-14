@@ -153,6 +153,31 @@ const envSchema = z
     ),
     /** Enables simulated checkout for public company registration (never active in production). */
     PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: z.stringbool().default(false),
+    /**
+     * Enables real public registration checkout by bank transfer (independent of simulation flag).
+     * Requires BILLING_FINANCIAL_BANK_ACCOUNTS_JSON with an account per contracted currency.
+     */
+    PUBLIC_COMMERCIAL_BANK_TRANSFER_ENABLED: z.stringbool().default(false),
+    /** Calendar days after contract period start for the first financial obligation due date (bank transfer). */
+    BILLING_FINANCIAL_INITIAL_OBLIGATION_DUE_CALENDAR_DAYS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(90)
+      .default(7),
+  /** JSON array of bank accounts by currency; see backend/.env.example */
+    BILLING_FINANCIAL_BANK_ACCOUNTS_JSON: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(2).optional(),
+    ),
+    PUBLIC_COMMERCIAL_REGISTRATION_TERMS_TEXT: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z
+        .string()
+        .trim()
+        .min(1)
+        .optional(),
+    ),
     /** Optional actor for public registration provisioning (otherwise first active platform admin). */
     PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
     /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */

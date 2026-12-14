@@ -276,6 +276,15 @@ export interface CommercialOnboardingResult {
   billingPolicy: CompanyBillingPolicy;
 }
 
+export type CompanyFinancialDebtAlert = {
+  obligationId: string;
+  pendingBalance: string;
+  currency: string;
+  dueAt: string;
+  status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
+  isOverdue: boolean;
+};
+
 export interface CompanyCommercialWorkspace {
   companyId: string;
   billingPolicy: CompanyBillingPolicy;
@@ -287,4 +296,5 @@ export interface CompanyCommercialWorkspace {
   locationLimit?: number | null;
   locationsUsed?: number | null;
   contactHref?: string | null;
+  financialDebtAlert?: CompanyFinancialDebtAlert | null;
 }

@@ -75,8 +75,29 @@ export interface PublicCompanyRegistrationCheckoutResult {
   ownerEmailMasked?: string;
   pendingSteps?: string[];
   emailVerificationSent?: boolean;
+  initialObligationDueAt?: string;
+}
+
+export interface BillingFinancialBankInstructions {
+  currency: string;
+  holderName: string;
+  bankName: string;
+  accountType: string;
+  accountNumber: string;
+  alias: string | null;
+  additionalInstructions: string | null;
 }
 
 export interface PublicCheckoutSimulationCapabilities {
   enabled: boolean;
+  checkoutEnabled: boolean;
+  simulationEnabled: boolean;
+  bankTransferEnabled: boolean;
+  paymentModality: "SIMULATION" | "BANK_TRANSFER" | "DISABLED";
+  bankInstructions: BillingFinancialBankInstructions[] | null;
+  registrationTermsText: string;
+  registrationTermsFingerprint: string;
+  initialObligationDueCalendarDays: number;
 }
+
+export type PublicRegistrationCheckoutChannel = "CHECKOUT_SIMULATION" | "BANK_TRANSFER";

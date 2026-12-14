@@ -1,20 +1,35 @@
 import sql from "mssql";
 import { ALL_COMPANY_MODULE_KEYS } from "../../constants/company-modules";
+import { billingFinancialBankTransferConfig } from "../../config/billing-financial-bank-transfer";
 import { env } from "../../config/env";
 import { publicCommercialCheckoutConfig } from "../../config/public-commercial-checkout";
 import type { SimulatedCheckoutOutcome } from "../../constants/public-commercial-checkout";
+import type { PublicRegistrationCheckoutChannel } from "../../constants/public-registration-checkout-channel";
+import type { CompanyRegistrationFlow } from "../../types/company-registration-request";
 import { getPool } from "../../database/connection";
 import { AppError } from "../../errors/app-error";
 import { companyRepository } from "../../repositories/companies/company.repository";
 import { companyRegistrationRequestRepository } from "../../repositories/companies/company-registration-request.repository";
 import { userRepository } from "../../repositories/identity/user.repository";
 import type { PublicCompanyRegistrationCheckoutInput } from "../../schemas/public-company-registration.schema";
+import { billingFinancialObligationService } from "../billing/billing-financial-obligation.service";
+import { billingPolicyService } from "../billing/billing-policy.service";
 import { billingSubscriptionService } from "../billing/billing-subscription.service";
 import { publicCommercialOfferValidator } from "../../utils/billing/public-commercial-offer";
 import { assertConfirmedCommercialReviewMatches } from "../../utils/companies/public-registration-offer-confirmation";
 import {
-  computePublicRegistrationDigestFromConfirmedReview,
+  buildRegistrationInitialObligationSchedule,
+  shouldGenerateRegistrationInitialObligation,
+} from "../../utils/companies/public-registration-initial-obligation";
+import {
+  computePublicRegistrationDigestCandidatesFromConfirmedReview,
 } from "../../utils/companies/public-registration-idempotency";
+import {
+  parseRegistrationCommercialSnapshot,
+  readInitialObligationDueAtFromRequest,
+} from "../../utils/companies/public-registration-request-snapshot";
+import { assertIncomingRegistrationMatchesStoredConditions } from "../../utils/companies/public-registration-replay-conditions";
+import { quantizeToSqlDecimal18_6 } from "../../utils/billing/commercial-benefit-decimal";
 import { hashPassword, normalizeEmail } from "../../utils/password";
 import { assertPasswordPolicy } from "../../utils/password-policy";
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
@@ -35,6 +50,7 @@ export type PublicCompanyRegistrationCheckoutResult = {
   ownerEmailMasked?: string;
   pendingSteps?: string[];
   emailVerificationSent?: boolean;
+  initialObligationDueAt?: string;
 };
 
 type InFlightEntry = {
@@ -57,7 +73,10 @@ const activatedPendingSteps = [
   "Iniciá sesión con el email y la contraseña que elegiste al registrarte.",
 ];
 
-const statusMessage = (outcome: SimulatedCheckoutOutcome, companyName: string): string => {
+const simulationStatusMessage = (
+  outcome: SimulatedCheckoutOutcome,
+  companyName: string,
+): string => {
   if (outcome === "APPROVED") {
     return `Activamos ${companyName}. Confirmá tu correo para habilitar el acceso e iniciar sesión.`;
   }
@@ -67,36 +86,58 @@ const statusMessage = (outcome: SimulatedCheckoutOutcome, companyName: string): 
   return "La compra simulada fue cancelada. No se creó ninguna empresa.";
 };
 
-const toReplayResponse = (row: Awaited<ReturnType<typeof companyRegistrationRequestRepository.findByIdempotencyKey>>): PublicCompanyRegistrationCheckoutResult => {
+const bankTransferActivatedMessage = (companyName: string): string =>
+  `Activamos ${companyName}. Confirmá tu correo para habilitar el acceso. Recordá abonar por transferencia dentro del plazo indicado.`;
+
+const resolveRegistrationFlow = (channel: PublicRegistrationCheckoutChannel): CompanyRegistrationFlow =>
+  channel === "BANK_TRANSFER" ? "CHECKOUT_BANK_TRANSFER" : "CHECKOUT_SIMULATION";
+
+const resolveServerCheckoutChannel = (): PublicRegistrationCheckoutChannel => {
+  const modality = publicCommercialCheckoutConfig.resolvePaymentModality();
+  if (modality === "SIMULATION") {
+    return "CHECKOUT_SIMULATION";
+  }
+  if (modality === "BANK_TRANSFER") {
+    return "BANK_TRANSFER";
+  }
+  throw new AppError(
+    503,
+    "PUBLIC_CHECKOUT_DISABLED",
+    "El checkout público no está disponible en este entorno.",
+  );
+};
+
+const toReplayResponse = (
+  row: Awaited<ReturnType<typeof companyRegistrationRequestRepository.findByIdempotencyKey>>,
+): PublicCompanyRegistrationCheckoutResult => {
   if (!row) {
     throw new AppError(500, "PUBLIC_REGISTRATION_REPLAY_MISSING", "No se pudo recuperar el resultado del registro.");
   }
-  const outcome = row.simulationOutcome ?? "REJECTED";
+  const activated = row.status === "ACTIVATED";
+  if (activated) {
+    return {
+      requestId: row.id,
+      status: "ACTIVATED",
+      message:
+        row.registrationFlow === "CHECKOUT_BANK_TRANSFER"
+          ? bankTransferActivatedMessage(row.companyName)
+          : simulationStatusMessage(row.simulationOutcome ?? "APPROVED", row.companyName),
+      companyId: row.companyId ?? undefined,
+      ownerEmailMasked: maskEmail(row.ownerEmailNormalized),
+      pendingSteps: activatedPendingSteps,
+      initialObligationDueAt: readInitialObligationDueAtFromRequest(row),
+    };
+  }
   const status =
-    row.status === "ACTIVATED"
-      ? "ACTIVATED"
-      : row.status === "CANCELLED"
-        ? "CANCELLED"
-        : "REJECTED";
-  const activated = status === "ACTIVATED";
+    row.status === "CANCELLED"
+      ? "CANCELLED"
+      : "REJECTED";
+  const outcome = row.simulationOutcome ?? "REJECTED";
   return {
     requestId: row.id,
     status,
-    message: statusMessage(outcome === "APPROVED" ? "APPROVED" : outcome, row.companyName),
-    companyId: row.companyId ?? undefined,
-    ownerEmailMasked: activated ? maskEmail(row.ownerEmailNormalized) : undefined,
-    pendingSteps: activated ? activatedPendingSteps : undefined,
+    message: simulationStatusMessage(outcome === "APPROVED" ? "APPROVED" : outcome, row.companyName),
   };
-};
-
-const assertSimulationEnabled = (): void => {
-  if (!publicCommercialCheckoutConfig.isSimulationEnabled()) {
-    throw new AppError(
-      503,
-      "PUBLIC_CHECKOUT_SIMULATION_DISABLED",
-      "El checkout público no está disponible en este entorno.",
-    );
-  }
 };
 
 const assertNotPlatformPrivilegeEscalation = async (email: string): Promise<void> => {
@@ -132,14 +173,29 @@ const resolveRegistrationActorUserId = async (): Promise<string> => {
   return platformAdmin.id;
 };
 
+const resolveStoredIdempotentReplay = (
+  existing: Awaited<ReturnType<typeof companyRegistrationRequestRepository.findByIdempotencyKey>>,
+  input: PublicCompanyRegistrationCheckoutInput,
+): PublicCompanyRegistrationCheckoutResult => {
+  if (!existing) {
+    throw new AppError(500, "PUBLIC_REGISTRATION_REPLAY_MISSING", "No se pudo recuperar el resultado del registro.");
+  }
+  assertIncomingRegistrationMatchesStoredConditions(existing, input);
+  return toReplayResponse(existing);
+};
+
 const assertIdempotencyReplay = (
   existing: Awaited<ReturnType<typeof companyRegistrationRequestRepository.findByIdempotencyKey>>,
-  digest: string,
+  digestCandidates: string[],
+  input?: PublicCompanyRegistrationCheckoutInput,
 ): PublicCompanyRegistrationCheckoutResult | null => {
   if (!existing) {
     return null;
   }
-  if (existing.requestDigest !== digest) {
+  if (input) {
+    return resolveStoredIdempotentReplay(existing, input);
+  }
+  if (!digestCandidates.includes(existing.requestDigest)) {
     throw new AppError(
       409,
       "PUBLIC_REGISTRATION_IDEMPOTENCY_CONFLICT",
@@ -149,19 +205,161 @@ const assertIdempotencyReplay = (
   return toReplayResponse(existing);
 };
 
+const activatePaidRegistration = async (input: {
+  transaction: sql.Transaction;
+  companyName: string;
+  defaultTimezone: string;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPassword: string;
+  validatedOffer: Awaited<ReturnType<typeof publicCommercialOfferValidator.validatePublicCommercialOfferSelection>>;
+  snapshot: string;
+  idempotencyKey: string;
+  requestDigest: string;
+  registrationFlow: CompanyRegistrationFlow;
+  simulationOutcome: SimulatedCheckoutOutcome | null;
+  generateInitialFinancialObligation: boolean;
+}): Promise<{
+  created: Awaited<ReturnType<typeof companyRegistrationRequestRepository.create>>;
+  provisioned: Awaited<ReturnType<typeof createCompanyWithinTransaction>>;
+  initialObligationDueAt?: Date;
+}> => {
+  const actorUserId = await resolveRegistrationActorUserId();
+  const passwordHash = await hashPassword(input.ownerPassword);
+  const effectiveFrom = input.validatedOffer.validatedAt;
+
+  const provisioned = await createCompanyWithinTransaction(
+    input.transaction,
+    {
+      name: input.companyName,
+      defaultTimezone: input.defaultTimezone,
+      status: "ACTIVE",
+      modules: [...ALL_COMPANY_MODULE_KEYS],
+      owner: {
+        name: input.ownerName,
+        email: input.ownerEmail,
+      },
+    },
+    actorUserId,
+    {
+      invitationOrigin: "PUBLIC_COMPANY_REGISTRATION",
+      provisionedOwner: { passwordHash },
+    },
+  );
+
+  const subscription = await billingSubscriptionService.createAdminSubscription({
+    companyId: provisioned.company.id,
+    billingPlanId: input.validatedOffer.billingPlanId,
+    billingPlanTierId: input.validatedOffer.billingPlanTierId,
+    effectiveFrom,
+    enlistedTransaction: input.transaction,
+    initialTerms: {
+      agreedAmount: input.validatedOffer.agreedAmount,
+      currency: input.validatedOffer.currency,
+      billingPeriod: input.validatedOffer.billingPeriod,
+      priceKind: input.validatedOffer.priceKind,
+      billingPlanPriceId: input.validatedOffer.billingPlanPriceId,
+      seatMin: input.validatedOffer.seatMin,
+      seatMax: input.validatedOffer.seatMax,
+      effectiveFrom,
+    },
+  });
+
+  const initialTerm = [...subscription.terms].sort(
+    (left, right) => new Date(left.effectiveFrom).getTime() - new Date(right.effectiveFrom).getTime(),
+  )[0];
+  if (!initialTerm) {
+    throw new AppError(
+      500,
+      "PUBLIC_REGISTRATION_TERM_MISSING",
+      "No se pudo determinar la condición contractual inicial.",
+    );
+  }
+
+  const policy = await billingPolicyService.getCompanyBillingPolicyInTransaction(
+    input.transaction,
+    provisioned.company.id,
+    effectiveFrom,
+  );
+  let initialObligationDueAt: Date | undefined;
+  if (
+    input.generateInitialFinancialObligation &&
+    shouldGenerateRegistrationInitialObligation({
+      policy,
+      term: initialTerm,
+    })
+  ) {
+    const schedule = buildRegistrationInitialObligationSchedule({
+      term: initialTerm,
+      billingPeriod: input.validatedOffer.billingPeriod,
+    });
+    await billingFinancialObligationService.generateFinancialObligation({
+      companyId: provisioned.company.id,
+      billingSubscriptionId: subscription.id,
+      billingSubscriptionTermId: schedule.billingSubscriptionTermId,
+      contractPeriodStart: schedule.contractPeriodStart,
+      contractPeriodEnd: schedule.contractPeriodEnd,
+      dueAt: schedule.dueAt,
+      referenceNow: effectiveFrom,
+      createdByUserId: actorUserId,
+      enlistedTransaction: input.transaction,
+    });
+    initialObligationDueAt = schedule.dueAt;
+  }
+
+  const agreedAmount = quantizeToSqlDecimal18_6(input.validatedOffer.agreedAmount);
+
+  let commercialSnapshot = input.snapshot;
+  if (initialObligationDueAt) {
+    const parsedSnapshot = parseRegistrationCommercialSnapshot(input.snapshot);
+    if (parsedSnapshot?.acceptedContract) {
+      parsedSnapshot.acceptedContract.initialObligationDueAt = initialObligationDueAt.toISOString();
+      commercialSnapshot = JSON.stringify(parsedSnapshot);
+    }
+  }
+
+  const created = await companyRegistrationRequestRepository.create(
+    {
+      companyName: input.companyName,
+      defaultTimezone: input.defaultTimezone,
+      ownerName: input.ownerName,
+      ownerEmailNormalized: input.ownerEmail,
+      billingPlanId: input.validatedOffer.billingPlanId,
+      billingPlanTierId: input.validatedOffer.billingPlanTierId,
+      billingPlanPriceId: input.validatedOffer.billingPlanPriceId,
+      agreedAmount,
+      currency: input.validatedOffer.currency,
+      billingPeriod: input.validatedOffer.billingPeriod,
+      priceKind: input.validatedOffer.priceKind,
+      seatMin: input.validatedOffer.seatMin,
+      seatMax: input.validatedOffer.seatMax,
+      commercialSnapshot,
+      idempotencyKey: input.idempotencyKey,
+      requestDigest: input.requestDigest,
+      simulationOutcome: input.simulationOutcome,
+      offerValidatedAt: input.validatedOffer.validatedAt,
+      status: "ACTIVATED",
+      registrationFlow: input.registrationFlow,
+      companyId: provisioned.company.id,
+      billingSubscriptionId: subscription.id,
+    },
+    input.transaction,
+  );
+
+  return { created, provisioned, initialObligationDueAt };
+};
+
 export const publicCompanyRegistrationCheckoutService = {
   isSimulationEnabled(): boolean {
     return publicCommercialCheckoutConfig.isSimulationEnabled();
   },
 
   async checkout(input: PublicCompanyRegistrationCheckoutInput): Promise<PublicCompanyRegistrationCheckoutResult> {
-    assertSimulationEnabled();
-
     if (input.companyWebsite.trim().length > 0) {
       return {
         requestId: "00000000-0000-4000-8000-000000000000",
         status: "CANCELLED",
-        message: statusMessage("CANCELLED", input.company.name),
+        message: simulationStatusMessage("CANCELLED", input.company.name),
       };
     }
 
@@ -169,26 +367,77 @@ export const publicCompanyRegistrationCheckoutService = {
     const ownerEmail = normalizeEmail(input.owner.email);
     const companyName = input.company.name.trim();
 
-    const requestDigest = computePublicRegistrationDigestFromConfirmedReview({
+    const existingBeforeOffer = await companyRegistrationRequestRepository.findByIdempotencyKey(
+      idempotencyKey,
+    );
+    if (existingBeforeOffer) {
+      return resolveStoredIdempotentReplay(existingBeforeOffer, input);
+    }
+
+    const checkoutChannel = resolveServerCheckoutChannel();
+    const registrationFlow = resolveRegistrationFlow(checkoutChannel);
+    const termsFingerprint =
+      checkoutChannel === "BANK_TRANSFER"
+        ? billingFinancialBankTransferConfig.computeConfigurationFingerprint()
+        : null;
+
+    if (
+      input.checkoutChannel &&
+      input.checkoutChannel !== checkoutChannel
+    ) {
+      throw new AppError(
+        409,
+        "PUBLIC_CHECKOUT_CHANNEL_UNAVAILABLE",
+        "El canal de checkout seleccionado no está disponible en este entorno.",
+      );
+    }
+
+    if (checkoutChannel === "BANK_TRANSFER") {
+      billingFinancialBankTransferConfig.assertBankTransferReady();
+      if (input.acceptedRegistrationTerms !== true) {
+        throw new AppError(
+          400,
+          "PUBLIC_REGISTRATION_TERMS_REQUIRED",
+          "Debés aceptar los términos comerciales para continuar.",
+        );
+      }
+      if (input.acceptedRegistrationTermsVersion !== termsFingerprint) {
+        throw new AppError(
+          409,
+          "PUBLIC_REGISTRATION_TERMS_OUTDATED",
+          "Los términos o condiciones de pago cambiaron. Revisá el checkout nuevamente.",
+        );
+      }
+    }
+
+    if (checkoutChannel === "CHECKOUT_SIMULATION") {
+      if (!input.simulationOutcome) {
+        throw new AppError(
+          400,
+          "PUBLIC_CHECKOUT_SIMULATION_OUTCOME_REQUIRED",
+          "Indicá el resultado de la simulación de checkout.",
+        );
+      }
+    }
+
+    const simulationOutcome =
+      checkoutChannel === "CHECKOUT_SIMULATION" ? input.simulationOutcome ?? null : null;
+
+    const digestCandidates = computePublicRegistrationDigestCandidatesFromConfirmedReview({
       companyName,
       defaultTimezone: input.company.defaultTimezone,
       ownerName: input.owner.name.trim(),
       ownerEmail,
       confirmedCommercialReview: input.confirmedCommercialReview,
-      simulationOutcome: input.simulationOutcome,
+      checkoutChannel,
+      simulationOutcome,
+      registrationTermsFingerprint: termsFingerprint,
     });
-
-    const existingBeforeOffer = await companyRegistrationRequestRepository.findByIdempotencyKey(
-      idempotencyKey,
-    );
-    const replayBeforeOffer = assertIdempotencyReplay(existingBeforeOffer, requestDigest);
-    if (replayBeforeOffer) {
-      return replayBeforeOffer;
-    }
+    const requestDigest = digestCandidates[0]!;
 
     const inFlight = inFlightByKey.get(idempotencyKey);
     if (inFlight) {
-      if (inFlight.digest !== requestDigest) {
+      if (!digestCandidates.includes(inFlight.digest)) {
         throw new AppError(
           409,
           "PUBLIC_REGISTRATION_IDEMPOTENCY_CONFLICT",
@@ -214,6 +463,10 @@ export const publicCompanyRegistrationCheckoutService = {
 
       assertConfirmedCommercialReviewMatches(validatedOffer, input.confirmedCommercialReview);
 
+      if (checkoutChannel === "BANK_TRANSFER") {
+        billingFinancialBankTransferConfig.getBankInstructionsForCurrency(validatedOffer.currency);
+      }
+
       await assertNotPlatformPrivilegeEscalation(ownerEmail);
 
       const existingCompany = await companyRepository.findByName(companyName);
@@ -225,19 +478,39 @@ export const publicCompanyRegistrationCheckoutService = {
         );
       }
 
+      const registrationTermsText =
+        checkoutChannel === "BANK_TRANSFER"
+          ? billingFinancialBankTransferConfig.getRegistrationTermsText()
+          : undefined;
       const snapshot = JSON.stringify({
         offer: {
           ...validatedOffer,
+          agreedAmount: quantizeToSqlDecimal18_6(validatedOffer.agreedAmount),
           validatedAt: validatedOffer.validatedAt.toISOString(),
         },
-        confirmed: input.confirmedCommercialReview,
+        confirmed: {
+          ...input.confirmedCommercialReview,
+          amount: quantizeToSqlDecimal18_6(input.confirmedCommercialReview.amount),
+        },
         submitted: {
           companyName,
           defaultTimezone: input.company.defaultTimezone,
           ownerName: input.owner.name.trim(),
           ownerEmail,
-          simulationOutcome: input.simulationOutcome,
+          checkoutChannel,
+          simulationOutcome,
+          registrationTermsFingerprint: termsFingerprint,
         },
+        ...(checkoutChannel === "BANK_TRANSFER"
+          ? {
+              acceptedContract: {
+                registrationTermsText,
+                registrationTermsFingerprint: termsFingerprint,
+                initialObligationDueCalendarDays:
+                  billingFinancialBankTransferConfig.getInitialObligationDueCalendarDays(),
+              },
+            }
+          : {}),
       });
 
       const pool = getPool();
@@ -251,14 +524,18 @@ export const publicCompanyRegistrationCheckoutService = {
 
         const raced = assertIdempotencyReplay(
           await companyRegistrationRequestRepository.findByIdempotencyKey(idempotencyKey, transaction),
-          requestDigest,
+          digestCandidates,
+          input,
         );
         if (raced) {
           await transaction.commit();
           return raced;
         }
 
-        if (input.simulationOutcome === "REJECTED" || input.simulationOutcome === "CANCELLED") {
+        if (
+          checkoutChannel === "CHECKOUT_SIMULATION" &&
+          (simulationOutcome === "REJECTED" || simulationOutcome === "CANCELLED")
+        ) {
           const created = await companyRegistrationRequestRepository.create(
             {
               companyName,
@@ -277,87 +554,36 @@ export const publicCompanyRegistrationCheckoutService = {
               commercialSnapshot: snapshot,
               idempotencyKey,
               requestDigest,
-              simulationOutcome: input.simulationOutcome,
+              simulationOutcome,
               offerValidatedAt: validatedOffer.validatedAt,
-              status: input.simulationOutcome === "CANCELLED" ? "CANCELLED" : "REJECTED",
+              status: simulationOutcome === "CANCELLED" ? "CANCELLED" : "REJECTED",
+              registrationFlow,
             },
             transaction,
           );
           await transaction.commit();
           return {
             requestId: created.id,
-            status: input.simulationOutcome === "CANCELLED" ? "CANCELLED" : "REJECTED",
-            message: statusMessage(input.simulationOutcome, companyName),
+            status: simulationOutcome === "CANCELLED" ? "CANCELLED" : "REJECTED",
+            message: simulationStatusMessage(simulationOutcome, companyName),
           };
         }
 
-        const actorUserId = await resolveRegistrationActorUserId();
-        const passwordHash = await hashPassword(input.owner.password);
-        const effectiveFrom = validatedOffer.validatedAt;
-
-        const provisioned = await createCompanyWithinTransaction(
+        const { created, provisioned, initialObligationDueAt } = await activatePaidRegistration({
           transaction,
-          {
-            name: companyName,
-            defaultTimezone: input.company.defaultTimezone,
-            status: "ACTIVE",
-            modules: [...ALL_COMPANY_MODULE_KEYS],
-            owner: {
-              name: input.owner.name.trim(),
-              email: ownerEmail,
-            },
-          },
-          actorUserId,
-          {
-            invitationOrigin: "PUBLIC_COMPANY_REGISTRATION",
-            provisionedOwner: { passwordHash },
-          },
-        );
-
-        const subscription = await billingSubscriptionService.createAdminSubscription({
-          companyId: provisioned.company.id,
-          billingPlanId: validatedOffer.billingPlanId,
-          billingPlanTierId: validatedOffer.billingPlanTierId,
-          effectiveFrom,
-          enlistedTransaction: transaction,
-          initialTerms: {
-            agreedAmount: validatedOffer.agreedAmount,
-            currency: validatedOffer.currency,
-            billingPeriod: validatedOffer.billingPeriod,
-            priceKind: validatedOffer.priceKind,
-            billingPlanPriceId: validatedOffer.billingPlanPriceId,
-            seatMin: validatedOffer.seatMin,
-            seatMax: validatedOffer.seatMax,
-            effectiveFrom,
-          },
+          companyName,
+          defaultTimezone: input.company.defaultTimezone,
+          ownerName: input.owner.name.trim(),
+          ownerEmail,
+          ownerPassword: input.owner.password,
+          validatedOffer,
+          snapshot,
+          idempotencyKey,
+          requestDigest,
+          registrationFlow,
+          simulationOutcome: checkoutChannel === "CHECKOUT_SIMULATION" ? "APPROVED" : null,
+          generateInitialFinancialObligation: registrationFlow === "CHECKOUT_BANK_TRANSFER",
         });
-
-        const created = await companyRegistrationRequestRepository.create(
-          {
-            companyName,
-            defaultTimezone: input.company.defaultTimezone,
-            ownerName: input.owner.name.trim(),
-            ownerEmailNormalized: ownerEmail,
-            billingPlanId: validatedOffer.billingPlanId,
-            billingPlanTierId: validatedOffer.billingPlanTierId,
-            billingPlanPriceId: validatedOffer.billingPlanPriceId,
-            agreedAmount: validatedOffer.agreedAmount,
-            currency: validatedOffer.currency,
-            billingPeriod: validatedOffer.billingPeriod,
-            priceKind: validatedOffer.priceKind,
-            seatMin: validatedOffer.seatMin,
-            seatMax: validatedOffer.seatMax,
-            commercialSnapshot: snapshot,
-            idempotencyKey,
-            requestDigest,
-            simulationOutcome: "APPROVED",
-            offerValidatedAt: validatedOffer.validatedAt,
-            status: "ACTIVATED",
-            companyId: provisioned.company.id,
-            billingSubscriptionId: subscription.id,
-          },
-          transaction,
-        );
 
         await transaction.commit();
 
@@ -370,12 +596,16 @@ export const publicCompanyRegistrationCheckoutService = {
         return {
           requestId: created.id,
           status: "ACTIVATED",
-          message: statusMessage("APPROVED", companyName),
+          message:
+            checkoutChannel === "BANK_TRANSFER"
+              ? bankTransferActivatedMessage(companyName)
+              : simulationStatusMessage("APPROVED", companyName),
           companyId: provisioned.company.id,
           ownerInvitationId: provisioned.invitation.id,
           ownerEmailMasked: maskEmail(ownerEmail),
           pendingSteps: activatedPendingSteps,
           emailVerificationSent: emailResult.sent,
+          initialObligationDueAt: initialObligationDueAt?.toISOString(),
         };
       } catch (error) {
         try {
@@ -386,7 +616,8 @@ export const publicCompanyRegistrationCheckoutService = {
         if (isDuplicateKeyError(error)) {
           const raced = assertIdempotencyReplay(
             await companyRegistrationRequestRepository.findByIdempotencyKey(idempotencyKey),
-            requestDigest,
+            digestCandidates,
+            input,
           );
           if (raced) {
             return raced;

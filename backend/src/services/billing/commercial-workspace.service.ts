@@ -4,6 +4,9 @@ import { employeeRepository } from "../../repositories/employees/employee.reposi
 import { serviceRepository } from "../../repositories/locations/service.repository";
 import type { CompanyBillingPolicy } from "../../types/billing-company-exemption";
 import { billingPolicyService } from "./billing-policy.service";
+import { billingFinancialClientService } from "./billing-financial-client.service";
+import { systemLogger } from "../../utils/system-logs/logger";
+import type { CompanyFinancialDebtAlert } from "../../types/billing-financial-client";
 import sql from "mssql";
 
 export type CompanyCommercialWorkspace = {
@@ -17,6 +20,7 @@ export type CompanyCommercialWorkspace = {
   locationLimit: number | null;
   locationsUsed: number | null;
   contactHref: string | null;
+  financialDebtAlert?: CompanyFinancialDebtAlert | null;
 };
 
 const computeTrialDaysRemaining = (trialEndsAt: string | null): number | null => {
@@ -31,7 +35,10 @@ const computeTrialDaysRemaining = (trialEndsAt: string | null): number | null =>
 };
 
 export const commercialWorkspaceService = {
-  async getCompanyCommercialWorkspace(companyId: string): Promise<CompanyCommercialWorkspace> {
+  async getCompanyCommercialWorkspace(
+    companyId: string,
+    options?: { includeFinancialDebtAlert?: boolean },
+  ): Promise<CompanyCommercialWorkspace> {
     const billingPolicy = await billingPolicyService.getCompanyBillingPolicy(companyId);
     const trialEndsAt = billingPolicy.trialEndsAt;
     const trialStartedAt = billingPolicy.trialStartedAt;
@@ -58,7 +65,7 @@ export const commercialWorkspaceService = {
       billingPolicy.operationalRestriction === "TRIAL_LIMITS" ||
       billingPolicy.commercialModality === "TRIAL";
 
-    return {
+    const workspace: CompanyCommercialWorkspace = {
       companyId,
       billingPolicy,
       trialDaysRemaining: computeTrialDaysRemaining(trialEndsAt),
@@ -70,5 +77,23 @@ export const commercialWorkspaceService = {
       locationsUsed: trialLimits ? locationsUsed : null,
       contactHref: "/settings/company",
     };
+
+    if (options?.includeFinancialDebtAlert) {
+      try {
+        workspace.financialDebtAlert =
+          await billingFinancialClientService.resolveFinancialDebtAlert(companyId);
+      } catch (error) {
+        systemLogger.warn({
+          module: "commercial-workspace",
+          message: "No se pudo resolver el banner de deuda financiera.",
+          event: "commercial-workspace.financial-debt-alert-failed",
+          companyId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        workspace.financialDebtAlert = null;
+      }
+    }
+
+    return workspace;
   },
 };

@@ -44,7 +44,10 @@ export type PublicCompanyRegistrationCheckoutInput = {
     billingPlanPriceId: string;
   };
   confirmedCommercialReview: ConfirmedCommercialReview;
-  simulationOutcome: SimulatedCheckoutOutcome;
+  checkoutChannel?: "CHECKOUT_SIMULATION" | "BANK_TRANSFER";
+  simulationOutcome?: SimulatedCheckoutOutcome;
+  acceptedRegistrationTerms?: boolean;
+  acceptedRegistrationTermsVersion?: string;
   companyWebsite?: string;
 };
 

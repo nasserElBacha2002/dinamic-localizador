@@ -19,6 +19,20 @@ export const startOfUtcDay = (instant: Date): Date =>
     Date.UTC(instant.getUTCFullYear(), instant.getUTCMonth(), instant.getUTCDate(), 0, 0, 0, 0),
   );
 
+/** Adds whole calendar days in UTC, preserving time-of-day. */
+export const addUtcCalendarDays = (instant: Date, calendarDays: number): Date => {
+  if (!Number.isInteger(calendarDays) || calendarDays < 0) {
+    throw new AppError(
+      400,
+      "BILLING_FINANCIAL_INVALID_DUE_OFFSET",
+      "Plazo de vencimiento inválido.",
+    );
+  }
+  const next = new Date(instant.getTime());
+  next.setUTCDate(next.getUTCDate() + calendarDays);
+  return next;
+};
+
 const utcDaysInMonth = (year: number, monthIndex0: number): number =>
   new Date(Date.UTC(year, monthIndex0 + 1, 0)).getUTCDate();
 

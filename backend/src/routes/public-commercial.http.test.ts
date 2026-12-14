@@ -103,6 +103,8 @@ describe("public commercial HTTP", () => {
     const response = await apiRequest(baseUrl, "/api/public/commercial/checkout-simulation");
     assert.equal(response.status, 200);
     assert.equal(response.body.data.enabled, true);
+    assert.equal(response.body.data.paymentModality, "SIMULATION");
+    assert.equal(response.body.data.initialObligationDueCalendarDays, 7);
   });
 
   it("submits checkout without authentication", async () => {

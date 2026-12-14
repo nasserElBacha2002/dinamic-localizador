@@ -106,8 +106,9 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
   assertEvent("cta_how_it_works_click", "hero");
   click("[data-testid='cta-post-situations'] a[href='#como-funciona']");
   assertEvent("cta_how_it_works_click", "situations");
-  click("[data-testid='cta-post-analytics'] a[href='#como-funciona']");
-  assertEvent("cta_how_it_works_click", "analytics");
+  click("[data-testid='cta-post-analytics'] a[href='#solicitar-demo']");
+  assertEvent("cta_demo_click", "analytics");
+  click("[data-plan-kind='CUSTOM'] a[href='#solicitar-demo']");
   click("[data-testid='hero-trial-cta']");
   assertEvent("cta_trial_click", "hero");
   click("[data-testid='trial-registration-cta']");
@@ -134,7 +135,7 @@ describe("LandingPage", () => {
 
     assert.ok(getByRole("heading", { level: 1, name: HERO_CONTENT.title }));
     assert.equal(container.querySelectorAll("h1").length, 1);
-    assert.ok(getAllByRole("link", { name: /Solicitar/i }).length >= 1);
+    assert.ok(getAllByRole("link", { name: /Solicitá una demo/i }).length >= 1);
     assert.ok(getByRole("heading", { level: 2, name: /PLANIFICÁ\s+DETECTÁ\s+RESOLVÉ/i }));
     assert.equal(getByRole("link", { name: LANDING_FAQ.sectionTitle }).getAttribute("href"), "/preguntas-frecuentes/");
     assert.equal(container.querySelector("[data-faq-id]"), null);
@@ -146,6 +147,7 @@ describe("LandingPage", () => {
     const heroCopy = heroTitle.parentElement;
     assert.ok(heroCopy);
     assert.ok(getByText(HERO_CONTENT.lead));
+    assert.ok(HERO_CONTENT.lead.split(/\s+/).length <= 20);
     assert.equal(queryByText(/Mirá Dinamic en acción/i), null);
     const copyText = heroCopy.textContent ?? "";
     assert.equal(/PLANIFICÁ\s*·\s*DETECTÁ\s*·\s*RESOLVÉ/i.test(copyText), false);
@@ -270,7 +272,7 @@ describe("LandingPage", () => {
 
   it("no muestra éxito falso en el formulario demo sin API configurada", () => {
     const { getByRole, getByText, queryByText } = renderPage(<LandingPage />);
-    const submit = getByRole("button", { name: "Solicitar una demo" });
+    const submit = getByRole("button", { name: "Solicitá una demo" });
     assert.equal(submit.hasAttribute("disabled"), true);
     assert.ok(getByText(/vinculada al API/i));
     assert.equal(queryByText(/backend/i), null);
@@ -374,7 +376,7 @@ describe("LandingPage", () => {
     assert.ok(postSituations.querySelector('a[href="#como-funciona"]'));
 
     const postAnalytics = getByTestId("cta-post-analytics");
-    assert.ok(postAnalytics.querySelector('a[href="#como-funciona"]'));
+    assert.ok(postAnalytics.querySelector('a[href="#solicitar-demo"]'));
   });
 
   it("navbar muestra lockup horizontal e isotipo para el viewport", () => {
@@ -432,7 +434,7 @@ describe("LandingPage", () => {
     const { getAllByRole } = renderPage(<LandingPage />);
     const logins = getAllByRole("link", { name: "Ingresar" });
     assert.ok(logins.every((link) => link.getAttribute("href") === "/login"));
-    const demoLinks = getAllByRole("link", { name: /Solicitar una demo/i });
+    const demoLinks = getAllByRole("link", { name: /Solicitá una demo/i });
     assert.ok(demoLinks.length >= 2);
     assert.ok(demoLinks.some((link) => link.getAttribute("href") === "#solicitar-demo"));
     assert.ok(getAllByRole("link", { name: "Cómo funciona" }).length >= 1);
@@ -583,7 +585,7 @@ describe("LandingPage", () => {
       assert.ok(
         Array.from(customCard.querySelectorAll("a")).some(
           (link) =>
-            link.textContent === "Contactar ventas" && link.getAttribute("href") === "#solicitar-demo",
+            link.textContent === "Solicitá una demo" && link.getAttribute("href") === "#solicitar-demo",
         ),
       );
       assert.ok(

@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { useState } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { COMMERCIAL_SECTION } from "../content/landing-content";
@@ -264,7 +265,7 @@ function PublicPlanCard({
                 });
               }}
             >
-              Contactar ventas
+              {DEMO_CTA_LABEL}
             </a>
           </footer>
         </>

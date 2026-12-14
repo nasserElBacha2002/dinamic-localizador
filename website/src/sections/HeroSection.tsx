@@ -32,6 +32,8 @@ export function HeroSection() {
               <p className={`${shared.lead} ${classes.heroLeadShort} ${classes.heroLeadAlign}`}>
                 {HERO_CONTENT.lead}
               </p>
+              {/* DIN-642 fase F: espacio reservado para la oferta de lanzamiento. No completar en DIN-669. */}
+              <div data-slot="launch-offer-hero" hidden aria-hidden="true" />
               <div className={classes.heroActions}>
                 <a
                   className={shared.btnPrimary}
@@ -41,7 +43,7 @@ export function HeroSection() {
                   {HERO_CONTENT.ctaPrimary.label}
                 </a>
                 <a
-                  className={shared.btnGhost}
+                  className={classes.heroTextLink}
                   href={HERO_CONTENT.ctaSecondary.href}
                   onClick={() =>
                     trackMarketingEvent("cta_how_it_works_click", { location: "hero" })
@@ -49,17 +51,20 @@ export function HeroSection() {
                 >
                   {HERO_CONTENT.ctaSecondary.label}
                 </a>
-                {trialHref ? (
+              </div>
+              {trialHref ? (
+                <p className={classes.heroTrial}>
+                  o{" "}
                   <a
-                    className={shared.btnGhost}
+                    className={classes.heroTextLink}
                     href={trialHref}
                     data-testid="hero-trial-cta"
                     onClick={() => trackMarketingEvent("cta_trial_click", { location: "hero" })}
                   >
-                    {HERO_CONTENT.ctaTrial.label}
+                    {HERO_CONTENT.ctaTrial.label.toLowerCase()}
                   </a>
-                ) : null}
-              </div>
+                </p>
+              ) : null}
             </div>
             <div className={classes.heroChaos}>
               <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />

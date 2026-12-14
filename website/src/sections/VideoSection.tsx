@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RevealOnView } from "../components/RevealOnView";
 import { SectionCtaBand } from "../components/SectionCtaBand";
@@ -112,7 +113,7 @@ export function VideoSection() {
           title="¿Querés verlo aplicado a tu operación?"
           description="Conocé las herramientas de Dinamic Operations para gestionar tus servicios, equipos y ubicaciones."
           primary={{
-            label: "Solicitar una demo",
+            label: DEMO_CTA_LABEL,
             href: "#solicitar-demo",
             trackLocation: "post_video",
           }}

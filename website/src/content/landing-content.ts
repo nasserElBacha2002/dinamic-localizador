@@ -13,13 +13,16 @@ export const LANDING_SEO = {
   canonicalUrl: "https://dinamicoperations.com/",
 } as const;
 
+export const DEMO_CTA_LABEL = "Solicitá una demo";
+export const HOW_IT_WORKS_LABEL = "Cómo funciona";
+
 export const HERO_CONTENT = {
   eyebrow: "Gestión operativa para empresas de servicios",
   title: "Planificá, supervisá y mantené cubiertos tus servicios",
   lead:
-    "Dinamic Operations es una plataforma de gestión operativa para empresas que coordinan personal y servicios en múltiples ubicaciones. Centralizá la planificación, el registro de asistencia por WhatsApp y el seguimiento de incidencias desde un mismo sistema.",
-  ctaPrimary: { label: "Pedí una demo", href: "#solicitar-demo" as const },
-  ctaSecondary: { label: "Ver cómo funciona", href: "#como-funciona" as const },
+    "Planificá servicios y equipos, registrá asistencia por WhatsApp y resolvé ausencias con reemplazos desde un mismo tablero.",
+  ctaPrimary: { label: DEMO_CTA_LABEL, href: "#solicitar-demo" as const },
+  ctaSecondary: { label: HOW_IT_WORKS_LABEL, href: "#como-funciona" as const },
   ctaTrial: { label: "Probá gratis 15 días" },
 } as const;
 

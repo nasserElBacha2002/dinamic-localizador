@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { DemoRequestForm } from "../components/DemoRequestForm";
 import { CLEANING_LANDING_SEO } from "../content/cleaning-landing-content";
 import shared from "../styles/landing-shared.module.css";
@@ -51,7 +52,7 @@ export function DemoSection() {
             </ul>
           </div>
           <div className={classes.demoFormColumn}>
-            <p className={classes.demoFormEyebrow}>Solicitá una demo</p>
+            <p className={classes.demoFormEyebrow}>{DEMO_CTA_LABEL}</p>
             <p className={classes.demoFormLead}>
               Contanos sobre tu operación. Te mostramos cómo planificar, detectar y resolver en Dinamic
               Operations.

@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { getOperationsLoginUrl } from "../config/operations-app-url";
 import { BrandLogo } from "./BrandLogo";
@@ -35,7 +36,7 @@ export function MarketingHeader({ marketingRoot = "", demoHref = "#solicitar-dem
             href={demoHref}
             onClick={() => trackMarketingEvent("cta_demo_click", { location: "header" })}
           >
-            Solicitar una demo
+            {DEMO_CTA_LABEL}
           </a>
         </div>
       </div>

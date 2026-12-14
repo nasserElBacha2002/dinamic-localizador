@@ -30,13 +30,14 @@ export function buildHomePrerenderHtml(): string {
     <p>${escapeHtml(HERO_CONTENT.eyebrow)}</p>
     <h1>${escapeHtml(HERO_CONTENT.title)}</h1>
     <p>${escapeHtml(HERO_CONTENT.lead)}</p>
+    <!-- DIN-642 fase F: espacio reservado para la oferta de lanzamiento. No completar en DIN-669. -->
+    <div data-slot="launch-offer-hero" hidden aria-hidden="true"></div>
     <p>
       <a href="${escapeHtml(HERO_CONTENT.ctaPrimary.href)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
       ·
       <a href="${escapeHtml(HERO_CONTENT.ctaSecondary.href)}">${escapeHtml(HERO_CONTENT.ctaSecondary.label)}</a>
-      ·
-      <a href="${escapeHtml(buildOperationsTrialRegistrationUrl())}">${escapeHtml(HERO_CONTENT.ctaTrial.label)}</a>
     </p>
+    <p><small>o <a href="${escapeHtml(buildOperationsTrialRegistrationUrl())}">${escapeHtml(HERO_CONTENT.ctaTrial.label.toLowerCase())}</a></small></p>
   </header>
   <section aria-labelledby="home-prerender-pdr">
     <h2 id="home-prerender-pdr">${escapeHtml(LANDING_PDR_FRAMEWORK.sectionTitle)}</h2>
@@ -70,7 +71,7 @@ ${renderLandingCommercialFeaturesHtml()}
   <nav aria-label="Enlaces del sitio (contenido estático)">
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.comoFunciona)}">Cómo funciona</a>
     ·
-    <a href="${escapeHtml(LANDING_INTERNAL_LINKS.solicitarDemo)}">Solicitar demo</a>
+    <a href="${escapeHtml(LANDING_INTERNAL_LINKS.solicitarDemo)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
     ·
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.privacidad)}">Privacidad</a>
     ·

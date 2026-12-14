@@ -1,5 +1,5 @@
 import { BRAND_LOGO_HORIZONTAL_SRC, BRAND_PRODUCT_NAME } from "../brand/brand-assets";
-import { LANDING_SEO } from "./landing-content";
+import { DEMO_CTA_LABEL, LANDING_SEO } from "./landing-content";
 
 /** Dimensiones reales del PNG en `public/brand/` (480×150). */
 export const LANDING_OG_IMAGE = {
@@ -30,7 +30,7 @@ export const LANDING_PRERENDER_FALLBACK = {
     body: "Ejemplos ilustrativos de cobertura, ausencias y reasignaciones que la plataforma ayuda a gestionar.",
   },
   solicitarDemo: {
-    title: "Solicitar una demo",
+    title: DEMO_CTA_LABEL,
     body:
       "El formulario interactivo de solicitud está disponible en esta página cuando JavaScript está habilitado. Si no podés usarlo, escribinos a",
     emailSuffix: "según nuestra política de privacidad.",

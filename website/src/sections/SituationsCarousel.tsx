@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL, HOW_IT_WORKS_LABEL } from "../content/landing-content";
 import { useCallback, useEffect, useState } from "react";
 import { MobileSlideCarousel } from "../components/MobileSlideCarousel";
 import { SectionCtaBand } from "../components/SectionCtaBand";
@@ -108,12 +109,12 @@ export function SituationsCarousel() {
           title="¿Estas situaciones también pasan en tu operación?"
           description="Te mostramos cómo detectarlas antes y resolverlas desde un solo lugar."
           primary={{
-            label: "Solicitar una demo",
+            label: DEMO_CTA_LABEL,
             href: "#solicitar-demo",
             trackLocation: "situations",
           }}
           secondary={{
-            label: "Ver cómo funciona",
+            label: HOW_IT_WORKS_LABEL,
             href: "#como-funciona",
             trackLocation: "situations",
             trackEvent: "how_it_works",

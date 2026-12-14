@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { SectionCtaBand } from "../components/SectionCtaBand";
 import shared from "../styles/landing-shared.module.css";
 import { OperationsSummaryDashboard } from "./operations/OperationsSummaryDashboard";
@@ -28,10 +29,9 @@ export function OperationsTodaySection() {
           title="Pasá de reaccionar a tener visibilidad."
           description="Centralizá el estado de tus servicios, incidencias y rendimiento operativo."
           primary={{
-            label: "Conocer Dinamic Operations",
-            href: "#como-funciona",
+            label: DEMO_CTA_LABEL,
+            href: "#solicitar-demo",
             trackLocation: "analytics",
-            trackEvent: "how_it_works",
           }}
         />
       </div>

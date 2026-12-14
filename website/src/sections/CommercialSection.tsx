@@ -178,10 +178,29 @@ function TrialOfferBody({
   const limits = offering.trialLimits;
   const showCta = trialRegistrationReady && limits?.registrationAvailable === true;
   const price = offering.tiers[0]?.priceOptions[0];
+  const includeLines = limits
+    ? [
+        `Hasta ${limits.seatMax} colaboradores`,
+        `Hasta ${limits.locationMax} ubicaciones operativas`,
+        `WhatsApp: ${limits.whatsappDailyTurns} turnos por día y ${limits.whatsappWeeklyTurns} por semana`,
+        `WhatsApp saliente: ${limits.whatsappDailyOutbounds} por día y ${limits.whatsappWeeklyOutbounds} por semana`,
+      ]
+    : [];
   const priceLabel = price ? formatPublicAmount(price.amount, price.currency) : "US$ 0";
 
   return (
     <>
+      {includeLines.length > 0 ? (
+        <div className={classes.commercialPlanIncludes}>
+          {/* La duración en días puede agregarse a esta lista más adelante (p. ej. promo de lanzamiento). */}
+          <p className={classes.commercialPlanIncludesTitle}>Incluye</p>
+          <ul className={classes.commercialPlanIncludesList}>
+            {includeLines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <footer className={classes.commercialPlanCardFooter}>
         <p className={classes.commercialCustomPriceLabel}>Precio: {priceLabel}</p>
         {showCta ? (

@@ -93,7 +93,20 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
     container.querySelector("[data-testid='home-setup-fact']")?.textContent,
     "Menos de una semana para ponerlo en marcha",
   );
-  assert.doesNotMatch(container.querySelector("[data-offer-kind='TRIAL']")?.textContent ?? "", /WhatsApp|Hasta 12|15 días/);
+  const trialCard = container.querySelector("[data-offer-kind='TRIAL']");
+  assert.ok(trialCard);
+  const trialIncludesTitle = [...trialCard.querySelectorAll("p")].find((node) => node.textContent?.trim() === "Incluye");
+  assert.ok(trialIncludesTitle);
+  const trialIncludesList = trialIncludesTitle.nextElementSibling;
+  assert.equal(trialIncludesList?.tagName, "UL");
+  const trialIncludeItems = [...trialIncludesList!.querySelectorAll("li")].map((node) => node.textContent?.trim());
+  assert.deepEqual(trialIncludeItems, [
+    "Hasta 12 colaboradores",
+    "Hasta 4 ubicaciones operativas",
+    "WhatsApp: 15 turnos por día y 45 por semana",
+    "WhatsApp saliente: 25 por día y 75 por semana",
+  ]);
+  assert.ok(trialIncludeItems.every((line) => !/días/i.test(line ?? "")));
 
   const assertEvent = (name: string, cta_origin?: string) => {
     assert.deepEqual(events.at(-1), ["event", name, cta_origin ? { page_path: "/", cta_origin } : { page_path: "/" }]);

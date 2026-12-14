@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { runInNewContext } from "node:vm";
 import {
   MARKETING_BLOG_COOKIE_CONSENT_SCRIPT_PATH,
   buildMarketingBlogCookieConsentScriptTag,
@@ -41,19 +42,35 @@ describe("marketing blog public analytics head extras", () => {
     assert.doesNotMatch(html, /dop-cookie-consent/);
   });
 
-  it("aplica consent denied antes del config y solo granted si accepted", () => {
-    const html = buildMarketingBlogPublicHeadExtras({
-      ga4MeasurementId: "G-TESTMEASURE",
-    });
-    const defaultAt = html.indexOf("consent','default'");
-    const configAt = html.indexOf("'config'");
-    assert.ok(defaultAt >= 0 && defaultAt < configAt);
-    assert.match(html, /ad_storage.*denied/);
-    assert.match(html, /ads_data_redaction/);
-    assert.match(html, /=== 'accepted'/);
-    const updateAt = html.indexOf("consent','update'");
-    const gaConfigAt = html.indexOf("'config',\"G-TESTMEASURE\"");
-    assert.ok(updateAt >= 0 && updateAt < gaConfigAt);
+  it("aplica el default y la elección guardada antes de configurar ambas etiquetas", () => {
+    const html = buildMarketingBlogPublicHeadExtras({ ga4MeasurementId: "G-TESTMEASURE" });
+    const boot = html.match(/<script data-dop-gtag-loader>([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(boot);
+
+    for (const choice of [null, "accepted", "rejected"]) {
+      const window = { dataLayer: [] as ArrayLike<unknown>[] };
+      runInNewContext(boot, { window, localStorage: { getItem: () => choice } });
+      const commands: unknown[][] = JSON.parse(JSON.stringify(window.dataLayer.map((entry) => Array.from(entry))));
+      assert.deepEqual(commands.slice(0, 3), [
+        ["consent", "default", {
+          ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied",
+          analytics_storage: "granted", wait_for_update: 500,
+        }],
+        ["set", "ads_data_redaction", true],
+        ["set", "url_passthrough", true],
+      ]);
+      const configAt = commands.findIndex((command) => command[0] === "config");
+      const updates = commands.filter((command) => command[1] === "update");
+      if (choice === null) {
+        assert.deepEqual(updates, []);
+      } else {
+        const value = choice === "accepted" ? "granted" : "denied";
+        assert.deepEqual(commands.slice(3, configAt - 1), [["consent", "update", {
+          ad_storage: value, ad_user_data: value, ad_personalization: value, analytics_storage: value,
+        }]]);
+        assert.equal(updates.length, 1);
+      }
+    }
   });
 
   it("configura GA4 y Google Ads en un solo gtag", () => {

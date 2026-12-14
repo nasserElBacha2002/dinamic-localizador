@@ -17,7 +17,11 @@ export function readCookieConsent(): CookieConsentChoice | null {
 }
 
 export function writeCookieConsent(choice: CookieConsentChoice): void {
-  localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, choice);
+  try {
+    localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, choice);
+  } catch {
+    // La elección se aplica a esta página aunque no se pueda guardar.
+  }
 }
 
 export function deleteMeasurementCookies(): string[] {

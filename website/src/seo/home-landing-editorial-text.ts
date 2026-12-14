@@ -1,4 +1,4 @@
-import { HOME_FAQ, homeTrialFacts } from "../content/home-faq-content";
+import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import {
   LANDING_PDR_FRAMEWORK,
 } from "../content/landing-editorial";
@@ -30,12 +30,7 @@ export function buildHomeEditorialPlainText(): string {
     ...SITUATIONS.flatMap((s) => [s.title, s.line]),
     OPERATIONS_SUMMARY_CONTENT.title,
     OPERATIONS_SUMMARY_CONTENT.lead,
-    HOME_FAQ.trialQuestion,
-    ...homeTrialFacts(),
-    HOME_FAQ.securityQuestion,
-    HOME_FAQ.securityAnswer,
-    HOME_FAQ.setupQuestion,
-    HOME_FAQ.setupAnswer,
+    HOME_SETUP_FACT,
   ];
   return normalizeEditorialWhitespace(chunks.join(" "));
 }

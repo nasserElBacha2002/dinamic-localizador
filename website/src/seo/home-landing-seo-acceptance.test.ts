@@ -74,9 +74,9 @@ describe("home landing SEO (DIN-471)", () => {
     assert.doesNotMatch(html, /href="\/registro/);
     assert.match(html, /href="\/preguntas-frecuentes\/"/);
     assert.doesNotMatch(html, /data-faq-id/);
-    assert.match(html, /id="preguntas-frecuentes-home"/);
-    assert.match(html, /<p>En menos de una semana está todo activo<\/p>/);
-    assert.match(html, /data-slot="launch-offer-faq" hidden aria-hidden="true"><\/div>/);
+    assert.doesNotMatch(html, /id="preguntas-frecuentes-home"|<details/);
+    assert.match(html, /<p><strong>Menos de una semana para ponerlo en marcha<\/strong><\/p>/);
+    assert.doesNotMatch(html, /launch-offer-faq/);
     assert.match(html, /data-slot="launch-offer-hero" hidden aria-hidden="true"><\/div>/);
     for (const { title } of SITUATIONS) {
       assert.ok(html.includes(`<h3>${title}</h3>`), title);
@@ -134,7 +134,7 @@ describe("home landing SEO (DIN-471)", () => {
       t.skip(skip);
       return;
     }
-    assert.equal(LANDING_FAQ.items.length, 10);
+    assert.equal(LANDING_FAQ.items.length, 12);
     const prerender = readFileSync(distFaq, "utf8");
     assert.match(prerender, /rel="canonical" href="https:\/\/dinamicoperations\.com\/preguntas-frecuentes\/"/);
     assert.doesNotMatch(prerender, /home-seo-prerender|FAQPage/);
@@ -151,7 +151,7 @@ describe("home landing SEO (DIN-471)", () => {
     }
     const { container, getByRole } = renderPage(React.createElement(FaqPage));
     assert.ok(getByRole("heading", { level: 1, name: LANDING_FAQ.sectionTitle }));
-    assert.equal(container.querySelectorAll("[data-faq-id]").length, 10);
+    assert.equal(container.querySelectorAll("[data-faq-id]").length, 12);
     for (const item of LANDING_FAQ.items) {
       const node = container.querySelector(`[data-faq-id="${item.id}"]`);
       assert.ok(node, `React FAQ nodo ${item.id}`);

@@ -86,6 +86,8 @@ export const LANDING_FAQ_IDS = {
   multiClient: "multi-client",
   reports: "reports",
   requestDemo: "request-demo",
+  trialIncludes: "trial-includes",
+  securityPrivate: "security-private",
 } as const;
 
 export type LandingFaqAnswerLinkSegment = {
@@ -189,6 +191,28 @@ export const LANDING_FAQ = {
         },
         { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: "Pedí tu demo gratis" },
         { type: "text", value: "." },
+      ],
+    },
+    {
+      id: LANDING_FAQ_IDS.trialIncludes,
+      question: "¿Qué incluye la prueba?",
+      answer:
+        "Hasta 10 colaboradores. Hasta 3 ubicaciones operativas. WhatsApp: 15 turnos por día y 45 por semana. WhatsApp saliente: 25 por día y 75 por semana.",
+    },
+    {
+      id: LANDING_FAQ_IDS.securityPrivate,
+      question: "¿Sirve para empresas de seguridad privada?",
+      answer: [
+        {
+          type: "text",
+          value:
+            "Sí. Dinamic Operations se usa para coordinar puestos y relevos en empresas de seguridad privada: programación de puestos, asignación, registro de llegada y revisión de cobertura. ",
+        },
+        {
+          type: "link",
+          href: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/",
+          label: "Ver el caso de uso de seguridad privada",
+        },
       ],
     },
   ] satisfies ReadonlyArray<LandingFaqItem>,

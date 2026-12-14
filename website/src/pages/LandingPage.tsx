@@ -5,7 +5,6 @@ import { useLandingDocumentMeta } from "../hooks/useLandingDocumentMeta";
 import { CommercialSection } from "../sections/CommercialSection";
 import { DemoSection } from "../sections/DemoSection";
 import { HeroSection } from "../sections/HeroSection";
-import { HomeFaqSection } from "../sections/HomeFaqSection";
 import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { SituationsCarousel } from "../sections/SituationsCarousel";
 import { VideoSection } from "../sections/VideoSection";
@@ -14,7 +13,6 @@ import { LANDING_OG_IMAGE } from "../content/landing-editorial";
 
 export function LandingPage() {
   const catalogQuery = usePublicCommercialCatalog();
-  const trialLimits = catalogQuery.data?.plans.find((plan) => plan.offerKind === "TRIAL")?.trialLimits;
 
   useLandingDocumentMeta({
     ogImage: LANDING_OG_IMAGE.url,
@@ -38,7 +36,6 @@ export function LandingPage() {
         <WhatsAppSection />
         <CommercialSection catalogQuery={catalogQuery} />
         <SituationsCarousel />
-        <HomeFaqSection trialLimits={trialLimits} />
         <DemoSection />
       </main>
       <MarketingFooter />

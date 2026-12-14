@@ -51,8 +51,12 @@ export function HeroSection() {
                   {HERO_CONTENT.ctaSecondary.label}
                 </a>
               </div>
-              <p className={shared.eyebrow} data-testid="home-setup-fact" style={{ margin: "1rem 0 0" }}>
-                {HOME_SETUP_FACT}
+              <p className={classes.heroSetupFact} data-testid="home-setup-fact">
+                <span className={classes.heroSetupFactPill}>
+                  <span className={classes.heroSetupFactDot} aria-hidden="true" />
+                  {HOME_SETUP_FACT}
+                  <span className={classes.heroSetupFactShine} aria-hidden="true" />
+                </span>
               </p>
               {trialRegistration.ready ? (
                 <p className={classes.heroTrial} data-testid="hero-trial-cta">

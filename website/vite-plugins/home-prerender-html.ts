@@ -1,4 +1,4 @@
-import { HOME_FAQ, homeTrialFacts, SECURITY_PRIVATE_PATH } from "../src/content/home-faq-content";
+import { HOME_SETUP_FACT, SECURITY_PRIVATE_PATH } from "../src/content/home-faq-content";
 import { EDITORIAL_INDEX_PATH } from "../src/content/editorial/index-path";
 import {
   buildHomeJsonLd,
@@ -37,6 +37,7 @@ export function buildHomePrerenderHtml(): string {
       ·
       <a href="${escapeHtml(HERO_CONTENT.ctaSecondary.href)}">${escapeHtml(HERO_CONTENT.ctaSecondary.label)}</a>
     </p>
+    <p><strong>${escapeHtml(HOME_SETUP_FACT)}</strong></p>
     <p><small>${escapeHtml(HERO_CONTENT.trialNote)}</small></p>
   </header>
   <section aria-labelledby="home-prerender-pdr">
@@ -70,23 +71,6 @@ ${SITUATIONS.map(({ id, title, line }) => `    <article id="situation-${escapeHt
       <h3>${escapeHtml(OPERATIONS_SUMMARY_CONTENT.title)}</h3>
       <p>${escapeHtml(OPERATIONS_SUMMARY_CONTENT.lead)}</p>
     </div>
-  </section>
-  <section id="${HOME_FAQ.id}" aria-labelledby="home-faq-title">
-    <h2 id="home-faq-title">${escapeHtml(HOME_FAQ.title)}</h2>
-    <details>
-      <summary>${escapeHtml(HOME_FAQ.trialQuestion)}</summary>
-      <ul>${homeTrialFacts().map((fact) => `<li>${escapeHtml(fact)}</li>`).join("")}</ul>
-    </details>
-    <details>
-      <summary>${escapeHtml(HOME_FAQ.securityQuestion)}</summary>
-      <p>${escapeHtml(HOME_FAQ.securityAnswer)} <a href="${SECURITY_PRIVATE_PATH}">${escapeHtml(HOME_FAQ.securityLinkLabel)}</a></p>
-    </details>
-    <details>
-      <summary>${escapeHtml(HOME_FAQ.setupQuestion)}</summary>
-      <p>${escapeHtml(HOME_FAQ.setupAnswer)}</p>
-    </details>
-    <!-- DIN-642 fase F: espacio reservado para la oferta de lanzamiento. No completar en DIN-669. -->
-    <div data-slot="launch-offer-faq" hidden aria-hidden="true"></div>
   </section>
   <section id="${escapeHtml(LANDING_PRERENDER_ANCHORS.solicitarDemo)}" aria-labelledby="home-prerender-solicitar-demo">
     <h2 id="home-prerender-solicitar-demo">${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.title)}</h2>

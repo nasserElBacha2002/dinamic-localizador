@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
 import { HERO_CONTENT } from "../content/landing-content";
+import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
 import shared from "../styles/landing-shared.module.css";
 import { ProblemChaosRoadmap } from "./problem/ProblemChaosRoadmap";
@@ -50,6 +51,9 @@ export function HeroSection() {
                   {HERO_CONTENT.ctaSecondary.label}
                 </a>
               </div>
+              <p className={shared.eyebrow} data-testid="home-setup-fact" style={{ margin: "1rem 0 0" }}>
+                {HOME_SETUP_FACT}
+              </p>
               {trialRegistration.ready ? (
                 <p className={classes.heroTrial} data-testid="hero-trial-cta">
                   {HERO_CONTENT.trialNote}

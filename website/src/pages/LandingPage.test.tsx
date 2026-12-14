@@ -88,9 +88,11 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
     fireEvent.click(link);
   };
   await findByTestId("trial-registration-cta");
-  const faq = container.querySelector("#preguntas-frecuentes-home");
-  assert.match(faq?.textContent ?? "", /Hasta 12 colaboradores/);
-  assert.match(faq?.textContent ?? "", /Hasta 4 ubicaciones operativas/);
+  assert.equal(container.querySelector("#preguntas-frecuentes-home"), null);
+  assert.equal(
+    container.querySelector("[data-testid='home-setup-fact']")?.textContent,
+    "Menos de una semana para ponerlo en marcha",
+  );
   assert.doesNotMatch(container.querySelector("[data-offer-kind='TRIAL']")?.textContent ?? "", /WhatsApp|Hasta 12|15 días/);
 
   const assertEvent = (name: string, cta_origin?: string) => {
@@ -441,20 +443,19 @@ describe("LandingPage", () => {
     assert.equal(container.querySelector("#control")?.getAttribute("data-testid"), "whatsapp-section");
   });
 
-  it("muestra límites de la prueba, respuesta de puesta en marcha y slots vacíos", () => {
+  it("no muestra el bloque FAQ de la home, destaca la puesta en marcha junto al CTA y deja el slot vacío", () => {
     const { container, getByRole } = renderPage(<LandingPage />);
-    const faq = container.querySelector("#preguntas-frecuentes-home");
-    assert.ok(faq);
-    assert.match(faq.textContent ?? "", /Hasta 10 colaboradores/);
-    assert.match(faq.textContent ?? "", /Hasta 3 ubicaciones operativas/);
-    assert.match(faq.textContent ?? "", /15 turnos por día y 45 por semana/);
-    assert.match(faq.textContent ?? "", /25 por día y 75 por semana/);
-    assert.match(faq.textContent ?? "", /En menos de una semana está todo activo/);
-    assert.doesNotMatch(faq.textContent ?? "", /TODO \(Nasser\)|precio|15 días/i);
+    assert.equal(container.querySelector("#preguntas-frecuentes-home"), null);
+    assert.doesNotMatch(container.textContent ?? "", /¿Qué incluye la prueba\?|¿Cuánto lleva ponerlo en marcha\?/);
+    const fact = container.querySelector("[data-testid='home-setup-fact']");
+    assert.equal(fact?.textContent, "Menos de una semana para ponerlo en marcha");
+    const hero = container.querySelector("section[aria-labelledby='hero-title']");
+    assert.ok(hero?.contains(fact));
+    assert.doesNotMatch(container.textContent ?? "", /TODO \(Nasser\)/);
     assert.doesNotMatch(container.textContent ?? "", /15 días/i);
     const security = getByRole("link", { name: "Seguridad privada" });
     assert.equal(security.getAttribute("href"), "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/");
-    for (const slot of ["launch-offer-hero", "launch-offer-faq"]) {
+    for (const slot of ["launch-offer-hero"]) {
       const node = container.querySelector(`[data-slot="${slot}"]`);
       assert.ok(node?.hasAttribute("hidden"));
       assert.equal(node?.getAttribute("aria-hidden"), "true");
@@ -492,7 +493,7 @@ describe("LandingPage", () => {
   });
 
   it("no duplica ids de anclas de navegación tras el montaje", () => {
-    const anchorIds = ["como-funciona", "control", "situaciones", "operations-today", "comercial", "preguntas-frecuentes-home", "solicitar-demo"];
+    const anchorIds = ["como-funciona", "control", "situaciones", "operations-today", "comercial", "solicitar-demo"];
     renderPage(<LandingPage />);
     for (const id of anchorIds) {
       assert.equal(document.querySelectorAll(`#${id}`).length, 1, `id duplicado: ${id}`);

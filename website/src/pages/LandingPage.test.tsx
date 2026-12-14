@@ -101,12 +101,12 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
   assert.equal(trialIncludesList?.tagName, "UL");
   const trialIncludeItems = [...trialIncludesList!.querySelectorAll("li")].map((node) => node.textContent?.trim());
   assert.deepEqual(trialIncludeItems, [
+    "15 días de prueba gratis",
     "Hasta 12 colaboradores",
     "Hasta 4 ubicaciones operativas",
     "WhatsApp: 15 turnos por día y 45 por semana",
     "WhatsApp saliente: 25 por día y 75 por semana",
   ]);
-  assert.ok(trialIncludeItems.every((line) => !/días/i.test(line ?? "")));
 
   const assertEvent = (name: string, cta_origin?: string) => {
     assert.deepEqual(events.at(-1), ["event", name, cta_origin ? { page_path: "/", cta_origin } : { page_path: "/" }]);
@@ -694,6 +694,60 @@ describe("LandingPage", () => {
         ),
       );
     });
+  });
+
+  it("la tarjeta trial omite la línea de duración sin durationDays válido en el catálogo", async (t) => {
+    const env = globalThis as { __VITE_API_URL__?: string };
+    env.__VITE_API_URL__ = "http://api.test.local/api";
+    t.after(() => {
+      delete env.__VITE_API_URL__;
+    });
+
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith("/trial-registration")) {
+        return Response.json({ data: { enabled: true, available: true } });
+      }
+      assert.ok(url.endsWith("/catalog"), url);
+      return Response.json({
+        data: {
+          plans: [{
+            planId: "test-trial-no-days",
+            offerKind: "TRIAL",
+            planKind: "STANDARD",
+            displayName: "Prueba gratis",
+            marketingFeatures: [],
+            trialLimits: {
+              durationDays: 0,
+              seatMax: 5,
+              locationMax: 2,
+              whatsappDailyTurns: 10,
+              whatsappWeeklyTurns: 30,
+              whatsappDailyOutbounds: 10,
+              whatsappWeeklyOutbounds: 30,
+              registrationAvailable: true,
+            },
+            tiers: [],
+          }],
+        },
+      });
+    });
+
+    const { container, findByTestId } = renderPage(<LandingPage />);
+    await findByTestId("trial-registration-cta");
+    const trialCard = container.querySelector("[data-offer-kind='TRIAL']");
+    assert.ok(trialCard);
+    const trialIncludesTitle = [...trialCard.querySelectorAll("p")].find((node) => node.textContent?.trim() === "Incluye");
+    assert.ok(trialIncludesTitle);
+    const trialIncludeItems = [...trialIncludesTitle!.nextElementSibling!.querySelectorAll("li")].map((node) =>
+      node.textContent?.trim(),
+    );
+    assert.deepEqual(trialIncludeItems, [
+      "Hasta 5 colaboradores",
+      "Hasta 2 ubicaciones operativas",
+      "WhatsApp: 10 turnos por día y 30 por semana",
+      "WhatsApp saliente: 10 por día y 30 por semana",
+    ]);
   });
 
   it("corrige el CTA post-video sin mensaje de personalización", () => {

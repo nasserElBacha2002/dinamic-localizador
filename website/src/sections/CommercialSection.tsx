@@ -180,6 +180,7 @@ function TrialOfferBody({
   const price = offering.tiers[0]?.priceOptions[0];
   const includeLines = limits
     ? [
+        ...(limits.durationDays > 0 ? [`${limits.durationDays} días de prueba gratis`] : []),
         `Hasta ${limits.seatMax} colaboradores`,
         `Hasta ${limits.locationMax} ubicaciones operativas`,
         `WhatsApp: ${limits.whatsappDailyTurns} turnos por día y ${limits.whatsappWeeklyTurns} por semana`,
@@ -192,7 +193,6 @@ function TrialOfferBody({
     <>
       {includeLines.length > 0 ? (
         <div className={classes.commercialPlanIncludes}>
-          {/* La duración en días puede agregarse a esta lista más adelante (p. ej. promo de lanzamiento). */}
           <p className={classes.commercialPlanIncludesTitle}>Incluye</p>
           <ul className={classes.commercialPlanIncludesList}>
             {includeLines.map((line) => (

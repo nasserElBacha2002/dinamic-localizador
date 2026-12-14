@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createLocationZone,
   geocodeLocationZone,
+  getLocationZoneOptions,
   getLocationZones,
   getLocationZonesGeocodingSummary,
   searchLocationZones,
@@ -10,7 +11,10 @@ import {
 import type {
   CreateLocationZoneInput,
   LocationZone,
+  LocationZoneOptionItem,
+  ListLocationZoneOptionsFilters,
   ListLocationZonesFilters,
+  LocationZoneOptionsListKey,
   SearchLocationZonesFilters,
   UpdateLocationZoneInput,
 } from "../types/location-zone";
@@ -20,17 +24,28 @@ import { QUERY_STALE_TIMES } from "../lib/query-stale-times";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
 
 /**
- * DIN-595 (Q-21): una sola key por empresa para el catálogo de zonas. Siempre se pide con
- * `includeInactive=true` (mismo permiso en el backend) y las activas se filtran en el cliente con
- * el mismo criterio del repositorio (`clz.is_active = 1 AND lz.is_active = 1`).
+ * DIN-595 (Q-21) + DIN-597: una key de listado por variante (full u options) y empresa.
+ * Siempre se pide con `includeInactive=true`; las activas se filtran en el cliente (`select`).
  */
 const LOCATION_ZONES_CATALOG_FILTERS: ListLocationZonesFilters = { includeInactive: true };
+
+const LOCATION_ZONE_OPTIONS_CATALOG_FILTERS: LocationZoneOptionsListKey = {
+  includeInactive: true,
+  view: "options",
+};
+
+const LOCATION_ZONE_OPTIONS_HTTP_FILTERS: ListLocationZoneOptionsFilters = {
+  includeInactive: true,
+};
 
 export const isLocationZoneActive = (zone: LocationZone): boolean =>
   zone.isActive !== false && zone.associationActive !== false;
 
 const selectActiveLocationZones = (zones: LocationZone[]): LocationZone[] =>
   zones.filter(isLocationZoneActive);
+
+const selectActiveLocationZoneOptions = (zones: LocationZoneOptionItem[]): LocationZoneOptionItem[] =>
+  zones.filter((zone) => zone.isActive !== false);
 
 export function useLocationZones(
   filters: ListLocationZonesFilters = {},
@@ -42,6 +57,21 @@ export function useLocationZones(
     queryKey: locationZoneKeys.list(companyId, LOCATION_ZONES_CATALOG_FILTERS),
     queryFn: () => getLocationZones(LOCATION_ZONES_CATALOG_FILTERS),
     select: filters.includeInactive ? undefined : selectActiveLocationZones,
+    enabled,
+    staleTime: QUERY_STALE_TIMES.locationZones,
+  });
+}
+
+export function useLocationZoneOptions(
+  filters: ListLocationZoneOptionsFilters = {},
+  extraEnabled = true,
+) {
+  const { companyId, enabled } = useOperationalQueryEnabled(extraEnabled);
+
+  return useQuery({
+    queryKey: locationZoneKeys.list(companyId, LOCATION_ZONE_OPTIONS_CATALOG_FILTERS),
+    queryFn: () => getLocationZoneOptions(LOCATION_ZONE_OPTIONS_HTTP_FILTERS),
+    select: filters.includeInactive ? undefined : selectActiveLocationZoneOptions,
     enabled,
     staleTime: QUERY_STALE_TIMES.locationZones,
   });

@@ -1,3 +1,4 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -261,7 +262,7 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
           aria-busy={submitState === "loading"}
           aria-describedby={statusId}
         >
-          {submitState === "loading" ? "Enviando…" : "Solicitar una demo"}
+          {submitState === "loading" ? "Enviando…" : DEMO_CTA_LABEL}
         </button>
         <p className={classes.privacyNote}>
           Al enviar el formulario aceptás que usemos tus datos para contactarte por la demo. Más info en nuestra{" "}

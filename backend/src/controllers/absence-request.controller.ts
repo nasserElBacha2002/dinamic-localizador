@@ -5,6 +5,8 @@ import { absenceOperationImpactService } from "../services/absence/absence-opera
 import { absenceOperationalImpactRepository } from "../repositories/absence/absence-operational-impact.repository";
 import { absenceTypeRepository } from "../repositories/absence/absence-type.repository";
 import type { ResolveAbsenceOperationalConflictInput } from "../schemas/absence-request.schema";
+import { toAbsenceTypeListItem } from "./lean-list-dto/absence-list-projections";
+import { toAbsenceRequestListLeanItem } from "./lean-list-dto/operational-list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const absenceRequestController = {
@@ -12,13 +14,16 @@ export const absenceRequestController = {
     const companyId = requireRequestCompanyId(req);
     const query = req.validatedQuery as { activeOnly: boolean };
     const types = await absenceTypeRepository.listAll(companyId, query.activeOnly);
-    res.status(200).json({ data: types });
+    res.status(200).json({ data: types.map(toAbsenceTypeListItem) });
   },
 
   async list(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
     const result = await absenceRequestService.list(companyId, req.validatedQuery as never);
-    res.status(200).json(result);
+    res.status(200).json({
+      data: result.data.map(toAbsenceRequestListLeanItem),
+      meta: result.meta,
+    });
   },
 
   async getById(req: Request, res: Response) {

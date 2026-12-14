@@ -1,4 +1,10 @@
-import type { AssignmentLifecycleState, OperationEmployeeAssignment } from "../../types/operation";
+import type {
+  AssignmentLifecycleState,
+  OperationEmployeeAssignment,
+  OperationEmployeeAssignmentListItem,
+} from "../../types/operation";
+
+type AssignmentDisplayInput = OperationEmployeeAssignment | OperationEmployeeAssignmentListItem;
 
 export type AssignmentDisplayState = AssignmentLifecycleState | "CANCELLED";
 
@@ -16,7 +22,7 @@ export const displayStateLabels: Record<AssignmentDisplayState, string> = {
 export type AssignmentActionKind = "cancel-current" | "cancel-future" | "end";
 
 export function resolveAssignmentDisplayState(
-  assignment: OperationEmployeeAssignment,
+  assignment: AssignmentDisplayInput,
 ): AssignmentDisplayState {
   if (assignment.cancelledAt) {
     return "CANCELLED";
@@ -26,7 +32,7 @@ export function resolveAssignmentDisplayState(
 }
 
 export function isOneTimeCurrentAssignment(
-  assignment: OperationEmployeeAssignment,
+  assignment: AssignmentDisplayInput,
   operationWorkDate: string,
 ): boolean {
   if (assignment.cancelledAt) {
@@ -42,12 +48,12 @@ export function isOneTimeCurrentAssignment(
   return sameDay && assignment.lifecycleState === "CURRENT";
 }
 
-export function isOpenEndedAssignment(assignment: OperationEmployeeAssignment): boolean {
+export function isOpenEndedAssignment(assignment: AssignmentDisplayInput): boolean {
   return !assignment.cancelledAt && assignment.validUntil === null;
 }
 
 export function resolveAssignmentAction(
-  assignment: OperationEmployeeAssignment,
+  assignment: AssignmentDisplayInput,
   operationWorkDate: string,
 ): AssignmentActionKind | null {
   if (assignment.cancelledAt || assignment.lifecycleState === "ENDED") {
@@ -80,7 +86,7 @@ export function assignmentActionLabel(action: AssignmentActionKind): string {
   }
 }
 
-export function isCurrentOperationalAssignment(assignment: OperationEmployeeAssignment): boolean {
+export function isCurrentOperationalAssignment(assignment: AssignmentDisplayInput): boolean {
   return !assignment.cancelledAt && assignment.lifecycleState === "CURRENT";
 }
 

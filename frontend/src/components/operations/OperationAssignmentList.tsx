@@ -1,6 +1,6 @@
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { StatusBadge } from "../../design-system/components/StatusBadge";
-import type { OperationEmployeeAssignment } from "../../types/operation";
+import type { OperationEmployeeAssignmentListItem } from "../../types/operation";
 import { formatDateInputDisplay } from "../../utils/date-range";
 import { getRelatedName } from "../../utils/display-safe";
 import { employeeTypeLabels } from "../../utils/labels";
@@ -13,16 +13,16 @@ import {
 } from "./operation-assignment-display";
 
 export interface OperationAssignmentListProps {
-  assignments: OperationEmployeeAssignment[];
+  assignments: OperationEmployeeAssignmentListItem[];
   operationWorkDate: string;
   canAssign: boolean;
   cancelPending?: boolean;
   endPending?: boolean;
-  onCancel: (assignment: OperationEmployeeAssignment) => void;
-  onEnd: (assignment: OperationEmployeeAssignment) => void;
+  onCancel: (assignment: OperationEmployeeAssignmentListItem) => void;
+  onEnd: (assignment: OperationEmployeeAssignmentListItem) => void;
 }
 
-function formatValidity(assignment: OperationEmployeeAssignment): string {
+function formatValidity(assignment: OperationEmployeeAssignmentListItem): string {
   const from = formatDateInputDisplay(assignment.validFrom);
   if (!assignment.validUntil || assignment.validUntil === assignment.validFrom) {
     return from;

@@ -20,9 +20,31 @@ export interface WorkTeamMember {
   employee?: Employee;
 }
 
+/** Full shape for mutations and internal services. */
 export interface WorkTeamDetail extends WorkTeam {
+  normalizedName: string;
+  createdBy?: string | null;
+  updatedBy?: string | null;
+  assignmentVersion?: number;
   members: WorkTeamMember[];
 }
+
+export type WorkTeamMemberEmployeeSummary = Pick<
+  Employee,
+  "id" | "name" | "phoneNumber" | "employeeType" | "active" | "documentNumber" | "categoryId"
+>;
+
+/** GET work-teams/:id (C-07 lean wire). */
+export type WorkTeamMemberListItem = Omit<WorkTeamMember, "createdAt" | "employee"> & {
+  employee?: WorkTeamMemberEmployeeSummary;
+};
+
+export type WorkTeamDetailListItem = Omit<
+  WorkTeamDetail,
+  "createdAt" | "createdBy" | "updatedBy" | "normalizedName" | "members"
+> & {
+  members: WorkTeamMemberListItem[];
+};
 
 export interface WorkTeamFilters {
   page?: number;

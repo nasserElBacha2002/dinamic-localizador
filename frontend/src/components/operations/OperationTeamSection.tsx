@@ -24,7 +24,7 @@ import {
 } from "../../hooks/useOperations";
 import { useOperationShifts } from "../../hooks/useOperationShifts";
 import { usePaginationState } from "../../hooks/usePaginationState";
-import type { OperationEmployeeAssignment, OperationKind } from "../../types/operation";
+import type { OperationEmployeeAssignmentListItem, OperationKind } from "../../types/operation";
 import type { ScheduleMode } from "../../types/operation-shift";
 import type { OperationWorkdaySummary } from "../../types/operation-workday";
 import { terminology } from "../../domain/terminology";
@@ -177,7 +177,7 @@ export function OperationTeamSection({
     setCoverageTarget(buildCoverageTargetFromDeepLink(coverageDeepLink));
     onCoverageDeepLinkConsumed?.();
   }, [canAssign, coverageDeepLink, onCoverageDeepLinkConsumed]);
-  const [endTarget, setEndTarget] = useState<OperationEmployeeAssignment | null>(null);
+  const [endTarget, setEndTarget] = useState<OperationEmployeeAssignmentListItem | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [manualTarget, setManualTarget] = useState<ManualAttendanceDialogTarget | null>(null);
 
@@ -421,7 +421,7 @@ export function OperationTeamSection({
     }
   };
 
-  const openCoverageForAssignment = (assignment: OperationEmployeeAssignment) => {
+  const openCoverageForAssignment = (assignment: OperationEmployeeAssignmentListItem) => {
     const shiftLabel = assignment.operationShiftId
       ? shiftOptions.find((option) => option.value === assignment.operationShiftId)?.label ?? null
       : null;
@@ -450,7 +450,7 @@ export function OperationTeamSection({
     }
   };
 
-  const handleCancelAssignment = async (assignment: OperationEmployeeAssignment) => {
+  const handleCancelAssignment = async (assignment: OperationEmployeeAssignmentListItem) => {
     const summaryRow = rows.find((row) => row.assignmentId === assignment.id);
     try {
       await cancelMutation.mutateAsync(assignment.id);

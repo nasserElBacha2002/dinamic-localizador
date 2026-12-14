@@ -5,6 +5,12 @@ export const CONSENT_DENIED = {
   ad_personalization: "denied",
 } as const;
 
+export const CONSENT_DEFAULT = {
+  ...CONSENT_DENIED,
+  analytics_storage: "granted",
+  wait_for_update: 500,
+} as const;
+
 export const CONSENT_GRANTED = {
   ad_storage: "granted",
   analytics_storage: "granted",

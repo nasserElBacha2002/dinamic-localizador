@@ -26,6 +26,14 @@ describe("website nginx.conf", () => {
     assert.match(conf, /location ~ \^\/privacidad\/\.\+/);
   });
 
+  it("usa una política de referrer pública y redirige LinkedIn con parámetros fijos", () => {
+    const conf = readFileSync(join(websiteRoot, "nginx.conf"), "utf8");
+    assert.doesNotMatch(conf, /Referrer-Policy "no-referrer"/);
+    assert.match(conf, /Referrer-Policy "strict-origin-when-cross-origin" always;/);
+    assert.ok(conf.includes('~^/li/ejemplo/?$ "utm_source=linkedin&utm_medium=paid-social&utm_campaign=lanzamiento_2027&utm_content=ejemplo";'));
+    assert.match(conf, /location \^~ \/li\/ \{\s*if \(\$linkedin_campaign_query = ""\) \{\s*return 404;\s*\}\s*return 301 \/\?\$linkedin_campaign_query;\s*\}/);
+  });
+
   it("redirige /index.html a / y responde 404 real en rutas no publicadas", () => {
     const conf = readFileSync(join(websiteRoot, "nginx.conf"), "utf8");
     const notFound = readFileSync(join(websiteRoot, "public/404.html"), "utf8");

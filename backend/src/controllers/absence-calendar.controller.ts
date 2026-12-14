@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { absenceCalendarService } from "../services/absence/absence-calendar.service";
+import { toDefaultAbsenceCalendarListItem } from "./lean-list-dto/absence-list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const absenceCalendarController = {
@@ -12,7 +13,7 @@ export const absenceCalendarController = {
   async getDefault(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
     const data = await absenceCalendarService.getDefaultCalendar(companyId);
-    res.status(200).json({ data });
+    res.status(200).json({ data: toDefaultAbsenceCalendarListItem(data) });
   },
 
   async createCalendar(req: Request, res: Response) {

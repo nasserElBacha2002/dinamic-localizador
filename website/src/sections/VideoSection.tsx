@@ -1,62 +1,73 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RevealOnView } from "../components/RevealOnView";
 import { SectionCtaBand } from "../components/SectionCtaBand";
-import { PRODUCT_VIDEO } from "../content/landing-content";
+import { DEMO_CTA_LABEL, PRODUCT_VIDEO } from "../content/landing-content";
 import shared from "../styles/landing-shared.module.css";
 import classes from "./sections.module.css";
+
+const MOBILE_VIDEO_QUERY = "(max-width: 768px)";
+
+function dataSaverEnabled(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return connection?.saveData === true;
+}
+
+function attachVideoSource(video: HTMLVideoElement): void {
+  if (video.hasAttribute("src")) return;
+
+  const mobile = window.matchMedia(MOBILE_VIDEO_QUERY).matches;
+  video.src = mobile || dataSaverEnabled() ? PRODUCT_VIDEO.mobileSrc : PRODUCT_VIDEO.desktopSrc;
+}
 
 export function VideoSection() {
   const frameRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [needsTap, setNeedsTap] = useState(false);
+  const [hasPlayed, setHasPlayed] = useState(false);
   const [muted, setMuted] = useState(true);
 
   useEffect(() => {
     const frame = frameRef.current;
-    const el = videoRef.current;
-    if (!frame || !el) return;
+    const video = videoRef.current;
+    if (!frame || !video || typeof IntersectionObserver === "undefined") return;
 
-    const tryPlay = () => {
-      if (!el.paused) {
-        setNeedsTap(false);
-        return;
-      }
-      el.muted = true;
-      void el.play()
-        .then(() => setNeedsTap(false))
-        .catch(() => setNeedsTap(true));
-    };
-
-    const io = new IntersectionObserver(
+    const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) tryPlay();
-        else el.pause();
-      },
-      { threshold: 0.35 },
-    );
-    const onPlaying = () => setNeedsTap(false);
-    el.addEventListener("playing", onPlaying);
-    io.observe(frame);
+        if (!entry.isIntersecting) {
+          if (!video.paused) video.pause();
+          return;
+        }
 
-    return () => {
-      io.disconnect();
-      el.removeEventListener("playing", onPlaying);
-    };
+        attachVideoSource(video);
+        const canAutoplay =
+          !window.matchMedia(MOBILE_VIDEO_QUERY).matches &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+          !dataSaverEnabled();
+
+        if (canAutoplay && video.muted && video.paused) {
+          void video.play().catch(() => undefined);
+        }
+      },
+      { threshold: 0.15 },
+    );
+    observer.observe(frame);
+    return () => observer.disconnect();
   }, []);
 
   const play = useCallback(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    el.muted = true;
-    void el.play().then(() => setNeedsTap(false)).catch(() => undefined);
+    const video = videoRef.current;
+    if (!video) return;
+
+    attachVideoSource(video);
+    void video.play().catch(() => undefined);
   }, []);
 
   const unmute = useCallback(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    el.muted = false;
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = false;
     setMuted(false);
-    void el.play().catch(() => undefined);
+    void video.play().catch(() => undefined);
   }, []);
 
   return (
@@ -81,26 +92,27 @@ export function VideoSection() {
           <video
             ref={videoRef}
             className={classes.videoElement}
-            src={PRODUCT_VIDEO.src}
+            poster={PRODUCT_VIDEO.poster}
             width={PRODUCT_VIDEO.width}
             height={PRODUCT_VIDEO.height}
-            preload="auto"
+            preload="none"
             playsInline
-            autoPlay
             muted
             loop
             controls={!muted}
+            onPlaying={() => setHasPlayed(true)}
+            onPause={() => setHasPlayed(false)}
             data-testid="product-video"
             aria-label={PRODUCT_VIDEO.title}
           />
-          {needsTap ? (
+          {!hasPlayed && muted ? (
             <div className={classes.videoOverlay}>
               <button type="button" className={classes.videoPlay} aria-label="Reproducir video demostrativo" onClick={play}>
                 ▶
               </button>
             </div>
           ) : null}
-          {muted && !needsTap ? (
+          {muted && hasPlayed ? (
             <button type="button" className={classes.videoUnmute} onClick={unmute} aria-label="Activar sonido del video">
               Activar sonido
             </button>
@@ -112,7 +124,7 @@ export function VideoSection() {
           title="¿Querés verlo aplicado a tu operación?"
           description="Conocé las herramientas de Dinamic Operations para gestionar tus servicios, equipos y ubicaciones."
           primary={{
-            label: "Solicitar una demo",
+            label: DEMO_CTA_LABEL,
             href: "#solicitar-demo",
             trackLocation: "post_video",
           }}

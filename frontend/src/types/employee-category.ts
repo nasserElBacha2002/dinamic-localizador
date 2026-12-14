@@ -10,6 +10,13 @@ export interface EmployeeCategory {
   updatedAt: string;
 }
 
+/** GET /employee-categories list rows (audit fields omitted on the wire). */
+export type EmployeeCategoryListItem = Pick<
+  EmployeeCategory,
+  "id" | "companyId" | "name" | "normalizedName" | "isSystem" | "isActive"
+> &
+  Partial<Pick<EmployeeCategory, "assignedEmployeesCount">>;
+
 export interface EmployeeCategorySummary {
   id: string;
   name: string;

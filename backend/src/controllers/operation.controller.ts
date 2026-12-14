@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { operationService } from "../services/operations/operation.service";
+import { toOperationAttendanceSummaryListResponse } from "./lean-list-dto/operational-list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const operationController = {
@@ -70,6 +71,6 @@ export const operationController = {
       query.workDate,
       query.workdayId,
     );
-    res.status(200).json({ data: summary });
+    res.status(200).json({ data: toOperationAttendanceSummaryListResponse(summary) });
   },
 };

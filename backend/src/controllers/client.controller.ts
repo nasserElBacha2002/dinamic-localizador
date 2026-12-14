@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { clientService } from "../services/client.service";
 import { companyLocationTypesService } from "../services/companies/company-location-types.service";
 import { employeeClientService } from "../services/employees/employee-client.service";
+import { toClientListItem } from "./lean-list-dto/list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const clientController = {
@@ -26,7 +27,10 @@ export const clientController = {
       req.validatedQuery as never,
     );
 
-    res.status(200).json(result);
+    res.status(200).json({
+      data: result.data.map(toClientListItem),
+      meta: result.meta,
+    });
   },
 
   async getById(req: Request, res: Response) {

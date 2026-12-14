@@ -1,3 +1,5 @@
+import { DEMO_CTA_LABEL } from "../content/landing-content";
+import { SECURITY_PRIVATE_PATH } from "../content/home-faq-content";
 import { DemoRequestForm } from "../components/DemoRequestForm";
 import { CLEANING_LANDING_SEO } from "../content/cleaning-landing-content";
 import shared from "../styles/landing-shared.module.css";
@@ -6,6 +8,7 @@ import classes from "./sections.module.css";
 const INDUSTRY_TAGS = [
   { id: "limpieza", label: "Limpieza", href: CLEANING_LANDING_SEO.pathname },
   { id: "facility", label: "Facility" },
+  { id: "seguridad", label: "Seguridad privada", href: SECURITY_PRIVATE_PATH },
   { id: "servicios", label: "Servicios tercerizados" },
   { id: "equipos", label: "Equipos distribuidos" },
 ] as const;
@@ -51,7 +54,7 @@ export function DemoSection() {
             </ul>
           </div>
           <div className={classes.demoFormColumn}>
-            <p className={classes.demoFormEyebrow}>Solicitá una demo</p>
+            <p className={classes.demoFormEyebrow}>{DEMO_CTA_LABEL}</p>
             <p className={classes.demoFormLead}>
               Contanos sobre tu operación. Te mostramos cómo planificar, detectar y resolver en Dinamic
               Operations.

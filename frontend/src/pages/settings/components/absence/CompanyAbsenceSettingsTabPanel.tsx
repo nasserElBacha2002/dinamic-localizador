@@ -5,7 +5,7 @@ import type { CompanyAbsenceSetting } from "../../../../types/company-absence-se
 import type { CompanySettings } from "../../../../types/company-settings";
 import type { ReactNode } from "react";
 import type { AbsenceAttachmentStorageHealth } from "../../../../types/absence";
-import type { CompanyWorkCalendar } from "../../../../types/absence-calendar";
+import type { DefaultCompanyWorkCalendar } from "../../../../types/absence-calendar";
 import { getApiErrorMessage } from "../../../../utils/errors";
 import { buildAbsenceSummary } from "../../company-settings-summaries";
 import { SettingsSummaryCard } from "../SettingsSummaryCard";
@@ -21,7 +21,7 @@ interface CompanyAbsenceSettingsTabPanelProps {
   canUpdate: boolean;
   onOpenDialog: (key: CompanyAbsenceTabDialogKey) => void;
   absenceSettingsQuery: UseQueryResult<CompanyAbsenceSetting[], Error>;
-  absenceCalendarQuery: UseQueryResult<CompanyWorkCalendar, Error>;
+  absenceCalendarQuery: UseQueryResult<DefaultCompanyWorkCalendar, Error>;
   settingsQuery: UseQueryResult<CompanySettings, Error>;
   storageHealthQuery: UseQueryResult<AbsenceAttachmentStorageHealth, Error>;
 }

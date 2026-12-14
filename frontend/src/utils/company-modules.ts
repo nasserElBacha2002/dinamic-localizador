@@ -1,5 +1,5 @@
 import { terminology } from "../domain/terminology";
-import type { CompanyModule, CompanyModuleKey } from "../types/company-module";
+import type { CompanyModuleKey, CompanyModuleState } from "../types/company-module";
 import type { CompanyPermission } from "../types/permissions";
 import { hasAnyPermission } from "./permissions";
 import { isSystemLogsUiEnabled } from "./system-logs-config";
@@ -38,14 +38,14 @@ export interface AdminNavItem {
 export type NavSectionKey = "general" | "operation" | "management" | "tools" | "settings";
 
 export interface GetAdminNavItemsInput {
-  modules: CompanyModule[] | undefined;
+  modules: CompanyModuleState[] | undefined;
   permissions: string[] | undefined;
   isPlatformAdmin: boolean;
   modulesLoading: boolean;
 }
 
 export function isModuleEnabled(
-  modules: CompanyModule[] | undefined,
+  modules: CompanyModuleState[] | undefined,
   moduleKey: CompanyModuleKey,
 ): boolean {
   if (!modules) {
@@ -56,17 +56,17 @@ export function isModuleEnabled(
 }
 
 export function isAnyModuleEnabled(
-  modules: CompanyModule[] | undefined,
+  modules: CompanyModuleState[] | undefined,
   moduleKeys: readonly CompanyModuleKey[],
 ): boolean {
   return moduleKeys.some((moduleKey) => isModuleEnabled(modules, moduleKey));
 }
 
-export function hasCoreModuleEnabled(modules: CompanyModule[]): boolean {
+export function hasCoreModuleEnabled(modules: CompanyModuleState[]): boolean {
   return isAnyModuleEnabled(modules, CORE_COMPANY_MODULE_KEYS);
 }
 
-export function validateCompanyModulesUpdate(modules: CompanyModule[]): string | null {
+export function validateCompanyModulesUpdate(modules: CompanyModuleState[]): string | null {
   if (!hasCoreModuleEnabled(modules)) {
     return "Debe quedar habilitado al menos un módulo operativo.";
   }
@@ -74,7 +74,7 @@ export function validateCompanyModulesUpdate(modules: CompanyModule[]): string |
   return null;
 }
 
-export function moduleStatesEqual(a: CompanyModule[], b: CompanyModule[]): boolean {
+export function moduleStatesEqual(a: CompanyModuleState[], b: CompanyModuleState[]): boolean {
   const enabledByKey = new Map(a.map((module) => [module.moduleKey, module.isEnabled]));
   return b.every((module) => enabledByKey.get(module.moduleKey) === module.isEnabled);
 }
@@ -128,7 +128,7 @@ export const MODULE_ROUTE_ACCESS = {
 export type ModuleRouteAccessKey = keyof typeof MODULE_ROUTE_ACCESS;
 
 export function canAccessModuleRoute(
-  modules: CompanyModule[] | undefined,
+  modules: CompanyModuleState[] | undefined,
   permissions: string[] | undefined,
   accessKey: ModuleRouteAccessKey,
 ): boolean {
@@ -140,7 +140,7 @@ export function canAccessModuleRoute(
 }
 
 function canShowNavItem(
-  modules: CompanyModule[] | undefined,
+  modules: CompanyModuleState[] | undefined,
   permissions: string[] | undefined,
   moduleKeys: CompanyModuleKey[] | undefined,
   requiredPermissions: readonly CompanyPermission[],

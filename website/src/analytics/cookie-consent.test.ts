@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { resetCookieBannerForTests } from "./cookie-consent-banner";
 import { COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent";
 import { startCookieConsent } from "./cookie-consent-controller";
-import { CONSENT_DENIED, CONSENT_GRANTED } from "./gtag-consent-state";
+import { CONSENT_DEFAULT, CONSENT_DENIED, CONSENT_GRANTED } from "./gtag-consent-state";
 import { installGtagSnippet, resetGtagSnippetForTests } from "./gtag-snippet-dom";
 import { GA4_MEASUREMENT_ID, GOOGLE_ADS_ID, GTAG_SCRIPT_SRC, buildGtagHeadSnippet } from "./gtag-snippet";
 import { resetMarketingEventsForTests, trackMarketingEvent } from "./marketing-events";
@@ -23,6 +23,8 @@ function consentAndConfig(): unknown[][] {
 describe("cookie consent avanzado", () => {
   beforeEach(() => {
     localStorage.clear();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
     document.cookie.split(";").forEach((part) => {
       const name = part.trim().split("=")[0];
       if (name) {
@@ -40,7 +42,7 @@ describe("cookie consent avanzado", () => {
     resetGtagSnippetForTests();
   });
 
-  it("el snippet inline va antes de gtag.js, con default denied y sin conversiones mejoradas", () => {
+  it("el snippet inline va antes de gtag.js, con default antes de los config y sin conversiones mejoradas", () => {
     const html = buildGtagHeadSnippet();
     const bootEnd = html.indexOf("</script>");
     const srcAt = html.indexOf(GTAG_SCRIPT_SRC);
@@ -58,7 +60,7 @@ describe("cookie consent avanzado", () => {
     assert.equal(html.includes("send_to"), false);
   });
 
-  it("sin elección carga gtag denegado, no actualiza a granted y no escribe cookies de medición", () => {
+  it("sin elección concede analítica, deniega publicidad y no ejecuta un update", () => {
     installGtagSnippet();
     startCookieConsent();
     trackMarketingEvent("demo_form_submitted", { employee_range: "1-25", email: "ana@empresa.com" });
@@ -67,20 +69,20 @@ describe("cookie consent avanzado", () => {
     assert.equal(script?.getAttribute("src"), GTAG_SCRIPT_SRC);
     const sequence = consentAndConfig();
     assert.equal(sequence.some((command) => command[0] === "consent" && command[1] === "update"), false);
-    assert.deepEqual(sequence[0]?.[2], CONSENT_DENIED);
+    assert.deepEqual(sequence[0]?.[2], CONSENT_DEFAULT);
     assert.deepEqual(sequence[1], ["set", "ads_data_redaction", true]);
+    assert.deepEqual(sequence[2], ["set", "url_passthrough", true]);
     assert.deepEqual(
       sequence.filter((command) => command[0] === "config").map((command) => command[1]),
       [GA4_MEASUREMENT_ID, GOOGLE_ADS_ID],
     );
-    assert.equal(document.cookie.includes("_ga"), false);
     assert.equal(document.cookie.includes("_gcl"), false);
 
     const banner = document.getElementById("dop-cookie-banner");
     assert.equal(banner?.hidden, false);
     assert.match(
       banner?.textContent ?? "",
-      /Usamos Google Analytics, Google Ads y el Insight Tag de LinkedIn para medir el sitio\. Solo guardamos cookies de medición si las aceptás\. Más info en la Política de privacidad\./,
+      /Usamos Google Analytics por defecto para medir el sitio, con cookies de analítica\. Las cookies de Google Ads y el Insight Tag de LinkedIn se habilitan si aceptás\. Podés desactivar también las cookies de analítica eligiendo Rechazar\. Más info en la Política de privacidad\./,
     );
     const actions = [...(banner?.querySelectorAll("button") ?? [])];
     assert.deepEqual(
@@ -113,6 +115,12 @@ describe("cookie consent avanzado", () => {
     );
     assert.equal(document.getElementById("dop-cookie-banner")?.hidden ?? true, true);
 
+    const sequence = consentAndConfig();
+    const configAt = sequence.findIndex((command) => command[0] === "config");
+    assert.deepEqual(sequence.slice(0, configAt).filter((command) => command[1] === "update"), [
+      ["consent", "update", CONSENT_DENIED],
+    ]);
+
     const opener = document.createElement("button");
     opener.type = "button";
     opener.dataset.cookiePreferences = "";
@@ -143,6 +151,45 @@ describe("cookie consent avanzado", () => {
     assert.deepEqual(sequence[updateAt]?.[2], CONSENT_GRANTED);
     assert.equal(document.getElementById("dop-cookie-banner")?.hidden ?? true, true);
     assert.equal(document.querySelectorAll('script[data-dop-gtag="1"]').length, 1);
+    document.querySelector<HTMLButtonElement>("#dop-cookie-banner button")?.click();
+    assert.equal(commands().some((command) => command[1] === "page_view"), false);
+  });
+
+  it("reenvía la URL completa una vez, después de consent update", () => {
+    window.history.replaceState(null, "", "/?gclid=TEST_X&utm_source=google&utm_medium=cpc&utm_campaign=test_x&page=2");
+    installGtagSnippet();
+    startCookieConsent();
+
+    const accept = document.querySelector<HTMLButtonElement>("#dop-cookie-banner button");
+    accept?.click();
+    accept?.click();
+
+    const sequence = commands();
+    const pageViewAt = sequence.findIndex((command) => command[1] === "page_view");
+    assert.deepEqual(sequence[pageViewAt - 1], ["consent", "update", CONSENT_GRANTED]);
+    assert.deepEqual(sequence.filter((command) => command[1] === "page_view"), [
+      ["event", "page_view", { send_to: GA4_MEASUREMENT_ID, page_location: window.location.href }],
+    ]);
+  });
+
+  it("recupera la campaña inicial en otra página y conserva la query actual", () => {
+    const query = "utm_source=google&utm_medium=cpc&utm_campaign=test_x&utm_content=a&utm_term=b&utm_id=c&gclid=TEST_X&gbraid=d&wbraid=e";
+    window.history.replaceState(null, "", `/?${query}&unrelated=original`);
+    installGtagSnippet();
+    startCookieConsent();
+
+    resetCookieBannerForTests();
+    resetGtagSnippetForTests();
+    window.history.replaceState(null, "", "/blog/?page=2");
+    installGtagSnippet();
+    startCookieConsent();
+    document.querySelector<HTMLButtonElement>("#dop-cookie-banner button")?.click();
+
+    const event = commands().find((command) => command[1] === "page_view");
+    assert.deepEqual(event?.[2], {
+      send_to: GA4_MEASUREMENT_ID,
+      page_location: `http://localhost/blog/?page=2&${query}`,
+    });
   });
 
   it("aceptar y después rechazar actualiza el consentimiento y borra las cookies", () => {

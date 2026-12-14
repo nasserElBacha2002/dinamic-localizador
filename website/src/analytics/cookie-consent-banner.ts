@@ -103,7 +103,7 @@ function createBanner(): HTMLElement {
   const copy = document.createElement("p");
   copy.append(
     document.createTextNode(
-      "Usamos Google Analytics, Google Ads y el Insight Tag de LinkedIn para medir el sitio. Solo guardamos cookies de medición si las aceptás. Más info en la ",
+      "Usamos Google Analytics por defecto para medir el sitio, con cookies de analítica. Las cookies de Google Ads y el Insight Tag de LinkedIn se habilitan si aceptás. Podés desactivar también las cookies de analítica eligiendo Rechazar. Más info en la ",
     ),
   );
   const link = document.createElement("a");

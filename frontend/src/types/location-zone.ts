@@ -63,6 +63,9 @@ export interface LocationZoneSummary {
   isActive: boolean;
 }
 
+/** GET location-zones?view=options */
+export type LocationZoneOptionItem = LocationZoneSummary;
+
 export interface CreateLocationZoneInput {
   name: string;
   locality?: string | null;
@@ -78,9 +81,20 @@ export interface UpdateLocationZoneInput {
   isActive?: boolean;
 }
 
+/** GET location-zones (full DTO for Ajustes). */
 export interface ListLocationZonesFilters {
   includeInactive?: boolean;
 }
+
+/** GET location-zones?view=options (employee form selects). */
+export interface ListLocationZoneOptionsFilters {
+  includeInactive?: boolean;
+}
+
+/** React Query key discriminator for the options list (not sent by getLocationZones). */
+export type LocationZoneOptionsListKey = ListLocationZoneOptionsFilters & {
+  view: "options";
+};
 
 export interface SearchLocationZonesFilters {
   q: string;

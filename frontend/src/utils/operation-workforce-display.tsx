@@ -1,5 +1,25 @@
 import { Stack, Text } from "@mantine/core";
-import type { AttendanceRecord } from "../types/attendance";
+import type {
+  AttendanceRecord,
+  AttendanceRegistrationSource,
+  CheckoutStatus,
+  LocationStatus,
+  PunctualityStatus,
+  ValidationStatus,
+} from "../types/attendance";
+
+export type OperationalAttendanceDisplaySlice = {
+  receivedAt: string | null;
+  checkoutAt: string | null;
+  arrivalSource: AttendanceRegistrationSource | null;
+  checkoutSource: AttendanceRegistrationSource | null;
+  punctualityStatus: PunctualityStatus;
+  validationStatus: ValidationStatus;
+  locationStatus: LocationStatus;
+  checkoutStatus: CheckoutStatus | null;
+  extraWorkedMinutes: number | null;
+  earlyDepartureMinutes: number | null;
+};
 import { formatTime } from "./dates";
 import { checkoutStatusLabels, punctualityStatusLabels } from "./labels";
 
@@ -18,7 +38,9 @@ function stackedTimeCell(primary: string, secondary?: string | null) {
   );
 }
 
-export function formatOperationalCheckInCell(attendance: AttendanceRecord | null) {
+export function formatOperationalCheckInCell(
+  attendance: OperationalAttendanceDisplaySlice | AttendanceRecord | null,
+) {
   if (!attendance) {
     return "—";
   }
@@ -54,7 +76,9 @@ export function formatOperationalCheckInCell(attendance: AttendanceRecord | null
   return time;
 }
 
-export function formatOperationalCheckOutCell(attendance: AttendanceRecord | null) {
+export function formatOperationalCheckOutCell(
+  attendance: OperationalAttendanceDisplaySlice | AttendanceRecord | null,
+) {
   if (!attendance?.checkoutAt) {
     return "—";
   }

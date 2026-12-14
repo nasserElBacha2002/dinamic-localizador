@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { SectionCard } from "../../design-system";
 import { WorkTeamAiCreationPanel } from "./WorkTeamAiCreationPanel";
 import { WorkTeamMemberMultiSelect } from "./WorkTeamMemberMultiSelect";
-import type { Employee } from "../../types/employee";
+import type { WorkTeamMemberEmployeeSummary } from "../../types/work-team";
 import { areEmployeeIdSetsEqual } from "../../utils/work-team-save";
 import type { WorkTeamFormValues } from "./work-team-form.types";
 
@@ -11,7 +11,7 @@ export type { WorkTeamFormValues } from "./work-team-form.types";
 
 interface WorkTeamFormProps {
   defaultValues: WorkTeamFormValues;
-  existingMembers?: Employee[];
+  existingMembers?: WorkTeamMemberEmployeeSummary[];
   submitLabel: string;
   loading?: boolean;
   errorMessage?: string | null;

@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { RecommendWorkTeamInput } from "../schemas/operation-recommendation.schema";
 import { teamRecommendationService } from "../services/recommendation/team-recommendation.service";
 import { workTeamService } from "../services/work-teams/work-team.service";
+import { toWorkTeamDetailListItem } from "./lean-list-dto/operational-list-projections";
 import { requireRequestCompanyId } from "../utils/request-company";
 
 export const workTeamController = {
@@ -32,7 +33,7 @@ export const workTeamController = {
   async getById(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
     const team = await workTeamService.getById(companyId, String(req.params.workTeamId));
-    res.status(200).json({ data: team });
+    res.status(200).json({ data: toWorkTeamDetailListItem(team) });
   },
 
   async update(req: Request, res: Response) {

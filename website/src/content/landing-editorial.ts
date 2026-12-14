@@ -1,5 +1,5 @@
 import { BRAND_LOGO_HORIZONTAL_SRC, BRAND_PRODUCT_NAME } from "../brand/brand-assets";
-import { LANDING_SEO } from "./landing-content";
+import { DEMO_CTA_LABEL, LANDING_SEO } from "./landing-content";
 
 /** Dimensiones reales del PNG en `public/brand/` (480×150). */
 export const LANDING_OG_IMAGE = {
@@ -16,6 +16,9 @@ export const LANDING_PUBLIC_CONTACT_EMAIL = "info@dinamicoperations.com" as cons
 export const LANDING_PRERENDER_ANCHORS = {
   comoFunciona: "como-funciona",
   situaciones: "situaciones",
+  control: "control",
+  operaciones: "operations-today",
+  comercial: "comercial",
   solicitarDemo: "solicitar-demo",
 } as const;
 
@@ -25,12 +28,8 @@ export const LANDING_PRERENDER_FALLBACK = {
     body:
       "Dinamic Operations combina planificación de servicios, registro de asistencia por WhatsApp con ubicación y un tablero para detectar desvíos. Con JavaScript activo podés ver el video de demostración en esta misma página.",
   },
-  situaciones: {
-    title: "Situaciones operativas",
-    body: "Ejemplos ilustrativos de cobertura, ausencias y reasignaciones que la plataforma ayuda a gestionar.",
-  },
   solicitarDemo: {
-    title: "Solicitar una demo",
+    title: DEMO_CTA_LABEL,
     body:
       "El formulario interactivo de solicitud está disponible en esta página cuando JavaScript está habilitado. Si no podés usarlo, escribinos a",
     emailSuffix: "según nuestra política de privacidad.",
@@ -40,6 +39,7 @@ export const LANDING_PRERENDER_FALLBACK = {
 export const LANDING_INTERNAL_LINKS = {
   comoFunciona: "/#como-funciona",
   situaciones: "/#situaciones",
+  control: "/#control",
   solicitarDemo: "/#solicitar-demo",
   faq: "/preguntas-frecuentes/",
   limpieza: "/software-empresas-limpieza/",

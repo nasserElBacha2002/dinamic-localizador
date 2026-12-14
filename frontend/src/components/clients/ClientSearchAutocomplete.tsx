@@ -6,18 +6,18 @@ import { useAsyncSearchOptions } from "../../hooks/useAsyncSearchOptions";
 import { requireCompanyId } from "../../hooks/require-company-id";
 import { useOperationalQueryEnabled } from "../../hooks/useOperationalQueryEnabled";
 import { DEFAULT_LOOKUP_LIMIT, LOOKUP_STALE_TIME_MS } from "../../queryKeys/lookups";
-import type { Client } from "../../types/client";
+import type { Client, ClientListItem } from "../../types/client";
 import type { SearchAutocompleteOption } from "../../types/search-autocomplete";
 
 interface ClientSearchAutocompleteProps {
   value: string | null;
   onChange: (value: string | null) => void;
-  onClientSelected?: (client: Client | null) => void;
+  onClientSelected?: (client: Client | ClientListItem | null) => void;
   label?: string;
   disabled?: boolean;
 }
 
-function mapClientToOption(client: Client): SearchAutocompleteOption {
+function mapClientToOption(client: Pick<Client, "id" | "name">): SearchAutocompleteOption {
   return { id: client.id, label: client.name };
 }
 
@@ -53,7 +53,7 @@ export function ClientSearchAutocomplete({
   );
 
   const { inputValue, setInputValue, options, items, isLoading, hasSearched } =
-    useAsyncSearchOptions({
+    useAsyncSearchOptions<ClientListItem>({
       getQueryKey,
       fetchItems: fetchClients,
       mapToOption: mapClientToOption,

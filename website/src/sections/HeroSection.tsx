@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
-import { buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import { HERO_CONTENT } from "../content/landing-content";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
 import shared from "../styles/landing-shared.module.css";
@@ -10,7 +9,6 @@ import classes from "./sections.module.css";
 
 export function HeroSection() {
   const trialRegistration = usePublicTrialRegistration();
-  const trialHref = trialRegistration.ready ? buildOperationsTrialRegistrationUrl() : null;
 
   useEffect(() => {
     trackMarketingEvent("landing_view");
@@ -32,6 +30,8 @@ export function HeroSection() {
               <p className={`${shared.lead} ${classes.heroLeadShort} ${classes.heroLeadAlign}`}>
                 {HERO_CONTENT.lead}
               </p>
+              {/* DIN-642 fase F: espacio reservado para la oferta de lanzamiento. No completar en DIN-669. */}
+              <div data-slot="launch-offer-hero" hidden aria-hidden="true" />
               <div className={classes.heroActions}>
                 <a
                   className={shared.btnPrimary}
@@ -41,7 +41,7 @@ export function HeroSection() {
                   {HERO_CONTENT.ctaPrimary.label}
                 </a>
                 <a
-                  className={shared.btnGhost}
+                  className={classes.heroTextLink}
                   href={HERO_CONTENT.ctaSecondary.href}
                   onClick={() =>
                     trackMarketingEvent("cta_how_it_works_click", { location: "hero" })
@@ -49,17 +49,12 @@ export function HeroSection() {
                 >
                   {HERO_CONTENT.ctaSecondary.label}
                 </a>
-                {trialHref ? (
-                  <a
-                    className={shared.btnGhost}
-                    href={trialHref}
-                    data-testid="hero-trial-cta"
-                    onClick={() => trackMarketingEvent("cta_trial_click", { location: "hero" })}
-                  >
-                    {HERO_CONTENT.ctaTrial.label}
-                  </a>
-                ) : null}
               </div>
+              {trialRegistration.ready ? (
+                <p className={classes.heroTrial} data-testid="hero-trial-cta">
+                  {HERO_CONTENT.trialNote}
+                </p>
+              ) : null}
             </div>
             <div className={classes.heroChaos}>
               <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />

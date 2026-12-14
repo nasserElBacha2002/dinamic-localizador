@@ -1,5 +1,5 @@
 import type { PaginatedResponse } from "../types/api";
-import type { Client, ClientFilters } from "../types/client";
+import type { Client, ClientFilters, ClientListItem } from "../types/client";
 import type { ClientLocationTypeFilters, CompanyLocationType, CreateCompanyLocationTypeInput, UpdateCompanyLocationTypeInput } from "../types/company-location-type";
 import type { SingleResponse } from "../types/api";
 import type { Employee } from "../types/employee";
@@ -11,8 +11,8 @@ export type ClientRequestOptions = Pick<ScopedAxiosRequestConfig, "signal" | "sc
 export async function getClients(
   filters: ClientFilters = {},
   options?: ClientRequestOptions,
-): Promise<PaginatedResponse<Client>> {
-  const { data } = await scopedApiClient.get<PaginatedResponse<Client>>("clients", {
+): Promise<PaginatedResponse<ClientListItem>> {
+  const { data } = await scopedApiClient.get<PaginatedResponse<ClientListItem>>("clients", {
     params: buildParams(filters as Record<string, string | number | boolean | undefined>),
     ...options,
   });

@@ -6,6 +6,7 @@ import type {
   WorkTeamAssignConfirmResult,
   WorkTeamAssignPreviewResult,
   WorkTeamDetail,
+  WorkTeamDetailListItem,
   WorkTeamFilters,
   WorkTeamMember,
   WorkTeamUsageRecord,
@@ -22,8 +23,10 @@ export async function getWorkTeams(
   return data;
 }
 
-export async function getWorkTeamById(id: string): Promise<WorkTeamDetail> {
-  const { data } = await scopedApiClient.get<SingleResponse<WorkTeamDetail>>(`work-teams/${id}`);
+export async function getWorkTeamById(id: string): Promise<WorkTeamDetailListItem> {
+  const { data } = await scopedApiClient.get<SingleResponse<WorkTeamDetailListItem>>(
+    `work-teams/${id}`,
+  );
   return data.data;
 }
 

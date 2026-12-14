@@ -9,13 +9,15 @@ export interface SelectedEmployeeDisplay {
   isUnavailable: boolean;
 }
 
-export function buildEmployeeByIdMap(employees: Employee[]): Map<string, Employee> {
+export function buildEmployeeByIdMap<T extends { id: string }>(
+  employees: readonly T[],
+): Map<string, T> {
   return new Map(employees.map((employee) => [employee.id, employee]));
 }
 
 export function resolveSelectedEmployeeDisplay(
   employeeId: string,
-  employeeById: Map<string, Employee>,
+  employeeById: Map<string, Pick<Employee, "name" | "phoneNumber" | "employeeType" | "active">>,
   loadingIds: ReadonlySet<string>,
   unavailableIds: ReadonlySet<string>,
 ): SelectedEmployeeDisplay {
@@ -52,7 +54,7 @@ export function resolveSelectedEmployeeDisplay(
 
 export function getMissingSelectedEmployeeIds(
   selectedEmployeeIds: string[],
-  employeeById: Map<string, Employee>,
+  employeeById: Map<string, { id: string }>,
   unavailableIds: ReadonlySet<string>,
 ): string[] {
   return selectedEmployeeIds.filter(

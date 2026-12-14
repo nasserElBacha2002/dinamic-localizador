@@ -7,23 +7,125 @@ import { installLayoutPolyfills } from "../test/layout-polyfills";
 installLayoutPolyfills();
 
 import assert from "node:assert/strict";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+
 import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
 import { installMobileMatchMedia } from "../test/match-media-mobile";
 import { LANDING_FAQ } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO } from "../content/landing-content";
 
+let cleanup: typeof import("@testing-library/react").cleanup;
+let fireEvent: typeof import("@testing-library/react").fireEvent;
+let waitFor: typeof import("@testing-library/react").waitFor;
 let renderPage: typeof import("../test/render-page").renderPage;
 let LandingPage: React.ComponentType;
 
 before(async () => {
+  ({ cleanup, fireEvent, waitFor } = await import("@testing-library/react"));
   ({ renderPage } = await import("../test/render-page"));
   ({ LandingPage } = await import("./LandingPage"));
 });
 
 afterEach(() => {
   cleanup();
+});
+
+it("mide los clics de la home y el envío de demo sin datos personales", async (t) => {
+  const { resetMarketingEventsForTests } = await import("../analytics/marketing-events");
+  resetMarketingEventsForTests();
+  t.after(resetMarketingEventsForTests);
+  const events: unknown[][] = [];
+  const originalGtag = window.gtag;
+  window.gtag = (...args) => { events.push(args); };
+  t.after(() => { window.gtag = originalGtag; });
+
+  const env = globalThis as { __VITE_API_URL__?: string };
+  env.__VITE_API_URL__ = "http://api.test.local/api";
+  t.after(() => { delete env.__VITE_API_URL__; });
+
+  t.mock.method(globalThis, "fetch", async (input: unknown) => {
+    const url = String(input);
+    if (url.endsWith("/trial-registration")) {
+      return Response.json({ data: { enabled: true, available: true } });
+    }
+    if (url.endsWith("/demo-requests")) {
+      return Response.json({ data: { delivered: true, outcome: "delivered", message: "Recibimos tu solicitud" } });
+    }
+    assert.ok(url.endsWith("/catalog"), url);
+    return Response.json({ data: { plans: [{
+      planId: "test-custom",
+      planKind: "CUSTOM",
+      displayName: "Plan a medida",
+      marketingFeatures: [],
+      tiers: [],
+    }, {
+      planId: "test-trial",
+      offerKind: "TRIAL",
+      planKind: "STANDARD",
+      displayName: "Prueba gratis",
+      marketingFeatures: [],
+      trialLimits: {
+        durationDays: 15,
+        seatMax: 12,
+        locationMax: 4,
+        whatsappDailyTurns: 15,
+        whatsappWeeklyTurns: 45,
+        whatsappDailyOutbounds: 25,
+        whatsappWeeklyOutbounds: 75,
+        registrationAvailable: true,
+      },
+      tiers: [],
+    }] } });
+  });
+
+  const { container, findByTestId, getByLabelText, getByRole } = renderPage(<LandingPage />);
+  const click = (selector: string) => {
+    const link = container.querySelector(selector);
+    assert.ok(link, selector);
+    link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link);
+  };
+  await findByTestId("trial-registration-cta");
+
+  const assertEvent = (name: string, cta_origin?: string) => {
+    assert.deepEqual(events.at(-1), ["event", name, cta_origin ? { page_path: "/", cta_origin } : { page_path: "/" }]);
+  };
+  assertEvent("landing_view");
+  for (const [selector, origin] of [
+    ["header a[href='#solicitar-demo']", "header"],
+    ["section[aria-labelledby='hero-title'] a[href='#solicitar-demo']", "hero"],
+    [".marketing-root > footer a[href='#solicitar-demo']", "footer"],
+    ["[data-testid='cta-post-video'] a[href='#solicitar-demo']", "post_video"],
+    ["[data-testid='cta-post-situations'] a[href='#solicitar-demo']", "situations"],
+    ["[data-plan-kind='CUSTOM'] a[href='#solicitar-demo']", "commercial_custom_plan"],
+  ]) {
+    click(selector);
+    assertEvent("cta_demo_click", origin);
+  }
+  click("section[aria-labelledby='hero-title'] a[href='#como-funciona']");
+  assertEvent("cta_how_it_works_click", "hero");
+  click("[data-testid='cta-post-situations'] a[href='#como-funciona']");
+  assertEvent("cta_how_it_works_click", "situations");
+  click("[data-testid='cta-post-analytics'] a[href='#como-funciona']");
+  assertEvent("cta_how_it_works_click", "analytics");
+  click("[data-testid='hero-trial-cta']");
+  assertEvent("cta_trial_click", "hero");
+  click("[data-testid='trial-registration-cta']");
+  assertEvent("cta_trial_click", "commercial");
+
+  const name = getByLabelText(/Nombre y apellido/);
+  fireEvent.focus(name);
+  assertEvent("demo_form_start");
+  fireEvent.change(name, { target: { value: "Prueba Local" } });
+  fireEvent.change(getByLabelText(/^Empresa/), { target: { value: "Empresa de prueba" } });
+  fireEvent.change(getByLabelText(/Email/), { target: { value: "prueba@example.test" } });
+  fireEvent.change(getByRole("combobox"), { target: { value: "1-25" } });
+  fireEvent.submit(container.querySelector("#solicitar-demo-form")!);
+  await waitFor(() => {
+    assert.deepEqual(events.at(-1), ["event", "demo_request", {
+      page_path: "/", cta_origin: "commercial_custom_plan", employee_range: "1-25",
+    }]);
+  });
 });
 
 describe("LandingPage", () => {

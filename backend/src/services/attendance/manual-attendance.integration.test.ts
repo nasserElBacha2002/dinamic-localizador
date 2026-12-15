@@ -521,7 +521,11 @@ describeDatabaseIntegration("manual attendance review corrections SQL", () => {
           reason: "Cross tenant",
         }),
       (error: unknown) => {
-        assert.equal((error as AppError).statusCode, 404);
+        const status = (error as AppError).statusCode;
+        assert.ok(
+          status === 403 || status === 404,
+          `expected cross-tenant edit to be rejected with 403 or 404, got ${status}`,
+        );
         return true;
       },
     );

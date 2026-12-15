@@ -16,7 +16,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   completePublicRegistrationAccess,
@@ -221,17 +221,6 @@ export function CompanyRegistrationPage() {
     acceptedTermsFingerprint !== null &&
     registrationTermsFingerprint !== null &&
     acceptedTermsFingerprint === registrationTermsFingerprint;
-
-  useEffect(() => {
-    setAcceptedRegistrationTerms(false);
-    setAcceptedTermsFingerprint(null);
-  }, [
-    registrationTermsFingerprint,
-    validatedOffer?.amount,
-    validatedOffer?.currency,
-    validatedOffer?.billingPeriod,
-    validatedOffer?.validatedAt,
-  ]);
 
   const previewInitialDueAt = (validatedAtIso: string): string | null => {
     const days = checkoutCapabilities?.initialObligationDueCalendarDays;

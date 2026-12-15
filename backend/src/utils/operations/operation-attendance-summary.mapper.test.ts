@@ -44,6 +44,31 @@ describe("operation attendance summary mapper", () => {
     assert.equal(mapped.unavailableAt, null);
   });
 
+  it("maps attendance registration sources when attendance columns are present", () => {
+    const mapped = mapOperationAttendanceSummaryRow({
+      ...baseRow,
+      confirmation_status: "CONFIRMED",
+      confirmed_at: null,
+      unavailable_at: null,
+      attendance_id: "att-1",
+      attendance_operation_id: "op-1",
+      attendance_employee_id: "emp-1",
+      validation_status: "VALID",
+      location_status: "INSIDE_GEOFENCE",
+      punctuality_status: "ON_TIME",
+      received_at: new Date("2026-07-14T10:00:00.000Z"),
+      checkout_at: new Date("2026-07-14T18:00:00.000Z"),
+      arrival_source: "MANUAL",
+      checkout_source: "MANUAL",
+      attendance_employee_workday_id: "ew-1",
+      attendance_created_at: new Date("2026-07-14T10:00:00.000Z"),
+    });
+
+    assert.equal(mapped.attendance?.arrivalSource, "MANUAL");
+    assert.equal(mapped.attendance?.checkoutSource, "MANUAL");
+    assert.equal(mapped.attendance?.employeeWorkdayId, "ew-1");
+  });
+
   it("maps unavailable confirmation with unavailableAt", () => {
     const unavailableAt = new Date("2026-07-14T21:00:00.000Z");
     const mapped = mapOperationAttendanceSummaryRow({

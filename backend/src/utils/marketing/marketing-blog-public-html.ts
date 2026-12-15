@@ -90,6 +90,7 @@ const siteFooter = (): string => `
       <a href="/">Inicio</a>
       <a href="/recursos/">Recursos</a>
       <a href="/blog/">Blog</a>
+      <a href="/preguntas-frecuentes/">Preguntas frecuentes</a>
       <a href="/privacidad/">Política de privacidad</a>
       <button type="button" class="cookie-preferences" data-cookie-preferences>Preferencias de cookies</button>
       <a href="/#solicitar-demo">Solicitar una demo</a>

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { Window } from "happy-dom";
 import { OPERATIONS_APP_PUBLIC_ORIGIN } from "../config/operations-app-url";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -24,6 +25,27 @@ describe("website nginx.conf", () => {
     assert.match(conf, /location = \/privacidad \{\s*\n\s*return 301 \/privacidad\/\$is_args\$args;/);
     assert.match(conf, /try_files \/privacidad\/index\.html =404;/);
     assert.match(conf, /location ~ \^\/privacidad\/\.\+/);
+  });
+
+  it("sirve las imágenes sociales de Preguntas frecuentes desde prefijos estáticos", async () => {
+    const conf = readFileSync(join(websiteRoot, "nginx.conf"), "utf8");
+    const staticPrefixes = Array.from(
+      conf.matchAll(/^\s*location\s+(?:\^~\s+)?(\/[^\s{}]+\/)\s*\{[^{}]*\btry_files\s+\$uri\s+=404\s*;/gm),
+      ([, prefix]) => prefix,
+    );
+    const html = readFileSync(join(websiteRoot, "preguntas-frecuentes/index.html"), "utf8");
+    const window = new Window();
+    try {
+      const document = new window.DOMParser().parseFromString(html, "text/html");
+      for (const selector of ['meta[property="og:image"]', 'meta[name="twitter:image"]']) {
+        const image = document.querySelector(selector)?.getAttribute("content");
+        assert.ok(image, selector);
+        const { pathname } = new URL(image);
+        assert.ok(staticPrefixes.some((prefix) => pathname.startsWith(prefix)), `${selector}: ${pathname} no tiene un prefijo estático en nginx.conf`);
+      }
+    } finally {
+      await window.close();
+    }
   });
 
   it("usa una política de referrer pública y redirige LinkedIn con parámetros fijos", () => {

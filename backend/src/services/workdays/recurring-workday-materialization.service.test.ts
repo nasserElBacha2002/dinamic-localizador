@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import sql from "mssql";
-import { afterEach, describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setTestPool } from "../../database/connection";
 import { companyWorkScheduleRepository } from "../../repositories/companies/company-work-schedule.repository";
 import { employeeWorkdayRepository } from "../../repositories/workdays/employee-workday.repository";
@@ -15,6 +15,7 @@ import { addDaysToDateIso } from "../../utils/workdays/recurring-workday-instant
 import type { OperationWorkday } from "../../types/workday";
 import { absenceRequestRepository } from "../../repositories/absence/absence-request.repository";
 import { employeeWorkdayAbsenceReconciliationService } from "./employee-workday-absence-reconciliation.service";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 
 const emptyAbsenceReconciliation = async () => ({
   justified: 0,
@@ -65,6 +66,10 @@ const operationSchedule = {
 
 describe("recurringWorkdayMaterializationService orchestration", () => {
   const restores: Array<() => void> = [];
+
+  beforeEach(async () => {
+    await mockCommercialOperationalAccessAllowAll();
+  });
 
   afterEach(() => {
     mock.restoreAll();

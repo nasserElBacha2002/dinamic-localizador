@@ -188,6 +188,21 @@ export const absenceWorkdaySyncService = {
           leaseLost += 1;
           continue;
         }
+        if (error instanceof AppError && error.code.startsWith("COMMERCIAL_")) {
+          try {
+            await absenceWorkdaySyncJobRepository.markFailedAttemptWithLease(
+              token,
+              error.code,
+              job.attemptCount + 2,
+            );
+          } catch (leaseError) {
+            if (!(leaseError instanceof AppError && leaseError.code === "JOB_LEASE_LOST")) {
+              throw leaseError;
+            }
+            leaseLost += 1;
+          }
+          continue;
+        }
         failed += 1;
         const message = error instanceof Error ? error.message : String(error);
         console.error("[absence-workday-sync] pending job failed", {

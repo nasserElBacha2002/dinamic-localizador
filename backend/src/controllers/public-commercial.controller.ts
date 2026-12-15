@@ -1,5 +1,7 @@
 import type { Request, Response } from "express";
 import type { PublicCompanyRegistrationCheckoutInput } from "../schemas/public-company-registration.schema";
+import { billingFinancialBankTransferConfig } from "../config/billing-financial-bank-transfer";
+import { publicCommercialCheckoutConfig } from "../config/public-commercial-checkout";
 import { publicCommercialCatalogService } from "../services/billing/public-commercial-catalog.service";
 import { publicCompanyRegistrationAccessService } from "../services/companies/public-company-registration-access.service";
 import { publicCompanyRegistrationCheckoutService } from "../services/companies/public-company-registration-checkout.service";
@@ -46,9 +48,27 @@ export const publicCommercialController = {
   },
 
   async getCheckoutSimulation(_req: Request, res: Response) {
+    const simulationEnabled = publicCommercialCheckoutConfig.isSimulationEnabled();
+    const bankTransferEnabled = publicCommercialCheckoutConfig.isBankTransferEnabled();
+    const paymentModality = publicCommercialCheckoutConfig.resolvePaymentModality();
+    const checkoutEnabled = publicCommercialCheckoutConfig.isCheckoutEnabled();
+    const termsFingerprint = billingFinancialBankTransferConfig.computeConfigurationFingerprint();
+
     res.status(200).json({
       data: {
-        enabled: publicCompanyRegistrationCheckoutService.isSimulationEnabled(),
+        enabled: checkoutEnabled,
+        checkoutEnabled,
+        simulationEnabled,
+        bankTransferEnabled,
+        paymentModality,
+        bankInstructions:
+          paymentModality === "BANK_TRANSFER"
+            ? billingFinancialBankTransferConfig.listBankInstructions()
+            : null,
+        registrationTermsText: billingFinancialBankTransferConfig.getRegistrationTermsText(),
+        registrationTermsFingerprint: termsFingerprint,
+        initialObligationDueCalendarDays:
+          billingFinancialBankTransferConfig.getInitialObligationDueCalendarDays(),
       },
     });
   },

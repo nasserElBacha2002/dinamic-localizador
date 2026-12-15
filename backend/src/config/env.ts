@@ -183,8 +183,8 @@ const envSchema = z
     /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */
     PUBLIC_TRIAL_REGISTRATION_ENABLED: z.stringbool().default(false),
     PUBLIC_TRIAL_DURATION_DAYS: z.coerce.number().int().positive().max(90).default(15),
-    PUBLIC_TRIAL_SEAT_MAX: z.coerce.number().int().positive().max(500).default(10),
-    PUBLIC_TRIAL_LOCATION_MAX: z.coerce.number().int().positive().max(100).default(3),
+    PUBLIC_TRIAL_SEAT_MAX: z.coerce.number().int().positive().max(500).default(12),
+    PUBLIC_TRIAL_LOCATION_MAX: z.coerce.number().int().positive().max(100).default(4),
     /** Base URL for email verification links (e.g. frontend origin). Blank compose defaults stay unset. */
     PUBLIC_TRIAL_VERIFICATION_BASE_URL: z.preprocess(
       (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),

@@ -1,7 +1,7 @@
 export const CLEANING_LANDING_SEO = {
   title: "Software para empresas de limpieza | Dinamic Operations",
   description:
-    "Coordiná tus equipos de limpieza, planificá servicios por edificio y controlá las asistencias en tiempo real con Dinamic Operations. Pedí una demo.",
+    "Software para empresas de limpieza en Argentina: planificá cada edificio, sabé quién llegó por WhatsApp y resolvé ausencias. Solicitá una demo.",
   canonicalUrl: "https://dinamicoperations.com/software-empresas-limpieza/",
   pathname: "/software-empresas-limpieza/",
 } as const;
@@ -9,14 +9,39 @@ export const CLEANING_LANDING_SEO = {
 export const CLEANING_LANDING_INTERNAL_LINKS = {
   comoFunciona: "/#como-funciona",
   situaciones: "/#situaciones",
+  criteria: "#criterios-de-eleccion",
+  replacements: "/soluciones/gestion-de-ausencias-y-reemplazos/",
+  replacementArticle: "/blog/reemplazo-de-personal-limpieza-cuando-no-llega/",
+  faq: "/preguntas-frecuentes/",
   solicitarDemo: "/#solicitar-demo",
 } as const;
 
+// DIN-642: después del 5/1/2027, reemplazar este texto por el mensaje de la oferta de lanzamiento.
+export const CLEANING_PRIMARY_CTA_LABEL = "Solicitá una demo";
+
 export const CLEANING_LANDING_HERO = {
   title: "Coordiná tus equipos de limpieza en cada edificio.",
+  audience: "Para empresas de limpieza de Argentina con equipos en oficinas, consorcios, plantas y locales.",
   lead:
     "Planificá quién cubre cada servicio y en qué horario. Cuando arranca el turno, ves en un solo tablero quién llegó y qué edificio necesita atención.",
-  ctaPrimary: { label: "Pedí una demo", href: CLEANING_LANDING_INTERNAL_LINKS.solicitarDemo },
+  ctaPrimary: { label: CLEANING_PRIMARY_CTA_LABEL, href: CLEANING_LANDING_INTERNAL_LINKS.solicitarDemo },
+  ctaSecondary: { label: "Ver criterios de elección", href: CLEANING_LANDING_INTERNAL_LINKS.criteria },
+} as const;
+
+export const CLEANING_LANDING_CRITERIA = {
+  sectionTitle: "Qué mirar al elegir un software para empresas de limpieza",
+  items: [
+    "Que la planificación sea por edificio y horario, no sólo una lista de empleados.",
+    "Que te avise al inicio del turno qué edificio quedó sin cubrir, no al cierre del mes.",
+    "Que el personal registre la llegada sin instalar otra app.",
+    "Que puedas decidir el reemplazo viendo qué otros servicios afectás.",
+  ],
+  scope:
+    "Dinamic Operations está pensado para esos cuatro puntos. No reemplaza tu sistema de facturación ni la liquidación de sueldos: se ocupa de que cada servicio esté cubierto.",
+  links: [
+    { label: "Cómo gestionar ausencias y reemplazos", href: CLEANING_LANDING_INTERNAL_LINKS.replacements },
+    { label: "Qué hacer cuando no llega el personal de limpieza", href: CLEANING_LANDING_INTERNAL_LINKS.replacementArticle },
+  ],
 } as const;
 
 export const CLEANING_LANDING_USE_CASE = {
@@ -165,6 +190,7 @@ export const CLEANING_LANDING_FAQ = {
 export const CLEANING_LANDING_FINAL_CTA = {
   title: "Coordiná limpieza por edificio con visibilidad en tiempo real",
   lead: "Contanos tu operación y te mostramos el tablero en una demo guiada.",
+  ctaSecondary: { label: "Consultar preguntas frecuentes", href: CLEANING_LANDING_INTERNAL_LINKS.faq },
 } as const;
 
 /** Origen: presentation-production/qa/funcional/slide-01.png (dataset demo SS-01, sin datos reales de clientes). */

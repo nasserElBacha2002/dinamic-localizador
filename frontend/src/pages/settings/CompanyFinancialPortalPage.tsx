@@ -32,6 +32,13 @@ import { useCompanyCommercialWorkspace } from "../../hooks/useCompanyCommercialW
 const OBLIGATIONS_PAGE_SIZE = 10;
 
 export function CompanyFinancialPortalPage() {
+  const authScope = useCompanyFinancialPortalAuthScope();
+  const scopeKey = `${authScope[2]}:${authScope[4]}`;
+
+  return <CompanyFinancialPortalPageContent key={scopeKey} />;
+}
+
+function CompanyFinancialPortalPageContent() {
   const queryClient = useQueryClient();
   const authScope = useCompanyFinancialPortalAuthScope();
   const [page, setPage] = useState(1);
@@ -45,12 +52,6 @@ export function CompanyFinancialPortalPage() {
   });
   const obligationDetailQuery = useCompanyFinancialPortalObligationDetail(selectedObligationId);
   const bankQuery = useCompanyFinancialPortalBankInstructions();
-  const companyScope = authScope[2];
-
-  useEffect(() => {
-    setPage(1);
-    setSelectedObligationId(null);
-  }, [companyScope, authScope[4]]);
 
   const refreshAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["company-commercial-workspace"] });
@@ -65,12 +66,15 @@ export function CompanyFinancialPortalPage() {
 
   const totalObligations = obligationsQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalObligations / OBLIGATIONS_PAGE_SIZE));
+  const paginationPage =
+    obligationsQuery.data === undefined ? page : Math.min(page, totalPages);
 
   useEffect(() => {
-    if (page > totalPages) {
+    if (obligationsQuery.data && page > totalPages) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clamp page when result set shrinks
       setPage(totalPages);
     }
-  }, [page, totalPages]);
+  }, [obligationsQuery.data, page, totalPages]);
 
   if (loading) {
     return (
@@ -248,7 +252,7 @@ export function CompanyFinancialPortalPage() {
             </Table.ScrollContainer>
             {totalPages > 1 ? (
               <Group justify="center">
-                <Pagination value={page} onChange={setPage} total={totalPages} />
+                <Pagination value={paginationPage} onChange={setPage} total={totalPages} />
               </Group>
             ) : null}
           </Stack>

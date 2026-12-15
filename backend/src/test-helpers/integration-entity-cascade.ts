@@ -395,6 +395,18 @@ export const deleteCompanyCascade = async (
   await request.input("companyId", sql.UniqueIdentifier, companyId).query(`
     DELETE FROM commercial_seat_quota_events WHERE company_id = @companyId;
 
+    IF OBJECT_ID(N'dbo.billing_financial_notification_deliveries', N'U') IS NOT NULL
+      DELETE FROM billing_financial_notification_deliveries WHERE company_id = @companyId;
+
+    IF OBJECT_ID(N'dbo.billing_financial_suspensions', N'U') IS NOT NULL
+      DELETE FROM billing_financial_suspensions WHERE company_id = @companyId;
+
+    IF OBJECT_ID(N'dbo.billing_financial_transfer_movements', N'U') IS NOT NULL
+      DELETE FROM billing_financial_transfer_movements WHERE company_id = @companyId;
+
+    IF OBJECT_ID(N'dbo.billing_financial_obligations', N'U') IS NOT NULL
+      DELETE FROM billing_financial_obligations WHERE company_id = @companyId;
+
     IF OBJECT_ID(N'dbo.billing_subscription_terms', N'U') IS NOT NULL
     BEGIN
       DELETE FROM billing_subscription_terms

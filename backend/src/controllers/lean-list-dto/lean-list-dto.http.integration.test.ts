@@ -23,6 +23,7 @@ import { operationAssignmentService } from "../../services/operations/operation-
 import { workTeamService } from "../../services/work-teams/work-team.service";
 import { companySettingsRepository } from "../../repositories/companies/company-settings.repository";
 import { manualAttendanceService } from "../../services/attendance/manual-attendance.service";
+import { operationWorkDateService } from "../../services/operations/operation-work-date.service";
 import { employeeWorkdayRepository } from "../../repositories/workdays/employee-workday.repository";
 import { AUDIT_FIELD_NAMES } from "./omit-audit";
 
@@ -120,7 +121,6 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     operationEnd = new Date(operationStart.getTime() + 4 * 60 * 60 * 1000);
     const start = operationStart;
     const end = operationEnd;
-    operationWorkDate = start.toISOString().slice(0, 10);
     const opInsert = await getPool()
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
@@ -138,6 +138,7 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
         SELECT id FROM @inserted;
       `);
     operationId = String(opInsert.recordset[0].id);
+    operationWorkDate = await operationWorkDateService.resolveOperationWorkDate(companyId, operationId);
 
     const assignment = await operationAssignmentService.assignEmployee(
       companyId,
@@ -369,7 +370,11 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     const absenceType = vacationRow.absenceType as Record<string, unknown>;
     assert.equal(absenceType.id, vacationTypeId);
     assert.equal(absenceType.code, "VACATION");
-    assert.equal(typeof vacationRow.version, "number");
+    assert.equal(
+      typeof vacationRow.version,
+      "number",
+      "expected ledger version on vacation balance row",
+    );
 
     const putResponse = await apiRequest(
       baseUrl,
@@ -380,7 +385,7 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
         body: {
           year,
           totalDays: 10,
-          expectedVersion: vacationRow.version as number,
+          expectedVersion: vacationRow.version,
           notes: "lean-dto-http-integration",
         },
       },

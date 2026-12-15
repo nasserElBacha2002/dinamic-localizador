@@ -76,6 +76,9 @@ export const mapOperationAttendanceSummaryRow = (
         early_departure_minutes: row.early_departure_minutes,
         extra_worked_minutes: row.extra_worked_minutes,
         checkout_message_sid: row.checkout_message_sid,
+        arrival_source: row.arrival_source,
+        checkout_source: row.checkout_source,
+        employee_workday_id: row.attendance_employee_workday_id,
         created_at: row.attendance_created_at,
       } as Record<string, unknown>)
     : null;

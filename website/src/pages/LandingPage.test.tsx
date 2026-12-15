@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
 import { installMobileMatchMedia } from "../test/match-media-mobile";
-import { LANDING_FAQ } from "../content/landing-editorial";
+import { FAQ_SCHEMA_ID, LANDING_FAQ, LANDING_FAQ_IDS, buildFaqJsonLd } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO, PRODUCT_VIDEO } from "../content/landing-content";
 
 let cleanup: typeof import("@testing-library/react").cleanup;
@@ -696,7 +696,7 @@ describe("LandingPage", () => {
     });
   });
 
-  it("la tarjeta trial omite la línea de duración sin durationDays válido en el catálogo", async (t) => {
+  it("la FAQ y la tarjeta trial coinciden con el catálogo aunque no haya duración válida", async (t) => {
     const env = globalThis as { __VITE_API_URL__?: string };
     env.__VITE_API_URL__ = "http://api.test.local/api";
     t.after(() => {
@@ -748,6 +748,26 @@ describe("LandingPage", () => {
       "Hasta 10 conversaciones de WhatsApp por día (30 por semana)",
       "Hasta 10 mensajes de WhatsApp enviados por día (30 por semana)",
     ]);
+
+    const schema = document.createElement("script");
+    schema.id = FAQ_SCHEMA_ID;
+    schema.type = "application/ld+json";
+    schema.textContent = buildFaqJsonLd(LANDING_FAQ.items);
+    document.head.append(schema);
+    t.after(() => schema.remove());
+
+    const { FaqPage } = await import("./FaqPage");
+    const faq = renderPage(<FaqPage />);
+    const expectedAnswer = trialIncludeItems.join(". ") + ".";
+    await waitFor(() => {
+      const answer = faq.container.querySelector(`[data-faq-id="${LANDING_FAQ_IDS.trialIncludes}"] p`);
+      assert.equal(answer?.textContent, expectedAnswer);
+      const matchingQuestion = JSON.parse(schema.textContent ?? "").mainEntity.find(
+        (item: { name: string }) => item.name === "¿Qué incluye la prueba?",
+      );
+      assert.equal(matchingQuestion?.acceptedAnswer.text, expectedAnswer);
+      assert.equal(document.querySelectorAll('script[type="application/ld+json"]').length, 1);
+    });
   });
 
   it("la tarjeta trial muestra texto por defecto si el catálogo no trae trialLimits", async (t) => {

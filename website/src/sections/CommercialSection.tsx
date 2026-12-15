@@ -4,6 +4,7 @@ import { DEMO_CTA_LABEL, COMMERCIAL_SECTION } from "../content/landing-content";
 import { buildOperationsRegistrationUrl, buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import type { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
+import { trialIncludeLines } from "../content/trial-includes";
 import { rememberSelectedCommercialPlan } from "../content/selected-commercial-plan";
 import { useInView } from "../hooks/useInView";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
@@ -178,15 +179,7 @@ function TrialOfferBody({
   const limits = offering.trialLimits;
   const showCta = trialRegistrationReady && limits?.registrationAvailable === true;
   const price = offering.tiers[0]?.priceOptions[0];
-  const includeLines = limits
-    ? [
-        ...(limits.durationDays > 0 ? [`${limits.durationDays} días de prueba gratis`] : []),
-        `Hasta ${limits.seatMax} colaboradores`,
-        `Hasta ${limits.locationMax} ubicaciones operativas`,
-        `Hasta ${limits.whatsappDailyTurns} conversaciones de WhatsApp por día (${limits.whatsappWeeklyTurns} por semana)`,
-        `Hasta ${limits.whatsappDailyOutbounds} mensajes de WhatsApp enviados por día (${limits.whatsappWeeklyOutbounds} por semana)`,
-      ]
-    : [];
+  const includeLines = limits ? trialIncludeLines(limits) : [];
   const trialIncludesFallback =
     "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y WhatsApp incluidos.";
   const priceLabel = price ? formatPublicAmount(price.amount, price.currency) : "US$ 0";

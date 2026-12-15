@@ -11,6 +11,7 @@ import type { PayrollReceipt, PayrollReceiptBatch } from "../../types/payroll-re
 import type { Employee } from "../../types/domain";
 import { payrollReceiptService } from "./payroll-receipt.service";
 import { auditService } from "../audit.service";
+import { mockCommercialOperationalAccessAllowAll } from "../../test-helpers/mock-commercial-operational-access";
 
 const COMPANY_ID = "11111111-1111-1111-1111-111111111111";
 const BATCH_ID = "22222222-2222-2222-2222-222222222222";
@@ -70,7 +71,8 @@ const stub = <T extends object, K extends keyof T>(obj: T, key: K, impl: T[K]) =
 describe("payrollReceiptService", () => {
   const restores: Array<() => void> = [];
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await mockCommercialOperationalAccessAllowAll();
     process.env.GCS_BUCKET_NAME = "test-bucket";
     process.env.PAYROLL_RECEIPTS_STORAGE_PREFIX = "payroll-receipts";
     setAttachmentStorageForTests(new InMemoryAttachmentStorage("test-bucket"));

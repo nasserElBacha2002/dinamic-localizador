@@ -351,7 +351,7 @@ describe("lean list DTO controllers (unit)", () => {
         {
           ...baseReq(),
           params: { id: "type-1" },
-          body: { description: "Updated" },
+          body: { dayCountingMode: "CALENDAR_DAYS" },
         } as unknown as Request,
         patchRes.res,
       );

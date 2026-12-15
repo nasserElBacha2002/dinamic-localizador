@@ -9,10 +9,79 @@ import type {
   CompanyRegistrationRequestStatus,
   CompanyRegistrationRequestWithSecrets,
 } from "../../types/company-registration-request";
-import { normalizeDecimalString } from "../../utils/money-decimal";
+import {
+  parseSqlServerDecimal18_6,
+  quantizeToSqlDecimal18_6,
+} from "../../utils/billing/commercial-benefit-decimal";
 
 const toIso = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+
+const REGISTRATION_REQUEST_ROW_SQL = `
+  id,
+  status,
+  registration_flow,
+  company_name,
+  default_timezone,
+  owner_name,
+  owner_email_normalized,
+  billing_plan_id,
+  billing_plan_tier_id,
+  billing_plan_price_id,
+  CONVERT(VARCHAR(40), agreed_amount) AS agreed_amount,
+  currency,
+  billing_period,
+  price_kind,
+  seat_min,
+  seat_max,
+  commercial_snapshot,
+  idempotency_key,
+  request_digest,
+  simulation_outcome,
+  company_id,
+  billing_subscription_id,
+  tax_id_normalized,
+  email_verified_at,
+  trial_provisioned_at,
+  offer_validated_at,
+  created_at,
+  updated_at
+`;
+
+const REGISTRATION_REQUEST_ROW_WITH_SECRETS_SQL = `
+  ${REGISTRATION_REQUEST_ROW_SQL},
+  owner_password_hash,
+  email_verification_token_hash,
+  email_verification_token_expires_at
+`;
+
+const INSERTED_REGISTRATION_REQUEST_OUTPUT = `
+  INSERTED.id,
+  INSERTED.status,
+  INSERTED.registration_flow,
+  INSERTED.company_name,
+  INSERTED.default_timezone,
+  INSERTED.owner_name,
+  INSERTED.owner_email_normalized,
+  INSERTED.billing_plan_id,
+  INSERTED.billing_plan_tier_id,
+  INSERTED.billing_plan_price_id,
+  CONVERT(VARCHAR(40), INSERTED.agreed_amount) AS agreed_amount,
+  INSERTED.currency,
+  INSERTED.billing_period,
+  INSERTED.price_kind,
+  INSERTED.seat_min,
+  INSERTED.seat_max,
+  INSERTED.commercial_snapshot,
+  INSERTED.idempotency_key,
+  INSERTED.request_digest,
+  INSERTED.simulation_outcome,
+  INSERTED.company_id,
+  INSERTED.billing_subscription_id,
+  INSERTED.offer_validated_at,
+  INSERTED.created_at,
+  INSERTED.updated_at
+`;
 
 const mapRow = (row: Record<string, unknown>): CompanyRegistrationRequest => ({
   id: String(row.id),
@@ -27,7 +96,7 @@ const mapRow = (row: Record<string, unknown>): CompanyRegistrationRequest => ({
   billingPlanId: String(row.billing_plan_id),
   billingPlanTierId: String(row.billing_plan_tier_id),
   billingPlanPriceId: String(row.billing_plan_price_id),
-  agreedAmount: normalizeDecimalString(String(row.agreed_amount)) ?? "0",
+  agreedAmount: parseSqlServerDecimal18_6(row.agreed_amount),
   currency: String(row.currency),
   billingPeriod: String(row.billing_period) as BillingPeriod,
   priceKind: String(row.price_kind) as BillingPriceKind,
@@ -81,9 +150,10 @@ export type CreateCompanyRegistrationRequestInput = {
   commercialSnapshot: string;
   idempotencyKey: string;
   requestDigest: string;
-  simulationOutcome: SimulatedCheckoutOutcome;
+  simulationOutcome: SimulatedCheckoutOutcome | null;
   offerValidatedAt: Date;
   status: CompanyRegistrationRequestStatus;
+  registrationFlow?: CompanyRegistrationFlow;
   companyId?: string | null;
   billingSubscriptionId?: string | null;
 };
@@ -92,6 +162,7 @@ const insertSql = `
   INSERT INTO dbo.company_registration_requests (
     id,
     status,
+    registration_flow,
     company_name,
     default_timezone,
     owner_name,
@@ -113,10 +184,12 @@ const insertSql = `
     billing_subscription_id,
     offer_validated_at
   )
-  OUTPUT INSERTED.*
+  OUTPUT
+    ${INSERTED_REGISTRATION_REQUEST_OUTPUT}
   VALUES (
     @id,
     @status,
+    @registrationFlow,
     @companyName,
     @defaultTimezone,
     @ownerName,
@@ -124,7 +197,7 @@ const insertSql = `
     @billingPlanId,
     @billingPlanTierId,
     @billingPlanPriceId,
-    @agreedAmount,
+    CAST(@agreedAmountText AS DECIMAL(18, 6)),
     @currency,
     @billingPeriod,
     @priceKind,
@@ -147,6 +220,11 @@ const bindInsert = (
   request
     .input("id", sql.UniqueIdentifier, input.id)
     .input("status", sql.NVarChar(40), input.status)
+    .input(
+      "registrationFlow",
+      sql.NVarChar(30),
+      input.registrationFlow ?? "CHECKOUT_SIMULATION",
+    )
     .input("companyName", sql.NVarChar(200), input.companyName)
     .input("defaultTimezone", sql.NVarChar(80), input.defaultTimezone)
     .input("ownerName", sql.NVarChar(150), input.ownerName)
@@ -154,7 +232,7 @@ const bindInsert = (
     .input("billingPlanId", sql.UniqueIdentifier, input.billingPlanId)
     .input("billingPlanTierId", sql.UniqueIdentifier, input.billingPlanTierId)
     .input("billingPlanPriceId", sql.UniqueIdentifier, input.billingPlanPriceId)
-    .input("agreedAmount", sql.Decimal(18, 6), input.agreedAmount)
+    .input("agreedAmountText", sql.NVarChar(40), quantizeToSqlDecimal18_6(input.agreedAmount))
     .input("currency", sql.Char(3), input.currency)
     .input("billingPeriod", sql.NVarChar(20), input.billingPeriod)
     .input("priceKind", sql.NVarChar(20), input.priceKind)
@@ -163,7 +241,7 @@ const bindInsert = (
     .input("commercialSnapshot", sql.NVarChar(sql.MAX), input.commercialSnapshot)
     .input("idempotencyKey", sql.NVarChar(128), input.idempotencyKey)
     .input("requestDigest", sql.Char(64), input.requestDigest)
-    .input("simulationOutcome", sql.NVarChar(20), input.simulationOutcome)
+    .input("simulationOutcome", sql.NVarChar(20), input.simulationOutcome ?? null)
     .input("companyId", sql.UniqueIdentifier, input.companyId ?? null)
     .input("billingSubscriptionId", sql.UniqueIdentifier, input.billingSubscriptionId ?? null)
     .input("offerValidatedAt", sql.DateTime2, input.offerValidatedAt);
@@ -176,7 +254,7 @@ export const companyRegistrationRequestRepository = {
       .request()
       .input("id", sql.UniqueIdentifier, id)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
         FROM dbo.company_registration_requests
         WHERE id = @id
       `);
@@ -192,7 +270,7 @@ export const companyRegistrationRequestRepository = {
     const result = await request
       .input("idempotencyKey", sql.NVarChar(128), idempotencyKey)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
         FROM dbo.company_registration_requests
         WHERE idempotency_key = @idempotencyKey
       `);
@@ -206,7 +284,7 @@ export const companyRegistrationRequestRepository = {
       .request()
       .input("email", sql.NVarChar(255), emailNormalized)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
         FROM dbo.company_registration_requests
         WHERE owner_email_normalized = @email
           AND status = N'ACTIVATED'
@@ -250,7 +328,7 @@ export const companyRegistrationRequestRepository = {
       .input("billingPlanId", sql.UniqueIdentifier, input.billingPlanId)
       .input("billingPlanTierId", sql.UniqueIdentifier, input.billingPlanTierId)
       .input("billingPlanPriceId", sql.UniqueIdentifier, input.billingPlanPriceId)
-      .input("agreedAmount", sql.Decimal(18, 6), input.agreedAmount)
+      .input("agreedAmountText", sql.NVarChar(40), quantizeToSqlDecimal18_6(input.agreedAmount))
       .input("currency", sql.Char(3), input.currency)
       .input("billingPeriod", sql.NVarChar(20), input.billingPeriod)
       .input("priceKind", sql.NVarChar(20), input.priceKind)
@@ -273,11 +351,16 @@ export const companyRegistrationRequestRepository = {
           tax_id_normalized, owner_password_hash, email_verification_token_hash,
           email_verification_token_expires_at, offer_validated_at
         )
-        OUTPUT INSERTED.*
+        OUTPUT
+          ${INSERTED_REGISTRATION_REQUEST_OUTPUT},
+          INSERTED.tax_id_normalized,
+          INSERTED.owner_password_hash,
+          INSERTED.email_verification_token_hash,
+          INSERTED.email_verification_token_expires_at
         VALUES (
           @id, @status, @registrationFlow, @companyName, @defaultTimezone, @ownerName,
           @ownerEmail, @billingPlanId, @billingPlanTierId, @billingPlanPriceId,
-          @agreedAmount, @currency, @billingPeriod, @priceKind, @seatMin, @seatMax,
+          CAST(@agreedAmountText AS DECIMAL(18, 6)), @currency, @billingPeriod, @priceKind, @seatMin, @seatMax,
           @commercialSnapshot, @idempotencyKey, @requestDigest, NULL,
           @taxId, @ownerPasswordHash, @tokenHash, @tokenExpiresAt, @offerValidatedAt
         )
@@ -292,7 +375,7 @@ export const companyRegistrationRequestRepository = {
       .request()
       .input("id", sql.UniqueIdentifier, requestId)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
         FROM dbo.company_registration_requests
         WHERE id = @id
           AND registration_flow = N'FREE_TRIAL'
@@ -312,7 +395,7 @@ export const companyRegistrationRequestRepository = {
       .input("id", sql.UniqueIdentifier, requestId)
       .input("tokenHash", sql.Char(64), tokenHash)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
         FROM dbo.company_registration_requests
         WHERE id = @id
           AND registration_flow = N'FREE_TRIAL'
@@ -334,7 +417,7 @@ export const companyRegistrationRequestRepository = {
       .input("tokenHash", sql.Char(64), tokenHash)
       .input("requestId", sql.UniqueIdentifier, registrationRequestId ?? null)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_WITH_SECRETS_SQL}
         FROM dbo.company_registration_requests
         WHERE email_verification_token_hash = @tokenHash
           AND registration_flow = N'FREE_TRIAL'
@@ -352,7 +435,7 @@ export const companyRegistrationRequestRepository = {
     const result = await new sql.Request(transaction)
       .input("id", sql.UniqueIdentifier, id)
       .query(`
-        SELECT *
+        SELECT ${REGISTRATION_REQUEST_ROW_WITH_SECRETS_SQL}
         FROM dbo.company_registration_requests WITH (UPDLOCK, ROWLOCK)
         WHERE id = @id
       `);
@@ -365,7 +448,7 @@ export const companyRegistrationRequestRepository = {
       .request()
       .input("taxId", sql.Char(11), taxIdNormalized)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
         FROM dbo.company_registration_requests
         WHERE tax_id_normalized = @taxId
           AND registration_flow = N'FREE_TRIAL'
@@ -384,7 +467,7 @@ export const companyRegistrationRequestRepository = {
       .input("taxId", sql.Char(11), taxIdNormalized)
       .input("excludeId", sql.UniqueIdentifier, excludeRequestId)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
         FROM dbo.company_registration_requests
         WHERE tax_id_normalized = @taxId
           AND registration_flow = N'FREE_TRIAL'
@@ -404,7 +487,7 @@ export const companyRegistrationRequestRepository = {
       .input("email", sql.NVarChar(255), emailNormalized)
       .input("requestId", sql.UniqueIdentifier, registrationRequestId ?? null)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_WITH_SECRETS_SQL}
         FROM dbo.company_registration_requests
         WHERE owner_email_normalized = @email
           AND registration_flow = N'FREE_TRIAL'

@@ -9,6 +9,7 @@ import { companyUserService } from "../services/companies/company-user.service";
 import { platformAdminService } from "../services/companies/platform-admin.service";
 import { commercialContractRequestService } from "../services/billing/commercial-contract-request.service";
 import { commercialWorkspaceService } from "../services/billing/commercial-workspace.service";
+import { billingFinancialClientService } from "../services/billing/billing-financial-client.service";
 import { whatsappQuotaSettingsService } from "../services/whatsapp/whatsapp-quota-settings.service";
 import { userRepository } from "../repositories/identity/user.repository";
 import { toCompanyModuleListItem } from "./lean-list-dto/list-projections";
@@ -185,7 +186,64 @@ export const companyController = {
 
   async getCommercialWorkspace(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
-    const data = await commercialWorkspaceService.getCompanyCommercialWorkspace(companyId);
+    const includeFinancialDebtAlert = req.permissions?.has("company:settings:update") ?? false;
+    const includeFinancialSuspensionAmounts =
+      req.permissions?.has("company:settings:update") ?? false;
+    const data = await commercialWorkspaceService.getCompanyCommercialWorkspace(companyId, {
+      includeFinancialDebtAlert,
+      includeFinancialSuspensionAmounts,
+    });
+    res.status(200).json({ data });
+  },
+
+  async getFinancialPortalSummary(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const data = await billingFinancialClientService.getCompanySummary({ companyId });
+    res.status(200).json({ data });
+  },
+
+  async listFinancialPortalObligations(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const query = req.query as {
+      currency?: string;
+      status?: string;
+      dueAtFrom?: string;
+      dueAtTo?: string;
+      limit?: string;
+      offset?: string;
+    };
+    const data = await billingFinancialClientService.listObligations({
+      companyId,
+      currency: query.currency,
+      status: query.status,
+      dueAtFrom: query.dueAtFrom,
+      dueAtTo: query.dueAtTo,
+      limit: query.limit ? Number(query.limit) : undefined,
+      offset: query.offset ? Number(query.offset) : undefined,
+    });
+    res.status(200).json({ data });
+  },
+
+  async getFinancialPortalObligationDetail(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const obligationId = String(req.params.obligationId);
+    const data = await billingFinancialClientService.getObligationDetail({
+      companyId,
+      obligationId,
+    });
+    res.status(200).json({ data });
+  },
+
+  async getFinancialPortalBankInstructions(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const currency =
+      typeof req.query.currency === "string" && req.query.currency.trim().length === 3
+        ? req.query.currency.trim().toUpperCase()
+        : undefined;
+    const data = await billingFinancialClientService.getBankInstructionsForCompany(
+      companyId,
+      currency,
+    );
     res.status(200).json({ data });
   },
 

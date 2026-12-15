@@ -17,6 +17,7 @@ import type {
   ListPayrollReceiptBatchesQuery,
   ListPayrollReceiptsQuery,
 } from "../../schemas/payroll-receipt.schema";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 import { buildPaginationMeta } from "../../utils/pagination";
 import {
   extractAndValidateDocumentFromFilename,
@@ -137,6 +138,7 @@ export const payrollReceiptService = {
     input: CreatePayrollReceiptBatchInput,
     createdByUserId: string,
   ): Promise<PayrollReceiptBatchDto> {
+    await commercialOperationalAccessService.assertCanMutatePayrollReceipts(companyId);
     const batch = await payrollReceiptRepository.createBatch({
       id: randomUUID(),
       companyId,

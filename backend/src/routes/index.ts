@@ -47,6 +47,7 @@ import { authenticate } from "../middleware/authenticate";
 import { resolveCompanyContext } from "../middleware/company-context";
 import { asyncHandler } from "../middleware/async-handler";
 import { enforceOperationalManagerEligibility } from "../middleware/operational-manager-eligibility";
+import { commercialOperationalWriteGuard } from "../middleware/commercial-operational-write-guard";
 import {
   loadCompanyModuleStates,
   requireAnyCompanyModule,
@@ -118,6 +119,7 @@ companyScopedOperationalRouter.use(resolveCompanyContext);
 companyScopedOperationalRouter.use(asyncHandler(enforceOperationalManagerEligibility));
 companyScopedOperationalRouter.use("/users", companyUserRouter);
 companyScopedOperationalRouter.use("/invitations", companyInvitationRouter);
+companyScopedOperationalRouter.use(asyncHandler(commercialOperationalWriteGuard));
 companyScopedOperationalRouter.use(asyncHandler(loadCompanyModuleStates));
 companyScopedOperationalRouter.use("/lookups", lookupRouter);
 companyScopedOperationalRouter.use("/imports", importRouter);
@@ -229,6 +231,7 @@ apiRouter.use("/companies/:companyId", authenticate, companyScopedOperationalRou
 const operationalRouter = Router();
 operationalRouter.use(resolveCompanyContext);
 operationalRouter.use(asyncHandler(enforceOperationalManagerEligibility));
+operationalRouter.use(asyncHandler(commercialOperationalWriteGuard));
 operationalRouter.use(asyncHandler(loadCompanyModuleStates));
 operationalRouter.use("/lookups", lookupRouter);
 operationalRouter.use("/imports", importRouter);

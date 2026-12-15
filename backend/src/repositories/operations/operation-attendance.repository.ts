@@ -275,6 +275,9 @@ export const operationAttendanceRepository = {
           ar.early_departure_minutes,
           ar.extra_worked_minutes,
           ar.checkout_message_sid,
+          ar.arrival_source,
+          ar.checkout_source,
+          ar.employee_workday_id AS attendance_employee_workday_id,
           ar.created_at AS attendance_created_at
         ${filteredBaseQuery}
         ORDER BY e.name ASC

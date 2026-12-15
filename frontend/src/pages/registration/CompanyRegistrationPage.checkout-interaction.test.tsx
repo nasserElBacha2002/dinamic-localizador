@@ -113,7 +113,17 @@ mockApiModule(
   "api/public-commercial.api",
   {
     getPublicCommercialCatalog: async () => catalogPayload,
-    getPublicCheckoutSimulationCapabilities: async () => ({ enabled: true }),
+    getPublicCheckoutSimulationCapabilities: async () => ({
+      enabled: true,
+      checkoutEnabled: true,
+      simulationEnabled: true,
+      bankTransferEnabled: false,
+      paymentModality: "SIMULATION" as const,
+      bankInstructions: null,
+      registrationTermsText: "Términos de ejemplo",
+      registrationTermsFingerprint: "f".repeat(64),
+      initialObligationDueCalendarDays: 7,
+    }),
     validatePublicCommercialOffer: async () => {
       validationCalls += 1;
       if (failRevalidationAfterPriceChange && validationCalls > 1) {

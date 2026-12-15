@@ -6,7 +6,7 @@ import {
 } from "./landing-editorial";
 import { COMMERCIAL_SECTION, HERO_CONTENT } from "./landing-content";
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

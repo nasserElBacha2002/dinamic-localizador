@@ -1,3 +1,4 @@
+import { LANDING_FAQ, LANDING_INTERNAL_LINKS } from "../src/content/landing-editorial";
 import {
   CLEANING_LANDING_CRITERIA,
   CLEANING_LANDING_DASHBOARD_IMAGE,
@@ -72,6 +73,8 @@ ${renderCleaningFaqHtml()}
     <a href="/">Volver al inicio de Dinamic Operations</a>
     ·
     <a href="/blog/">Blog de gestión operativa</a>
+    ·
+    <a href="${LANDING_INTERNAL_LINKS.faq}">${LANDING_FAQ.sectionTitle}</a>
   </footer>
 </article>`;
 }

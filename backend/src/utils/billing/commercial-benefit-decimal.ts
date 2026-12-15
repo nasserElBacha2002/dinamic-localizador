@@ -11,7 +11,7 @@ const MIN_SCALED = -MAX_SCALED;
 const PERCENT_SCALE = 10_000n;
 const MAX_PERCENT_SCALED = 100n * PERCENT_SCALE;
 
-const toScaled = (value: string): bigint => {
+export const toScaledPersistedDecimal18_6 = (value: string): bigint => {
   const normalized = normalizeDecimalString(value);
   if (!normalized || !isDecimalString(normalized)) {
     throw new AppError(400, "BILLING_INVALID_AMOUNT", "Monto inválido.");
@@ -34,6 +34,8 @@ const toScaled = (value: string): bigint => {
   }
   return result;
 };
+
+const toScaled = toScaledPersistedDecimal18_6;
 
 const parseBenefitPercentScaled = (percent: string): bigint => {
   const trimmed = percent.trim();
@@ -93,6 +95,45 @@ const divideHalfUp = (numerator: bigint, denominator: bigint): bigint => {
 
 export const formatBenefitAmount = (value: string): string =>
   normalizeDecimalString(value) ?? value.trim();
+
+/** Canonical DECIMAL(18, 6) string without floating-point drift. */
+export const quantizeToSqlDecimal18_6 = (value: string): string => fromScaled(toScaled(value));
+
+/**
+ * Maps a SQL Server DECIMAL(18, 6) column value from the mssql driver without using Number.
+ */
+export const parseSqlServerDecimal18_6 = (value: unknown): string => {
+  if (value === null || value === undefined) {
+    throw new Error("SQL decimal value is missing");
+  }
+  if (typeof value === "number") {
+    throw new Error("SQL decimal must not be read as a JavaScript number");
+  }
+  return quantizeToSqlDecimal18_6(String(value).trim());
+};
+
+export const decimal18_6Equal = (left: string, right: string): boolean =>
+  toScaled(left) === toScaled(right);
+
+const sumDecimal18_6Scaled = (left: string, right: string): bigint =>
+  toScaled(left) + toScaled(right);
+
+/** Sums operands that are each valid persisted DECIMAL(18,6); result must fit one SQL column. */
+export const addDecimal18_6 = (left: string, right: string): string => {
+  const sum = sumDecimal18_6Scaled(left, right);
+  if (sum > MAX_SCALED || sum < MIN_SCALED) {
+    throw new AppError(400, "BILLING_AMOUNT_OUT_OF_RANGE", "Monto fuera de rango permitido.");
+  }
+  return fromScaled(sum);
+};
+
+export const compareDecimal18_6 = (left: string, right: string): -1 | 0 | 1 => {
+  const l = toScaled(left);
+  const r = toScaled(right);
+  if (l < r) return -1;
+  if (l > r) return 1;
+  return 0;
+};
 
 export const subtractBenefitAmounts = (minuend: string, subtrahend: string): string => {
   const base = toScaled(minuend);

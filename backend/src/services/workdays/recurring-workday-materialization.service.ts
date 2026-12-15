@@ -50,6 +50,7 @@ import {
   type MultiShiftWorkdaySnapshot,
 } from "./multi-shift-workday-snapshot";
 import { reconcileShiftWorkdayInTransaction } from "../operations/operation-shift-workday-reconcile.service";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 
 type WorkdaySnapshot = {
   workDate: string;
@@ -465,6 +466,7 @@ export const recurringWorkdayMaterializationService = {
     operationId: string,
     options?: { rangeStart?: string; rangeEnd?: string },
   ): Promise<MaterializationResult> {
+    await commercialOperationalAccessService.assertCanMaterializeRecurringWorkdays(companyId);
     const operation = await operationRepository.findById(companyId, operationId);
     if (!operation) {
       throw new AppError(404, "OPERATION_NOT_FOUND", "Operación no encontrada");
@@ -792,6 +794,7 @@ export const recurringWorkdayMaterializationService = {
     companyId: string,
     operationId: string,
   ): Promise<MaterializationResult> {
+    await commercialOperationalAccessService.assertCanMaterializeRecurringWorkdays(companyId);
     const operation = await operationRepository.findById(companyId, operationId);
     if (!operation) {
       throw new AppError(404, "OPERATION_NOT_FOUND", "Operación no encontrada");

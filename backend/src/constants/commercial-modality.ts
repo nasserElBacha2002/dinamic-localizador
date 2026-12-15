@@ -18,6 +18,7 @@ export const COMMERCIAL_OPERATIONAL_RESTRICTIONS = [
   "NONE",
   "TRIAL_LIMITS",
   "TRIAL_EXPIRED_READ_ONLY",
+  "FINANCIAL_PAYMENT_SUSPENDED",
 ] as const;
 
 export type CommercialOperationalRestriction =

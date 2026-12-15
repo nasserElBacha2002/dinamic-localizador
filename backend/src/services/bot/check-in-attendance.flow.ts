@@ -19,6 +19,7 @@ import { buildCheckInValidation } from "./bot-attendance-runtime";
 import { botSessionService } from "./bot-session.service";
 import { recordInvalidContextualInput } from "./contextual-session-retry.service";
 import { employeeWorkdayAttendanceCommand } from "../attendance/employee-workday-attendance.command";
+import { AppError } from "../../errors/app-error";
 import { employeeWorkdayAvailabilityService } from "../workdays/employee-workday-availability.service";
 import {
   isActiveAttendanceDuplicateKeyError,
@@ -312,6 +313,16 @@ export async function processLocationCheckIn(input: {
             phoneFrom: input.phoneTo,
             phoneTo: input.phoneFrom,
           });
+      }
+      if (error instanceof AppError && error.code.startsWith("COMMERCIAL_")) {
+        return respond(companyId, {
+          message: error.message,
+          employeeId: input.employeeId,
+          phoneFrom: input.phoneTo,
+          phoneTo: input.phoneFrom,
+          resultCode: WHATSAPP_RESULT_CODES.GENERIC_ERROR,
+          flowType: "CHECKIN",
+        });
       }
       if (error instanceof Error) {
 

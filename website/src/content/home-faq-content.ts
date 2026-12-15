@@ -6,4 +6,4 @@
  */
 export const SECURITY_PRIVATE_PATH = "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/";
 
-export const HOME_SETUP_FACT = "Menos de una semana para ponerlo en marcha";
+export const HOME_SETUP_FACT = "En menos de una semana lo ponés en marcha";

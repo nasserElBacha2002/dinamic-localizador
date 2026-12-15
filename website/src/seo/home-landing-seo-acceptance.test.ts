@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { cleanup } from "@testing-library/react";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 import { FAQ_PRIMARY_CTA_LABEL, LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
+import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { HERO_CONTENT, LANDING_SEO, SITUATIONS } from "../content/landing-content";
 import { FaqPage } from "../pages/FaqPage";
 import { renderPage } from "../test/render-page";
@@ -75,7 +76,7 @@ describe("home landing SEO (DIN-471)", () => {
     assert.match(html, /href="\/preguntas-frecuentes\/"/);
     assert.doesNotMatch(html, /data-faq-id/);
     assert.doesNotMatch(html, /id="preguntas-frecuentes-home"|<details/);
-    assert.match(html, /<p><strong>Menos de una semana para ponerlo en marcha<\/strong><\/p>/);
+    assert.match(html, new RegExp(`<p><strong>${escapeRegex(HOME_SETUP_FACT)}</strong></p>`));
     assert.doesNotMatch(html, /launch-offer-faq/);
     assert.match(html, /data-slot="launch-offer-hero" hidden aria-hidden="true"><\/div>/);
     for (const { title } of SITUATIONS) {

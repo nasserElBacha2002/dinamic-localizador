@@ -1,6 +1,8 @@
 import { Alert, Button, Group, Stack, Tabs, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { getCompanyFinancialSuspensions } from "../../../api/billing-financial-admin.api";
 import { PlatformCompanyLookupAutocomplete } from "../../../components/lookups/PlatformCompanyLookupAutocomplete";
 import {
   DataTable,
@@ -28,6 +30,7 @@ import {
 } from "../../../hooks/useBillingCompanyCommercial";
 import { useCommercialCatalog } from "../../../hooks/useBillingCommercialCatalog";
 import { useAuth } from "../../../hooks/useAuth";
+import { billingFinancialAuthScope, billingFinancialQueryKeys } from "../../../hooks/billing-financial-query-keys";
 import type { BillingPlanCatalogEntry } from "../../../types/billing-commercial-catalog";
 import type {
   BillingSubscription,
@@ -82,6 +85,7 @@ import {
   resolveSubscriptionLabel,
   shouldMountCompanyCommercialDialog,
 } from "./company-commercial-dialog-scope";
+import { CompanyFinancialAdminSection } from "./CompanyFinancialAdminSection";
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
@@ -116,6 +120,14 @@ export function CompanyCommercialPage() {
   const contractsQuery = useCompanyCommercialContracts(companyId, isPlatformAdmin);
   const policyQuery = useCompanyCommercialPolicy(companyId, isPlatformAdmin);
   const benefitsQuery = useCompanyCommercialBenefits(companyId, isPlatformAdmin);
+  const financialSuspensionsQuery = useQuery({
+    queryKey: billingFinancialQueryKeys.suspensions(
+      billingFinancialAuthScope(user?.id, isPlatformAdmin),
+      companyId,
+    ),
+    queryFn: () => getCompanyFinancialSuspensions(companyId!),
+    enabled: Boolean(companyId) && isPlatformAdmin,
+  });
 
   const createAgreementMutation = useCreateNegotiatedAgreement();
   const modifyTermsMutation = useModifyContractualTerms();
@@ -511,6 +523,56 @@ export function CompanyCommercialPage() {
             </Stack>
           </SectionCard>
 
+          <SectionCard title="Suspensiones financieras por mora">
+            {financialSuspensionsQuery.isLoading ? (
+              <LoadingState message="Cargando suspensiones..." />
+            ) : financialSuspensionsQuery.isError ? (
+              <ErrorState
+                title="Error al cargar suspensiones"
+                message={getApiErrorMessage(financialSuspensionsQuery.error)}
+              />
+            ) : (
+              <Stack gap="xs">
+                <Text size="sm">
+                  Episodio abierto (registro): {financialSuspensionsQuery.data?.active ? "Sí" : "No"}
+                  {financialSuspensionsQuery.data?.active?.startedAt
+                    ? ` — desde ${formatDateTime(financialSuspensionsQuery.data.active.startedAt)}`
+                    : ""}
+                </Text>
+                <Text size="sm">
+                  Restricción operativa efectiva:{" "}
+                  {policyQuery.data?.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED"
+                    ? "Suspendido por mora"
+                    : policyQuery.data?.operationalRestriction ?? "—"}
+                </Text>
+                {financialSuspensionsQuery.data?.active?.obligations.length ? (
+                  <Stack gap={4}>
+                    <Text size="sm" fw={500}>
+                      Snapshots causales del episodio abierto
+                    </Text>
+                    {financialSuspensionsQuery.data.active.obligations.map((row) => (
+                      <Text key={row.obligationId} size="xs" c="dimmed">
+                        {row.snapshotCurrency} {row.snapshotPendingBalance} · vence{" "}
+                        {formatDateTime(row.snapshotDueAt)}
+                      </Text>
+                    ))}
+                  </Stack>
+                ) : null}
+                <Text size="sm">
+                  Histórico: {financialSuspensionsQuery.data?.history.length ?? 0} registro(s)
+                </Text>
+                {financialSuspensionsQuery.data?.history
+                  .filter((row) => row.resolvedAt != null)
+                  .slice(0, 5)
+                  .map((row) => (
+                    <Text key={row.id} size="xs" c="dimmed">
+                      Resuelta {formatDateTime(row.resolvedAt!)} — causa {row.resolutionCause ?? "—"}
+                    </Text>
+                  ))}
+              </Stack>
+            )}
+          </SectionCard>
+
           <SectionCard
             title="Suscripción vigente"
             action={
@@ -588,6 +650,7 @@ export function CompanyCommercialPage() {
               <Tabs.Tab value="subscriptions">Suscripciones</Tabs.Tab>
               <Tabs.Tab value="history">Historial contractual</Tabs.Tab>
               <Tabs.Tab value="benefits">Beneficios</Tabs.Tab>
+              <Tabs.Tab value="financial">Finanzas</Tabs.Tab>
             </Tabs.List>
 
             <Tabs.Panel value="subscriptions" pt="md">
@@ -637,6 +700,10 @@ export function CompanyCommercialPage() {
                   />
                 </Stack>
               )}
+            </Tabs.Panel>
+
+            <Tabs.Panel value="financial" pt="md">
+              <CompanyFinancialAdminSection companyId={companyId} />
             </Tabs.Panel>
           </Tabs>
         </Stack>

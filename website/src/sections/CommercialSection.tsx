@@ -178,10 +178,34 @@ function TrialOfferBody({
   const limits = offering.trialLimits;
   const showCta = trialRegistrationReady && limits?.registrationAvailable === true;
   const price = offering.tiers[0]?.priceOptions[0];
+  const includeLines = limits
+    ? [
+        ...(limits.durationDays > 0 ? [`${limits.durationDays} días de prueba gratis`] : []),
+        `Hasta ${limits.seatMax} colaboradores`,
+        `Hasta ${limits.locationMax} ubicaciones operativas`,
+        `Hasta ${limits.whatsappDailyTurns} conversaciones de WhatsApp por día (${limits.whatsappWeeklyTurns} por semana)`,
+        `Hasta ${limits.whatsappDailyOutbounds} mensajes de WhatsApp enviados por día (${limits.whatsappWeeklyOutbounds} por semana)`,
+      ]
+    : [];
+  const trialIncludesFallback =
+    "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y WhatsApp incluidos.";
   const priceLabel = price ? formatPublicAmount(price.amount, price.currency) : "US$ 0";
 
   return (
     <>
+      {limits && includeLines.length > 0 ? (
+        <div className={classes.commercialPlanIncludes}>
+          <p className={classes.commercialPlanIncludesTitle}>Incluye</p>
+          <ul className={classes.commercialPlanIncludesList}>
+            {includeLines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {!limits ? (
+        <p className={classes.commercialBillingNote}>{trialIncludesFallback}</p>
+      ) : null}
       <footer className={classes.commercialPlanCardFooter}>
         <p className={classes.commercialCustomPriceLabel}>Precio: {priceLabel}</p>
         {showCta ? (

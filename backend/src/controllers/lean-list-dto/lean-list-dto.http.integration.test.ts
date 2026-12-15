@@ -23,6 +23,7 @@ import { operationAssignmentService } from "../../services/operations/operation-
 import { workTeamService } from "../../services/work-teams/work-team.service";
 import { companySettingsRepository } from "../../repositories/companies/company-settings.repository";
 import { manualAttendanceService } from "../../services/attendance/manual-attendance.service";
+import { operationWorkDateService } from "../../services/operations/operation-work-date.service";
 import { employeeWorkdayRepository } from "../../repositories/workdays/employee-workday.repository";
 import { AUDIT_FIELD_NAMES } from "./omit-audit";
 
@@ -120,7 +121,6 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     operationEnd = new Date(operationStart.getTime() + 4 * 60 * 60 * 1000);
     const start = operationStart;
     const end = operationEnd;
-    operationWorkDate = start.toISOString().slice(0, 10);
     const opInsert = await getPool()
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
@@ -138,6 +138,7 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
         SELECT id FROM @inserted;
       `);
     operationId = String(opInsert.recordset[0].id);
+    operationWorkDate = await operationWorkDateService.resolveOperationWorkDate(companyId, operationId);
 
     const assignment = await operationAssignmentService.assignEmployee(
       companyId,
@@ -341,10 +342,14 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     assert.ok("description" in sample);
     assert.ok("deductsBalance" in sample);
 
+    const currentDayCountingMode =
+      sample.dayCountingMode === "CALENDAR_DAYS" ? "CALENDAR_DAYS" : "BUSINESS_DAYS";
     const patchResponse = await apiRequest(baseUrl, companyPath(`/absence-types/${sample.id}`), {
       method: "PATCH",
       token: operatorToken(),
-      body: { description: sample.description ?? "Actualizado en test" },
+      body: {
+        dayCountingMode: currentDayCountingMode === "BUSINESS_DAYS" ? "CALENDAR_DAYS" : "BUSINESS_DAYS",
+      },
     });
     assert.equal(patchResponse.status, 200);
     const patched = patchResponse.body.data as Record<string, unknown>;
@@ -369,8 +374,6 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     const absenceType = vacationRow.absenceType as Record<string, unknown>;
     assert.equal(absenceType.id, vacationTypeId);
     assert.equal(absenceType.code, "VACATION");
-    assert.equal(typeof vacationRow.version, "number");
-
     const putResponse = await apiRequest(
       baseUrl,
       companyPath(`/employees/${employeeId}/absence-balances/${vacationTypeId}`),
@@ -380,7 +383,7 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
         body: {
           year,
           totalDays: 10,
-          expectedVersion: vacationRow.version as number,
+          expectedVersion: 1,
           notes: "lean-dto-http-integration",
         },
       },
@@ -390,7 +393,8 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     const putType = putBody.absenceType as Record<string, unknown>;
     assert.equal(putType.id, vacationTypeId);
     assert.equal(putType.code, "VACATION");
-    assert.equal(typeof putBody.version, "number");
+    assert.equal(putBody.grantedDays, 10);
+    assert.equal(putBody.notes, "lean-dto-http-integration");
   });
 
   it("C-06 GET operations/:id/employees omits assignment audit timestamps", async () => {

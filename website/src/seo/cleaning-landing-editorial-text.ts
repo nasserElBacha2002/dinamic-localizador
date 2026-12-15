@@ -1,10 +1,11 @@
 import { HERO_CONTENT } from "../content/landing-content";
 import { buildHomeEditorialPlainText } from "./home-landing-editorial-text";
-import { CLEANING_LANDING_INTERNAL_LINKS } from "../content/cleaning-landing-content";
 import {
+  CLEANING_LANDING_CRITERIA,
   CLEANING_LANDING_FAQ,
   CLEANING_LANDING_FINAL_CTA,
   CLEANING_LANDING_HERO,
+  CLEANING_LANDING_INTERNAL_LINKS,
   CLEANING_LANDING_PROBLEMS,
   CLEANING_LANDING_TEAM_WORKFLOW,
   CLEANING_LANDING_TEAM_WORKFLOW_CLOSING,
@@ -31,6 +32,7 @@ export function normalizeEditorialWhitespace(text: string): string {
 export function buildCleaningLandingEditorialPlainText(): string {
   const chunks: string[] = [
     CLEANING_LANDING_HERO.title,
+    CLEANING_LANDING_HERO.audience,
     CLEANING_LANDING_HERO.lead,
     CLEANING_LANDING_USE_CASE.sectionTitle,
     CLEANING_LANDING_USE_CASE.narrative,
@@ -45,6 +47,10 @@ export function buildCleaningLandingEditorialPlainText(): string {
     CLEANING_LANDING_TEAM_WORKFLOW.sectionTitle,
     ...CLEANING_LANDING_TEAM_WORKFLOW.paragraphs,
     teamWorkflowClosingPlainText(),
+    CLEANING_LANDING_CRITERIA.sectionTitle,
+    ...CLEANING_LANDING_CRITERIA.items,
+    CLEANING_LANDING_CRITERIA.scope,
+    ...CLEANING_LANDING_CRITERIA.links.map(({ label }) => label),
     CLEANING_LANDING_FAQ.sectionTitle,
     ...CLEANING_LANDING_FAQ.items.flatMap((item) => [
       item.question,
@@ -190,7 +196,12 @@ export function assertCleaningPrerenderReactParity(prerenderHtml: string, reactM
   const reactText = normalizeEditorialWhitespace(reactMainText);
   const textProbes = [
     CLEANING_LANDING_HERO.title,
+    CLEANING_LANDING_HERO.audience,
     CLEANING_LANDING_PROBLEMS.sectionTitle,
+    CLEANING_LANDING_CRITERIA.sectionTitle,
+    ...CLEANING_LANDING_CRITERIA.items,
+    CLEANING_LANDING_CRITERIA.scope,
+    ...CLEANING_LANDING_CRITERIA.links.map(({ label }) => label),
     CLEANING_LANDING_FAQ.sectionTitle,
     "Contanos cuántas personas coordinás",
     CLEANING_LANDING_TEAM_WORKFLOW_CLOSING.comoFuncionaLabel,

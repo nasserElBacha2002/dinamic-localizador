@@ -3,6 +3,7 @@ import {
   Anchor,
   Box,
   Button,
+  Checkbox,
   Group,
   Loader,
   List,
@@ -29,6 +30,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../utils/password-p
 import { AuthPageLogo } from "../../components/brand/AuthPageLogo";
 import { FormErrorAlert } from "../../design-system";
 import { usePublicCommercialCatalog } from "../../hooks/usePublicCommercialCatalog";
+import { usePublicRegistrationCheckoutCapabilities } from "../../hooks/usePublicRegistrationCheckoutCapabilities";
 import type {
   PublicCommercialPlanOffering,
   PublicCommercialPriceOption,
@@ -64,6 +66,7 @@ export function CompanyRegistrationPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const catalogQuery = usePublicCommercialCatalog();
+  const checkoutCapabilitiesQuery = usePublicRegistrationCheckoutCapabilities();
 
   const [step, setStep] = useState<RegistrationStep>("plan");
   const [companyName, setCompanyName] = useState("");
@@ -81,6 +84,8 @@ export function CompanyRegistrationPage() {
   const [isResending, setIsResending] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isValidatingOffer, setIsValidatingOffer] = useState(false);
+  const [acceptedRegistrationTerms, setAcceptedRegistrationTerms] = useState(false);
+  const [acceptedTermsFingerprint, setAcceptedTermsFingerprint] = useState<string | null>(null);
 
   const registrationRequestKeyRef = useRef(crypto.randomUUID());
   const lastSimulationOutcomeRef = useRef<"APPROVED" | "REJECTED" | "CANCELLED">("APPROVED");
@@ -192,8 +197,48 @@ export function CompanyRegistrationPage() {
     setStep("checkout");
   };
 
-  const onSubmitCheckout = async (simulationOutcome: "APPROVED" | "REJECTED" | "CANCELLED") => {
-    lastSimulationOutcomeRef.current = simulationOutcome;
+  const checkoutCapabilities = checkoutCapabilitiesQuery.data;
+  const checkoutCapabilitiesReady =
+    checkoutCapabilitiesQuery.isSuccess && Boolean(checkoutCapabilities?.checkoutEnabled);
+  const bankTransferMode =
+    checkoutCapabilitiesReady && checkoutCapabilities?.paymentModality === "BANK_TRANSFER";
+  const simulationMode =
+    checkoutCapabilitiesReady && checkoutCapabilities?.paymentModality === "SIMULATION";
+  const checkoutUnavailable =
+    checkoutCapabilitiesQuery.isError ||
+    (checkoutCapabilitiesQuery.isSuccess && !checkoutCapabilities?.checkoutEnabled);
+
+  const bankInstructionsForOffer =
+    bankTransferMode && validatedOffer
+      ? (checkoutCapabilities?.bankInstructions?.find(
+          (row) => row.currency === validatedOffer.currency.toUpperCase(),
+        ) ?? null)
+      : null;
+
+  const registrationTermsFingerprint = checkoutCapabilities?.registrationTermsFingerprint ?? null;
+  const termsAcceptedForCurrentOffer =
+    acceptedRegistrationTerms &&
+    acceptedTermsFingerprint !== null &&
+    registrationTermsFingerprint !== null &&
+    acceptedTermsFingerprint === registrationTermsFingerprint;
+
+  const previewInitialDueAt = (validatedAtIso: string): string | null => {
+    const days = checkoutCapabilities?.initialObligationDueCalendarDays;
+    if (days == null) {
+      return null;
+    }
+    const due = new Date(validatedAtIso);
+    if (Number.isNaN(due.getTime())) {
+      return null;
+    }
+    due.setUTCDate(due.getUTCDate() + days);
+    return due.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+  };
+
+  const onSubmitCheckout = async (simulationOutcome?: "APPROVED" | "REJECTED" | "CANCELLED") => {
+    if (simulationOutcome) {
+      lastSimulationOutcomeRef.current = simulationOutcome;
+    }
     let offer = validatedOffer;
     if (!offer) {
       offer = await runOfferValidation();
@@ -219,7 +264,12 @@ export function CompanyRegistrationPage() {
           billingPlanPriceId: offer.billingPlanPriceId,
         },
         confirmedCommercialReview: toConfirmedCommercialReview(offer),
-        simulationOutcome,
+        checkoutChannel: bankTransferMode ? "BANK_TRANSFER" : "CHECKOUT_SIMULATION",
+        simulationOutcome: bankTransferMode ? undefined : simulationOutcome ?? "APPROVED",
+        acceptedRegistrationTerms: bankTransferMode ? termsAcceptedForCurrentOffer : undefined,
+        acceptedRegistrationTermsVersion: bankTransferMode
+          ? acceptedTermsFingerprint ?? undefined
+          : undefined,
         companyWebsite,
       });
       setSuccessMessage(result.message);
@@ -356,8 +406,10 @@ export function CompanyRegistrationPage() {
                 <div>
                   <Title order={2}>Registrá tu empresa</Title>
                   <Text c="dimmed" size="sm" mt={4}>
-                    Elegí un plan, completá los datos y finalizá el checkout simulado para activar tu empresa en
-                    entornos de prueba.
+                    Elegí un plan, completá los datos y confirmá el alta{" "}
+                    {bankTransferMode
+                      ? "por transferencia bancaria."
+                      : "con el checkout simulado (entornos de prueba)."}
                   </Text>
                 </div>
 
@@ -496,51 +548,140 @@ export function CompanyRegistrationPage() {
 
                 {step === "checkout" ? (
                   <Stack gap="md">
-                    <Alert color="yellow" title="Checkout simulado (sin pago)">
-                      Elegí el resultado para probar el alta automática. No se solicitan datos de pago.
-                    </Alert>
-                    <Stack gap="sm">
-                      <Button
-                        fullWidth
-                        color="green"
-                        loading={isSubmitting}
-                        onClick={() => {
-                          void onSubmitCheckout("APPROVED");
-                        }}
-                      >
-                        Simular compra aprobada
-                      </Button>
-                      <Button
-                        fullWidth
-                        variant="default"
-                        loading={isSubmitting}
-                        onClick={() => {
-                          void onSubmitCheckout("REJECTED");
-                        }}
-                      >
-                        Simular rechazo
-                      </Button>
-                      <Button
-                        fullWidth
-                        variant="outline"
-                        color="gray"
-                        loading={isSubmitting}
-                        onClick={() => {
-                          void onSubmitCheckout("CANCELLED");
-                        }}
-                      >
-                        Simular cancelación
-                      </Button>
-                    </Stack>
-                    <Button
-                      variant="subtle"
-                      disabled={isSubmitting}
-                      onClick={() => {
-                        void onSubmitCheckout(lastSimulationOutcomeRef.current);
-                      }}
-                    >
-                      Reintentar última simulación
-                    </Button>
+                    {checkoutCapabilitiesQuery.isLoading ? (
+                      <Group justify="center" py="md">
+                        <Loader size="sm" />
+                        <Text size="sm" c="dimmed">
+                          Cargando modalidad de checkout…
+                        </Text>
+                      </Group>
+                    ) : null}
+                    {checkoutUnavailable ? (
+                      <Alert color="orange" title="Checkout no disponible">
+                        El alta de planes pagos no está habilitada en este entorno. Podés usar la prueba gratuita o
+                        contactar a soporte comercial.
+                      </Alert>
+                    ) : null}
+                    {reviewOffer ? (
+                      <Alert color="blue" title="Resumen comercial">
+                        <Stack gap={4}>
+                          <Text size="sm">
+                            Plan: {reviewOffer.planDisplayName} ·{" "}
+                            {formatPublicAmount(reviewOffer.amount, reviewOffer.currency)} ·{" "}
+                            {formatPublicBillingPeriod(reviewOffer.billingPeriod)}
+                          </Text>
+                          <Text size="sm">
+                            Modalidad:{" "}
+                            {bankTransferMode ? "Transferencia bancaria" : "Checkout simulado (sin pago)"}
+                          </Text>
+                          {bankTransferMode && reviewOffer.validatedAt ? (
+                            <Text size="sm">
+                              Vencimiento del primer pago (estimado):{" "}
+                              {previewInitialDueAt(reviewOffer.validatedAt) ?? "—"}
+                            </Text>
+                          ) : null}
+                        </Stack>
+                      </Alert>
+                    ) : null}
+                    {bankTransferMode && bankInstructionsForOffer ? (
+                      <Alert color="gray" title="Instrucciones de transferencia">
+                        <Stack gap={4}>
+                          <Text size="sm">
+                            Titular: {bankInstructionsForOffer.holderName} · {bankInstructionsForOffer.bankName}
+                          </Text>
+                          <Text size="sm">
+                            {bankInstructionsForOffer.accountType}: {bankInstructionsForOffer.accountNumber}
+                          </Text>
+                          {bankInstructionsForOffer.alias ? (
+                            <Text size="sm">Alias: {bankInstructionsForOffer.alias}</Text>
+                          ) : null}
+                          {bankInstructionsForOffer.additionalInstructions ? (
+                            <Text size="sm" c="dimmed">
+                              {bankInstructionsForOffer.additionalInstructions}
+                            </Text>
+                          ) : null}
+                        </Stack>
+                      </Alert>
+                    ) : null}
+                    {bankTransferMode && !bankInstructionsForOffer && checkoutCapabilitiesReady ? (
+                      <Alert color="red" title="Moneda sin cuenta bancaria">
+                        No hay instrucciones de transferencia para la moneda del plan seleccionado.
+                      </Alert>
+                    ) : null}
+                    {bankTransferMode ? (
+                      <>
+                        <Text size="sm">{checkoutCapabilities?.registrationTermsText}</Text>
+                        <Checkbox
+                          checked={termsAcceptedForCurrentOffer}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+                            setAcceptedRegistrationTerms(checked);
+                            setAcceptedTermsFingerprint(
+                              checked ? registrationTermsFingerprint : null,
+                            );
+                          }}
+                          label="Acepto los términos comerciales indicados"
+                        />
+                        <Button
+                          fullWidth
+                          loading={isSubmitting}
+                          disabled={!termsAcceptedForCurrentOffer || !bankInstructionsForOffer}
+                          onClick={() => {
+                            void onSubmitCheckout();
+                          }}
+                        >
+                          Confirmar alta por transferencia
+                        </Button>
+                      </>
+                    ) : simulationMode ? (
+                      <>
+                        <Alert color="yellow" title="Checkout simulado (sin pago)">
+                          Elegí el resultado para probar el alta automática. No se solicitan datos de pago.
+                        </Alert>
+                        <Stack gap="sm">
+                          <Button
+                            fullWidth
+                            color="green"
+                            loading={isSubmitting}
+                            onClick={() => {
+                              void onSubmitCheckout("APPROVED");
+                            }}
+                          >
+                            Simular compra aprobada
+                          </Button>
+                          <Button
+                            fullWidth
+                            variant="default"
+                            loading={isSubmitting}
+                            onClick={() => {
+                              void onSubmitCheckout("REJECTED");
+                            }}
+                          >
+                            Simular rechazo
+                          </Button>
+                          <Button
+                            fullWidth
+                            variant="outline"
+                            color="gray"
+                            loading={isSubmitting}
+                            onClick={() => {
+                              void onSubmitCheckout("CANCELLED");
+                            }}
+                          >
+                            Simular cancelación
+                          </Button>
+                        </Stack>
+                        <Button
+                          variant="subtle"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            void onSubmitCheckout(lastSimulationOutcomeRef.current);
+                          }}
+                        >
+                          Reintentar última simulación
+                        </Button>
+                      </>
+                    ) : null}
                     <Button variant="default" onClick={() => setStep("review")}>
                       Volver a revisión
                     </Button>
@@ -553,6 +694,17 @@ export function CompanyRegistrationPage() {
                       {successMessage ??
                         "Recibimos tu solicitud de registro. Te contactaremos para los próximos pasos."}
                     </Alert>
+                    {checkoutResult?.status === "ACTIVATED" && checkoutResult.initialObligationDueAt ? (
+                      <Alert color="blue" title="Vencimiento del primer pago">
+                        <Text size="sm">
+                          Fecha de vencimiento acordada:{" "}
+                          {new Date(checkoutResult.initialObligationDueAt).toLocaleString("es-AR", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                        </Text>
+                      </Alert>
+                    ) : null}
                     {checkoutResult?.status === "ACTIVATED" && checkoutResult.pendingSteps?.length ? (
                       <Alert color="blue" title="Próximos pasos">
                         <List size="sm" spacing="xs">

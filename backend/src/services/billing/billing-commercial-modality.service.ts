@@ -48,7 +48,12 @@ const resolveModality = async (
 
   const basePaid = (): Omit<
     CompanyBillingPolicy,
-    "commercialModality" | "operationalRestriction" | "trialEndsAt" | "trialStartedAt"
+    | "commercialModality"
+    | "operationalRestriction"
+    | "trialEndsAt"
+    | "trialStartedAt"
+    | "financialSuspensionActive"
+    | "financialSuspensionStartedAt"
   > => ({
     companyId: normalizedId,
     isExempt: false,
@@ -58,9 +63,20 @@ const resolveModality = async (
     allowCommercialSuspension: false,
   });
 
+  const withFinancialSuspensionDefaults = (
+    policy: Omit<
+      CompanyBillingPolicy,
+      "financialSuspensionActive" | "financialSuspensionStartedAt"
+    >,
+  ): CompanyBillingPolicy => ({
+    ...policy,
+    financialSuspensionActive: false,
+    financialSuspensionStartedAt: null,
+  });
+
   if (strategic) {
     const exemptionReason = permanent?.exemptionReason ?? strategic.exemptionReason;
-    return {
+    return withFinancialSuspensionDefaults({
       companyId: normalizedId,
       isExempt: true,
       exemptionReason,
@@ -71,11 +87,11 @@ const resolveModality = async (
       operationalRestriction: "NONE",
       trialEndsAt: null,
       trialStartedAt: null,
-    };
+    });
   }
 
   if (permanent && !(await isPermanentExemptionRevoked(permanent.id, transaction))) {
-    return {
+    return withFinancialSuspensionDefaults({
       companyId: normalizedId,
       isExempt: true,
       exemptionReason: permanent.exemptionReason,
@@ -86,7 +102,7 @@ const resolveModality = async (
       operationalRestriction: "NONE",
       trialEndsAt: null,
       trialStartedAt: null,
-    };
+    });
   }
 
   const temporary = await billingCommercialModalityRepository.findVigentTemporaryExemption(
@@ -95,7 +111,7 @@ const resolveModality = async (
     transaction,
   );
   if (temporary) {
-    return {
+    return withFinancialSuspensionDefaults({
       companyId: normalizedId,
       isExempt: true,
       exemptionReason: temporary.exemptionReason,
@@ -106,7 +122,7 @@ const resolveModality = async (
       operationalRestriction: "NONE",
       trialEndsAt: temporary.expiresAt,
       trialStartedAt: temporary.createdAt,
-    };
+    });
   }
 
   const paid = await billingCommercialModalityRepository.findPaidActiveSubscriptionAt(
@@ -120,13 +136,13 @@ const resolveModality = async (
       paid.subscription.billingPlanId,
     );
     const modality: CommercialModality = plan?.planKind === "CUSTOM" ? "CUSTOM" : "STANDARD";
-    return {
+    return withFinancialSuspensionDefaults({
       ...basePaid(),
       commercialModality: modality,
       operationalRestriction: "NONE",
       trialEndsAt: null,
       trialStartedAt: null,
-    };
+    });
   }
 
   const activeTrial = await billingCommercialModalityRepository.findActiveTrialTerm(
@@ -135,7 +151,7 @@ const resolveModality = async (
     transaction,
   );
   if (activeTrial?.term.effectiveTo) {
-    return {
+    return withFinancialSuspensionDefaults({
       ...basePaid(),
       requiresPayment: false,
       enforceSeatLimit: true,
@@ -143,7 +159,7 @@ const resolveModality = async (
       operationalRestriction: "TRIAL_LIMITS",
       trialEndsAt: activeTrial.term.effectiveTo,
       trialStartedAt: activeTrial.term.effectiveFrom,
-    };
+    });
   }
 
   const expiredTrial = await billingCommercialModalityRepository.findMostRecentExpiredTrialTerm(
@@ -152,7 +168,7 @@ const resolveModality = async (
     transaction,
   );
   if (expiredTrial?.effectiveTo) {
-    return {
+    return withFinancialSuspensionDefaults({
       ...basePaid(),
       requiresPayment: true,
       enforceSeatLimit: true,
@@ -160,7 +176,7 @@ const resolveModality = async (
       operationalRestriction: "TRIAL_EXPIRED_READ_ONLY",
       trialEndsAt: expiredTrial.effectiveTo,
       trialStartedAt: expiredTrial.effectiveFrom,
-    };
+    });
   }
 
   const hadTrialHistory = await billingCommercialModalityRepository.hasTrialContractHistory(
@@ -168,7 +184,7 @@ const resolveModality = async (
     transaction,
   );
   if (hadTrialHistory) {
-    return {
+    return withFinancialSuspensionDefaults({
       ...basePaid(),
       requiresPayment: true,
       enforceSeatLimit: true,
@@ -176,16 +192,16 @@ const resolveModality = async (
       operationalRestriction: "TRIAL_EXPIRED_READ_ONLY",
       trialEndsAt: null,
       trialStartedAt: null,
-    };
+    });
   }
 
-  return {
+  return withFinancialSuspensionDefaults({
     ...basePaid(),
     commercialModality: "LEGACY_UNMARKED",
     operationalRestriction: "NONE",
     trialEndsAt: null,
     trialStartedAt: null,
-  };
+  });
 };
 
 export const billingCommercialModalityService = {

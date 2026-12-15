@@ -1,18 +1,105 @@
-#faq-seo-prerender {
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/700.css";
+
+.faq-document {
+  margin: 0;
+  background: #fff;
+}
+
+.faq-document header a[href="/#solicitar-demo"] {
+  background: #cc4a00;
+}
+
+.faq-page {
   box-sizing: border-box;
-  width: min(100%, 46rem);
-  margin: 2rem auto;
-  padding: 0 1rem;
+  width: min(calc(100% - 2.5rem), 47.5rem);
+  margin-inline: auto;
+  padding: clamp(2.5rem, 7vw, 5rem) 0;
+  background: #fff;
   color: #082433;
-  font: 1rem/1.55 Inter, system-ui, sans-serif;
+  font: 400 1rem/1.6 Inter, sans-serif;
 }
 
-#faq-seo-prerender details {
+.faq-page h1 {
+  margin: 0 0 clamp(1.5rem, 5vw, 3rem);
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.faq-page nav {
+  margin-bottom: 1.5rem;
+}
+
+.faq-page details {
   border-bottom: 1px solid #e8eef2;
-  padding: 0.75rem 0;
-  overflow-wrap: anywhere;
 }
 
-#faq-seo-prerender summary {
+.faq-page details:first-of-type {
+  border-top: 1px solid #e8eef2;
+}
+
+.faq-page summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  list-style: none;
   cursor: pointer;
+}
+
+.faq-page summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-page summary::after {
+  content: "";
+  flex: 0 0 1rem;
+  height: 1rem;
+  background:
+    linear-gradient(#ff5a00, #ff5a00) center / 100% 2px no-repeat,
+    linear-gradient(#ff5a00, #ff5a00) center / 2px 100% no-repeat;
+}
+
+.faq-page details[open] summary::after {
+  background-size: 100% 2px;
+}
+
+.faq-page .faq-answer {
+  padding: 0 2rem 1rem 0;
+  color: #55616d;
+}
+
+.faq-page .faq-answer p {
+  margin: 0;
+}
+
+.faq-page a {
+  color: #082433;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.faq-page .faq-primary-cta {
+  display: inline-block;
+  margin-top: 2rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.5rem;
+  background: #cc4a00;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.faq-page .faq-primary-cta:hover {
+  text-decoration: underline;
+}
+
+.faq-page :is(summary, a):focus-visible {
+  outline: 2px solid #082433;
+  outline-offset: 4px;
 }

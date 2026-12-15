@@ -12,6 +12,7 @@ import {
   type AbsenceWorkdaySyncOperation,
   type JobLeaseToken,
 } from "../../repositories/absence/absence-workday-sync-job.repository";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 import { employeeWorkdayAbsenceReconciliationService } from "../workdays/employee-workday-absence-reconciliation.service";
 import { employeeWorkdayRepository } from "../../repositories/workdays/employee-workday.repository";
 import { absenceOperationalImpactQueryService } from "./absence-operational-impact-query.service";
@@ -273,6 +274,8 @@ export const absenceOperationalReconciliationService = {
       }
       throw error;
     }
+
+    await commercialOperationalAccessService.assertCanMutateAbsenceRequests(job.companyId);
 
     const request = await absenceRequestRepository.findById(
       job.companyId,

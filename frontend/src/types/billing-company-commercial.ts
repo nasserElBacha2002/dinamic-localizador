@@ -33,10 +33,45 @@ export interface CompanyBillingPolicy {
   enforceSeatLimit: boolean;
   allowCommercialSuspension: boolean;
   commercialModality?: CommercialModality;
-  operationalRestriction?: "NONE" | "TRIAL_LIMITS" | "TRIAL_EXPIRED_READ_ONLY";
+  operationalRestriction?:
+    | "NONE"
+    | "TRIAL_LIMITS"
+    | "TRIAL_EXPIRED_READ_ONLY"
+    | "FINANCIAL_PAYMENT_SUSPENDED";
   trialEndsAt?: string | null;
   trialStartedAt?: string | null;
+  financialSuspensionActive?: boolean;
+  financialSuspensionStartedAt?: string | null;
 }
+
+export type FinancialSuspensionPublicView = {
+  active: boolean;
+  startedAt: string | null;
+};
+
+export type FinancialSuspensionDetailedView = FinancialSuspensionPublicView & {
+  operationalAccessRestricted: boolean;
+  otherRestrictionsRemain: boolean;
+  causalDebtByCurrency: Array<{
+    currency: string;
+    pendingBalance: string;
+    obligationCount: number;
+  }>;
+  causalObligations: Array<{
+    obligationId: string;
+    pendingBalance: string;
+    currency: string;
+    dueAt: string;
+  }>;
+  historicalEpisodeObligations: Array<{
+    obligationId: string;
+    pendingBalance: string;
+    currency: string;
+    dueAt: string;
+    episodeStartedAt: string;
+    episodeResolvedAt: string | null;
+  }>;
+};
 
 export interface BillingSubscription {
   id: string;
@@ -276,6 +311,15 @@ export interface CommercialOnboardingResult {
   billingPolicy: CompanyBillingPolicy;
 }
 
+export type CompanyFinancialDebtAlert = {
+  obligationId: string;
+  pendingBalance: string;
+  currency: string;
+  dueAt: string;
+  status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
+  isOverdue: boolean;
+};
+
 export interface CompanyCommercialWorkspace {
   companyId: string;
   billingPolicy: CompanyBillingPolicy;
@@ -287,4 +331,9 @@ export interface CompanyCommercialWorkspace {
   locationLimit?: number | null;
   locationsUsed?: number | null;
   contactHref?: string | null;
+  financialDebtAlert?: CompanyFinancialDebtAlert | null;
+  financialSuspensionPublic?: FinancialSuspensionPublicView | null;
+  /** Open episode in persistence (may differ from effective restriction when exempt). */
+  financialSuspensionRecord?: FinancialSuspensionPublicView | null;
+  financialSuspensionView?: FinancialSuspensionDetailedView | null;
 }

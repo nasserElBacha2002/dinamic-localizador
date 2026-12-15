@@ -37,6 +37,10 @@ import {
   triggerDailyAttendanceReportSchema,
 } from "../controllers/daily-attendance-report.controller";
 import {
+  companyFinancialObligationParamsSchema,
+  listCompanyFinancialPortalObligationsQuerySchema,
+} from "../schemas/billing-financial-client.schema";
+import {
   adminAlertCutoverController,
   setAdminAlertDeliveryModeSchema,
 } from "../controllers/admin-alert-cutover.controller";
@@ -74,6 +78,39 @@ companyRouter.get(
   resolveCompanyContext,
   requirePermission("company:read"),
   asyncHandler(companyController.getCommercialWorkspace),
+);
+
+companyRouter.get(
+  "/:companyId/financial-portal/summary",
+  validate(companyIdParamSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  asyncHandler(companyController.getFinancialPortalSummary),
+);
+
+companyRouter.get(
+  "/:companyId/financial-portal/obligations",
+  validate(companyIdParamSchema, "params"),
+  validate(listCompanyFinancialPortalObligationsQuerySchema, "query"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  asyncHandler(companyController.listFinancialPortalObligations),
+);
+
+companyRouter.get(
+  "/:companyId/financial-portal/obligations/:obligationId",
+  validate(companyFinancialObligationParamsSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  asyncHandler(companyController.getFinancialPortalObligationDetail),
+);
+
+companyRouter.get(
+  "/:companyId/financial-portal/bank-instructions",
+  validate(companyIdParamSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  asyncHandler(companyController.getFinancialPortalBankInstructions),
 );
 
 companyRouter.post(

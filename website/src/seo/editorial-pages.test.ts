@@ -111,12 +111,17 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       for (const href of links) {
         assert.ok(href && (published.has(href) || [
           "/", LANDING_INTERNAL_LINKS.solicitarDemo, LANDING_INTERNAL_LINKS.privacidad, LANDING_INTERNAL_LINKS.limpieza,
-          LINKEDIN_COMPANY_URL, ...(path === EDITORIAL_INDEX_PATH ? blogPaths : ["/blog/"]),
+          LANDING_INTERNAL_LINKS.faq, LINKEDIN_COMPANY_URL, ...(path === EDITORIAL_INDEX_PATH ? blogPaths : ["/blog/"]),
           ...(path === maintenancePath ? [trialUrl] : []),
         ].includes(href)), `${path}: ${href}`);
       }
       assert.equal(parse(html).querySelector('footer a[href="/blog/"]')?.textContent, "Blog de gestión operativa");
-      const linkedIn = parse(html).querySelector("footer a.footer-linkedin");
+      const document = parse(html);
+      assert.equal(document.querySelector(`footer a[href="${LANDING_INTERNAL_LINKS.faq}"]`)?.textContent, "Preguntas frecuentes");
+      if (path === EDITORIAL_INDEX_PATH) {
+        assert.equal(document.querySelector(`main a[href="${LANDING_INTERNAL_LINKS.faq}"]`)?.textContent, "Preguntas frecuentes");
+      }
+      const linkedIn = document.querySelector("footer a.footer-linkedin");
       assert.ok(linkedIn, path);
       assert.equal(linkedIn.getAttribute("href"), LINKEDIN_COMPANY_URL);
       assert.equal(linkedIn.getAttribute("target"), "_blank");

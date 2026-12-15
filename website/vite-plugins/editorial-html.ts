@@ -4,7 +4,7 @@ import { CLEANING_LANDING_SEO } from "../src/content/cleaning-landing-content";
 import { EDITORIAL_INDEX_PATH, editorialCategories, editorialPages, editorialPath } from "../src/content/editorial";
 import type { EditorialPage } from "../src/content/editorial/types";
 import { buildGtagHeadSnippet } from "../src/analytics/gtag-snippet";
-import { LANDING_INTERNAL_LINKS, LANDING_OG_IMAGE } from "../src/content/landing-editorial";
+import { LANDING_FAQ, LANDING_INTERNAL_LINKS, LANDING_OG_IMAGE } from "../src/content/landing-editorial";
 import { linkedInFollowLinkHtml } from "../src/content/linkedin-follow";
 
 export const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
@@ -79,6 +79,7 @@ function layout({
       ${link("/", "Inicio")}
       ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}
       ${link("/blog/", "Blog de gestión operativa")}
+      ${link(LANDING_INTERNAL_LINKS.faq, LANDING_FAQ.sectionTitle)}
       ${link(LANDING_INTERNAL_LINKS.privacidad, "Política de privacidad")}
       <button type="button" class="cookie-preferences" data-cookie-preferences>Preferencias de cookies</button>
       ${linkedInFollowLinkHtml()}
@@ -183,6 +184,9 @@ export function buildEditorialIndex() {
         <li>${link("/blog/reporte-de-servicio-de-limpieza-cuando-hubo-una-ausencia/", "Cómo reportar un servicio de limpieza cuando hubo una ausencia")}</li>
         <li>${link("/blog/gestion-de-servicios-multirrubro-limpieza-y-seguridad-mismo-cliente/", "Cómo coordinar limpieza y seguridad para un mismo cliente")}</li>
       </ul>
+    </section>
+    <section class="index-group">
+      <h2>${link(LANDING_INTERNAL_LINKS.faq, LANDING_FAQ.sectionTitle)}</h2>
     </section>
     <section class="index-industry"><h2>Software para empresas de limpieza</h2><p>${link(CLEANING_LANDING_SEO.pathname, "Ver la solución para servicios de limpieza")}</p></section>`,
     schema: {

@@ -13,6 +13,7 @@ import {
   CLEANING_LANDING_INTERNAL_LINKS,
   CLEANING_LANDING_PROBLEMS,
   CLEANING_LANDING_SEO,
+  CLEANING_PRIMARY_CTA_LABEL,
 } from "../content/cleaning-landing-content";
 import { CleaningCompaniesLandingPage } from "./CleaningCompaniesLandingPage";
 
@@ -22,15 +23,17 @@ describe("CleaningCompaniesLandingPage", () => {
   });
 
   it("expone un único H1 y CTAs hacia el formulario comercial de la home", () => {
-    const { getAllByRole, getAllByText } = renderPage(<CleaningCompaniesLandingPage />);
+    const { getAllByRole, container } = renderPage(<CleaningCompaniesLandingPage />);
     const h1 = getAllByRole("heading", { level: 1 });
     assert.equal(h1.length, 1);
     assert.match(h1[0].textContent ?? "", new RegExp(escapeRegex(CLEANING_LANDING_HERO.title)));
 
-    const demoLinks = getAllByText(/^Pedí una demo$/i).map(
-      (node) => node.closest("a")?.getAttribute("href") ?? "",
-    );
-    assert.ok(demoLinks.length >= 2);
+    assert.equal(h1[0].nextElementSibling?.textContent, CLEANING_LANDING_HERO.audience);
+
+    const demoLinks = [...container.querySelectorAll("main a")]
+      .filter((link) => link.textContent === CLEANING_PRIMARY_CTA_LABEL)
+      .map((link) => link.getAttribute("href"));
+    assert.equal(demoLinks.length, 2);
     assert.ok(demoLinks.every((href) => href === CLEANING_LANDING_HERO.ctaPrimary.href));
   });
 

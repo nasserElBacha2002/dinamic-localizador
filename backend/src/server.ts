@@ -59,6 +59,18 @@ import {
   stopCommercialTrialReminderJob,
 } from "./jobs/commercial-trial-reminder.job";
 import {
+  startBillingFinancialRecurringObligationJob,
+  stopBillingFinancialRecurringObligationJob,
+} from "./jobs/billing-financial-recurring-obligation.job";
+import {
+  startBillingFinancialNotificationJob,
+  stopBillingFinancialNotificationJob,
+} from "./jobs/billing-financial-notification.job";
+import {
+  startBillingFinancialSuspensionJob,
+  stopBillingFinancialSuspensionJob,
+} from "./jobs/billing-financial-suspension.job";
+import {
   initSystemLogPersistSink,
   shutdownSystemLogPersistSink,
 } from "./utils/system-logs/persist-sink";
@@ -86,6 +98,9 @@ const stopAllSchedulers = (): void => {
   stopSystemLogRetentionJob();
   stopRateLimitCleanupJob();
   stopCommercialTrialReminderJob();
+  stopBillingFinancialRecurringObligationJob();
+  stopBillingFinancialNotificationJob();
+  stopBillingFinancialSuspensionJob();
 };
 
 const closeHttpServer = async (): Promise<void> => {
@@ -156,6 +171,9 @@ const startServer = async (): Promise<void> => {
   startSystemLogRetentionJob();
   startRateLimitCleanupJob();
   startCommercialTrialReminderJob();
+  startBillingFinancialRecurringObligationJob();
+  startBillingFinancialNotificationJob();
+  startBillingFinancialSuspensionJob();
 
   httpServer = app.listen(env.PORT, "0.0.0.0", () => {
     console.log(`API listening on 0.0.0.0:${env.PORT}`);

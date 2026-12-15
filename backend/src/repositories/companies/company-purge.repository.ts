@@ -159,6 +159,15 @@ export const deleteCompanyIdentityAndConfigSetBased = async (
     DELETE FROM company_work_calendar_weekdays WHERE company_id = @companyId;
     DELETE FROM company_work_calendars WHERE company_id = @companyId;
 
+    IF OBJECT_ID(N'dbo.employee_clients', N'U') IS NOT NULL
+      DELETE FROM employee_clients WHERE company_id = @companyId;
+
+    IF OBJECT_ID(N'dbo.operational_locations', N'U') IS NOT NULL
+      UPDATE operational_locations SET client_id = NULL WHERE company_id = @companyId;
+
+    IF OBJECT_ID(N'dbo.clients', N'U') IS NOT NULL
+      DELETE FROM clients WHERE company_id = @companyId;
+
     DELETE FROM operational_locations WHERE company_id = @companyId;
     -- Global location_zones are shared; only remove this company's associations.
     IF OBJECT_ID(N'dbo.company_location_zones', N'U') IS NOT NULL

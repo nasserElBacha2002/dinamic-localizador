@@ -1,3 +1,4 @@
+import { LANDING_FAQ, LANDING_INTERNAL_LINKS } from "../src/content/landing-editorial";
 import { PRIVACY_POLICY } from "../src/content/privacy-policy-content";
 
 function escapeHtml(value: string): string {
@@ -23,7 +24,11 @@ export function buildPrivacyPrerenderHtml(): string {
   <h1>${escapeHtml(PRIVACY_POLICY.heading)}</h1>
   <p>${escapeHtml(PRIVACY_POLICY.updated)}</p>
 ${sections}
-  <p><a href="/">Inicio de Dinamic Operations</a></p>
+  <footer>
+    <a href="/">Inicio de Dinamic Operations</a>
+    ·
+    <a href="${LANDING_INTERNAL_LINKS.faq}">${LANDING_FAQ.sectionTitle}</a>
+  </footer>
 </article>`;
 }
 

@@ -9,6 +9,10 @@ import {
 import { getPool } from "../../database/connection";
 import type { CommercialBenefitKind } from "../../constants/billing-commercial-benefit";
 import type { BillingSubscriptionTerm } from "../../types/billing-subscription";
+import {
+  parseSqlServerDecimal18_6,
+  quantizeToSqlDecimal18_6,
+} from "../../utils/billing/commercial-benefit-decimal";
 import { normalizeDecimalString } from "../../utils/money-decimal";
 import { isDuplicateKeyError } from "../../utils/sql-server-errors";
 
@@ -20,10 +24,17 @@ const optionalIso = (value: unknown): string | null => {
   return toIso(value as Date | string);
 };
 
+const mapOptionalSqlDecimal18_6 = (value: unknown): string | null => {
+  if (value == null) {
+    return null;
+  }
+  return parseSqlServerDecimal18_6(value);
+};
+
 const mapRow = (row: Record<string, unknown>): BillingSubscriptionTerm => ({
   id: String(row.id),
   billingSubscriptionId: String(row.billing_subscription_id),
-  agreedAmount: normalizeDecimalString(String(row.agreed_amount)) ?? "0",
+  agreedAmount: parseSqlServerDecimal18_6(row.agreed_amount),
   currency: String(row.currency),
   billingPeriod: String(row.billing_period) as BillingPeriod,
   priceKind: String(row.price_kind) as BillingPriceKind,
@@ -42,18 +53,12 @@ const mapRow = (row: Record<string, unknown>): BillingSubscriptionTerm => ({
     row.commercial_benefit_kind == null
       ? null
       : (String(row.commercial_benefit_kind) as CommercialBenefitKind),
-  commercialBenefitBaseAmount:
-    row.commercial_benefit_base_amount == null
-      ? null
-      : normalizeDecimalString(String(row.commercial_benefit_base_amount)),
+  commercialBenefitBaseAmount: mapOptionalSqlDecimal18_6(row.commercial_benefit_base_amount),
   commercialBenefitDiscountPercent:
     row.commercial_benefit_discount_percent == null
       ? null
       : normalizeDecimalString(String(row.commercial_benefit_discount_percent)),
-  commercialBenefitDiscountAmount:
-    row.commercial_benefit_discount_amount == null
-      ? null
-      : normalizeDecimalString(String(row.commercial_benefit_discount_amount)),
+  commercialBenefitDiscountAmount: mapOptionalSqlDecimal18_6(row.commercial_benefit_discount_amount),
   commercialBenefitReason:
     row.commercial_benefit_reason == null ? null : String(row.commercial_benefit_reason),
   contractKind:
@@ -89,7 +94,58 @@ const TERM_OVERLAP_CLAUSE = `
   AND @effectiveFrom < ISNULL(effective_to, '9999-12-31T23:59:59.9999999')
 `;
 
+/** Exact DECIMAL text for contractual amounts (never read agreed_amount as a JS number). */
+const termReadColumns = (tableAlias?: string): string => {
+  const t = tableAlias ? `${tableAlias}.` : "";
+  return `
+    ${t}id,
+    ${t}billing_subscription_id,
+    CONVERT(VARCHAR(40), ${t}agreed_amount) AS agreed_amount,
+    ${t}currency,
+    ${t}billing_period,
+    ${t}price_kind,
+    ${t}seat_min,
+    ${t}seat_max,
+    ${t}billing_plan_id,
+    ${t}billing_plan_tier_id,
+    ${t}billing_plan_price_id,
+    ${t}effective_from,
+    ${t}effective_to,
+    ${t}cancelled_at,
+    ${t}commercial_reference,
+    ${t}commercial_benefit_kind,
+    CONVERT(VARCHAR(40), ${t}commercial_benefit_base_amount) AS commercial_benefit_base_amount,
+    CONVERT(VARCHAR(20), ${t}commercial_benefit_discount_percent) AS commercial_benefit_discount_percent,
+    CONVERT(VARCHAR(40), ${t}commercial_benefit_discount_amount) AS commercial_benefit_discount_amount,
+    ${t}commercial_benefit_reason,
+    ${t}contract_kind,
+    ${t}created_by_user_id,
+    ${t}admin_request_key,
+    ${t}admin_request_idempotency_digest,
+    ${t}created_at
+  `;
+};
+
 export const billingSubscriptionTermRepository = {
+  async findByIdForSubscriptionInTransaction(
+    transaction: sql.Transaction,
+    billingSubscriptionId: string,
+    termId: string,
+  ): Promise<BillingSubscriptionTerm | null> {
+    const result = await new sql.Request(transaction)
+      .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .input("termId", sql.UniqueIdentifier, termId)
+      .query(`
+        SELECT TOP 1
+          ${termReadColumns()}
+        FROM dbo.billing_subscription_terms WITH (UPDLOCK, HOLDLOCK)
+        WHERE billing_subscription_id = @billingSubscriptionId
+          AND id = @termId
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
   async listBySubscriptionId(
     billingSubscriptionId: string,
     transaction?: sql.Transaction,
@@ -100,7 +156,8 @@ export const billingSubscriptionTermRepository = {
     const result = await request
       .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
       .query(`
-        SELECT *
+        SELECT
+          ${termReadColumns()}
         FROM dbo.billing_subscription_terms
         WHERE billing_subscription_id = @billingSubscriptionId
         ORDER BY effective_from DESC, created_at DESC
@@ -126,7 +183,8 @@ export const billingSubscriptionTermRepository = {
       .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
       .input("at", sql.DateTime2, at)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1
+          ${termReadColumns()}
         FROM dbo.billing_subscription_terms${lockSql}
         WHERE billing_subscription_id = @billingSubscriptionId
           AND cancelled_at IS NULL
@@ -150,7 +208,8 @@ export const billingSubscriptionTermRepository = {
       .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
       .input("at", sql.DateTime2, at)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1
+          ${termReadColumns()}
         FROM dbo.billing_subscription_terms WITH (UPDLOCK, HOLDLOCK)
         WHERE billing_subscription_id = @billingSubscriptionId
           AND cancelled_at IS NULL
@@ -181,7 +240,8 @@ export const billingSubscriptionTermRepository = {
     }
 
     const result = await request.query(`
-      SELECT TOP 1 *
+      SELECT TOP 1
+        ${termReadColumns()}
       FROM dbo.billing_subscription_terms WITH (UPDLOCK, HOLDLOCK)
       WHERE billing_subscription_id = @billingSubscriptionId
         AND cancelled_at IS NULL
@@ -256,7 +316,8 @@ export const billingSubscriptionTermRepository = {
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("adminRequestKey", sql.NVarChar(128), adminRequestKey)
       .query(`
-        SELECT TOP 1 t.*
+        SELECT TOP 1
+          ${termReadColumns("t")}
         FROM dbo.billing_subscription_terms t
         INNER JOIN dbo.billing_subscriptions s ON s.id = t.billing_subscription_id
         WHERE s.company_id = @companyId
@@ -277,7 +338,8 @@ export const billingSubscriptionTermRepository = {
       .input("billingSubscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
       .input("adminRequestKey", sql.NVarChar(128), adminRequestKey)
       .query(`
-        SELECT TOP 1 *
+        SELECT TOP 1
+          ${termReadColumns()}
         FROM dbo.billing_subscription_terms
         WHERE billing_subscription_id = @billingSubscriptionId
           AND admin_request_key = @adminRequestKey
@@ -316,16 +378,25 @@ export const billingSubscriptionTermRepository = {
     const termId = randomUUID();
     const billingPeriod = assertBillingPeriod(input.billingPeriod);
     const priceKind = assertPriceKind(input.priceKind ?? "REGULAR");
-    const normalizedAmount = normalizeDecimalString(input.agreedAmount);
-    if (!normalizedAmount) {
-      throw new Error("Invalid agreed amount");
-    }
+    const agreedAmountText = quantizeToSqlDecimal18_6(input.agreedAmount);
+    const commercialBenefitBaseAmountText =
+      input.commercialBenefitBaseAmount == null
+        ? null
+        : quantizeToSqlDecimal18_6(input.commercialBenefitBaseAmount);
+    const commercialBenefitDiscountAmountText =
+      input.commercialBenefitDiscountAmount == null
+        ? null
+        : quantizeToSqlDecimal18_6(input.commercialBenefitDiscountAmount);
+    const commercialBenefitDiscountPercentText =
+      input.commercialBenefitDiscountPercent == null
+        ? null
+        : normalizeDecimalString(input.commercialBenefitDiscountPercent);
 
     try {
       const result = await new sql.Request(transaction)
         .input("termId", sql.UniqueIdentifier, termId)
         .input("billingSubscriptionId", sql.UniqueIdentifier, input.billingSubscriptionId)
-        .input("agreedAmount", sql.Decimal(18, 6), normalizedAmount)
+        .input("agreedAmountText", sql.NVarChar(40), agreedAmountText)
         .input("currency", sql.Char(3), normalizeCurrency(input.currency))
         .input("billingPeriod", sql.NVarChar(10), billingPeriod)
         .input("priceKind", sql.NVarChar(20), priceKind)
@@ -346,25 +417,19 @@ export const billingSubscriptionTermRepository = {
         )
         .input("commercialBenefitKind", sql.NVarChar(32), input.commercialBenefitKind ?? null)
         .input(
-          "commercialBenefitBaseAmount",
-          sql.Decimal(18, 6),
-          input.commercialBenefitBaseAmount
-            ? normalizeDecimalString(input.commercialBenefitBaseAmount)
-            : null,
+          "commercialBenefitBaseAmountText",
+          sql.NVarChar(40),
+          commercialBenefitBaseAmountText,
         )
         .input(
-          "commercialBenefitDiscountPercent",
-          sql.Decimal(9, 4),
-          input.commercialBenefitDiscountPercent
-            ? normalizeDecimalString(input.commercialBenefitDiscountPercent)
-            : null,
+          "commercialBenefitDiscountPercentText",
+          sql.NVarChar(20),
+          commercialBenefitDiscountPercentText,
         )
         .input(
-          "commercialBenefitDiscountAmount",
-          sql.Decimal(18, 6),
-          input.commercialBenefitDiscountAmount
-            ? normalizeDecimalString(input.commercialBenefitDiscountAmount)
-            : null,
+          "commercialBenefitDiscountAmountText",
+          sql.NVarChar(40),
+          commercialBenefitDiscountAmountText,
         )
         .input(
           "commercialBenefitReason",
@@ -454,7 +519,7 @@ export const billingSubscriptionTermRepository = {
           VALUES (
             @termId,
             @billingSubscriptionId,
-            @agreedAmount,
+            CAST(@agreedAmountText AS DECIMAL(18, 6)),
             @currency,
             @billingPeriod,
             @priceKind,
@@ -467,9 +532,18 @@ export const billingSubscriptionTermRepository = {
             @effectiveTo,
             @commercialReference,
             @commercialBenefitKind,
-            @commercialBenefitBaseAmount,
-            @commercialBenefitDiscountPercent,
-            @commercialBenefitDiscountAmount,
+            CASE
+              WHEN @commercialBenefitBaseAmountText IS NULL THEN NULL
+              ELSE CAST(@commercialBenefitBaseAmountText AS DECIMAL(18, 6))
+            END,
+            CASE
+              WHEN @commercialBenefitDiscountPercentText IS NULL THEN NULL
+              ELSE CAST(@commercialBenefitDiscountPercentText AS DECIMAL(9, 4))
+            END,
+            CASE
+              WHEN @commercialBenefitDiscountAmountText IS NULL THEN NULL
+              ELSE CAST(@commercialBenefitDiscountAmountText AS DECIMAL(18, 6))
+            END,
             @commercialBenefitReason,
             @contractKind,
             @createdByUserId,
@@ -477,7 +551,33 @@ export const billingSubscriptionTermRepository = {
             @adminRequestIdempotencyDigest
           );
 
-          SELECT * FROM @inserted;
+          SELECT
+            id,
+            billing_subscription_id,
+            CONVERT(VARCHAR(40), agreed_amount) AS agreed_amount,
+            currency,
+            billing_period,
+            price_kind,
+            seat_min,
+            seat_max,
+            billing_plan_id,
+            billing_plan_tier_id,
+            billing_plan_price_id,
+            effective_from,
+            effective_to,
+            CAST(NULL AS DATETIME2) AS cancelled_at,
+            commercial_reference,
+            commercial_benefit_kind,
+            CONVERT(VARCHAR(40), commercial_benefit_base_amount) AS commercial_benefit_base_amount,
+            CONVERT(VARCHAR(20), commercial_benefit_discount_percent) AS commercial_benefit_discount_percent,
+            CONVERT(VARCHAR(40), commercial_benefit_discount_amount) AS commercial_benefit_discount_amount,
+            commercial_benefit_reason,
+            contract_kind,
+            created_by_user_id,
+            admin_request_key,
+            admin_request_idempotency_digest,
+            created_at
+          FROM @inserted;
         `);
 
       const recordsets = Array.isArray(result.recordsets) ? result.recordsets : [result.recordset];

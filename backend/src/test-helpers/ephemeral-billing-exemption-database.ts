@@ -147,6 +147,21 @@ export const bootstrapEphemeralBillingSchema = async (
       updated_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
     );
 
+    CREATE TABLE dbo.user_company_memberships (
+      id UNIQUEIDENTIFIER NOT NULL
+        CONSTRAINT PK_user_company_memberships_ephemeral PRIMARY KEY DEFAULT NEWID(),
+      user_id UNIQUEIDENTIFIER NOT NULL,
+      company_id UNIQUEIDENTIFIER NOT NULL,
+      role NVARCHAR(30) NOT NULL,
+      status NVARCHAR(30) NOT NULL
+        CONSTRAINT DF_ucm_ephemeral_status DEFAULT N'ACTIVE',
+      is_default BIT NOT NULL
+        CONSTRAINT DF_ucm_ephemeral_is_default DEFAULT 0,
+      created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+      updated_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+      CONSTRAINT UQ_ucm_ephemeral_user_company UNIQUE (user_id, company_id)
+    );
+
     CREATE TABLE dbo.audit_logs (
       id UNIQUEIDENTIFIER NOT NULL
         CONSTRAINT PK_audit_logs_ephemeral PRIMARY KEY DEFAULT NEWID(),
@@ -189,6 +204,10 @@ export const bootstrapEphemeralBillingSchema = async (
     "184_billing_permanent_exemption_revocations.sql",
     "185_billing_trial_reminder_deliveries.sql",
     "186_billing_trial_reminder_delivery_status.sql",
+    "193_billing_financial_persistence.sql",
+    "194_company_registration_bank_transfer_flow.sql",
+    "195_billing_financial_notification_deliveries.sql",
+    "196_billing_financial_suspensions.sql",
   ] as const;
 
   for (const migrationFile of billingMigrationFiles) {

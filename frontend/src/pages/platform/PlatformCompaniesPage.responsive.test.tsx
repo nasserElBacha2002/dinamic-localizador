@@ -28,6 +28,35 @@ mockApiModule(
   PLATFORM_COMPANIES_API_EXPORTS,
 );
 
+mockApiModule("api/billing-financial-admin.api", {
+  listFinancialObligations: async () => ({
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+  }),
+  listCompanyFinancialObligations: async () => ({
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+  }),
+  getCompanyFinancialSummary: async () => ({
+    companyId: "co-1",
+    companyName: "Dinamic Demo",
+    byCurrency: [],
+  }),
+  getFinancialObligationDetail: async () => {
+    throw new Error("not used");
+  },
+  registerFinancialPayment: async () => {
+    throw new Error("not used");
+  },
+  registerFinancialReversal: async () => {
+    throw new Error("not used");
+  },
+});
+
 mockApiModule("api/company-users.api", {
   getCompanyMembership: async () => ({
     companyId: "co-1",
@@ -93,8 +122,8 @@ describe("PlatformCompaniesPage responsive (real page)", () => {
       { route: "/platform/companies", auth: platformAuth },
     );
 
-    await waitFor(() => assert.ok(view.getByText("Dinamic Demo")));
-    assert.ok(view.getByRole("table"));
+    await waitFor(() => assert.ok(view.getByRole("table", { name: "Empresas de plataforma" })));
+    assert.ok(view.getAllByText("Dinamic Demo").length >= 1);
   });
 
   it("shows mobile cards", async () => {
@@ -106,7 +135,7 @@ describe("PlatformCompaniesPage responsive (real page)", () => {
       { route: "/platform/companies", auth: platformAuth },
     );
 
-    await waitFor(() => assert.ok(view.getByText("Dinamic Demo")));
-    assert.equal(view.queryByRole("table"), null);
+    await waitFor(() => assert.ok(view.getAllByText("Dinamic Demo").length >= 1));
+    assert.equal(view.queryByRole("table", { name: "Empresas de plataforma" }), null);
   });
 });

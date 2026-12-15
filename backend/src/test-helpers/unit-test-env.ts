@@ -42,6 +42,12 @@ export const UNIT_TEST_ENV_DEFAULTS: Record<string, string> = {
   MARKETING_BLOG_INTEGRATION_API_ENABLED: "true",
   MARKETING_WEBSITE_PUBLIC_ORIGIN: "https://dinamicoperations.com",
   PUBLIC_COMMERCIAL_CHECKOUT_SIMULATION_ENABLED: "true",
+  PUBLIC_COMMERCIAL_BANK_TRANSFER_ENABLED: "false",
+  BILLING_FINANCIAL_INITIAL_OBLIGATION_DUE_CALENDAR_DAYS: "7",
+  BILLING_FINANCIAL_BANK_ACCOUNTS_JSON:
+    '[{"currency":"USD","holderName":"Titular de ejemplo S.A.","bankName":"Banco Ejemplo","accountType":"CBU","accountNumber":"0000000000000000000000","alias":"ejemplo.alias.banco"}]',
+  PUBLIC_COMMERCIAL_REGISTRATION_TERMS_TEXT:
+    "Al confirmar aceptás los términos comerciales vigentes y te comprometés a abonar por transferencia bancaria dentro del plazo indicado.",
 };
 
 /** Keys that must override a partial local `.env` so fail-fast gates stay valid in unit tests. */

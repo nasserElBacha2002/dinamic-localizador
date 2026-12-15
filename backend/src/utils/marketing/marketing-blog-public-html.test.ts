@@ -43,6 +43,7 @@ describe("marketing blog public html", () => {
     assert.equal(structuredData.dateModified, article.publishedAt);
     assert.equal(structuredData.author.name, "Dinamic Operations");
     assert.equal(structuredData.publisher.logo.url, structuredData.image);
+    assert.match(html, /<footer class="site-footer">[\s\S]*<a href="\/preguntas-frecuentes\/">Preguntas frecuentes<\/a>/);
     assert.match(html, /marketing-blog-article-deck/);
     assert.match(html, /Bajada editorial/);
     assert.match(html, /marketing-blog-article-card/);

@@ -162,7 +162,6 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
 
     await companySettingsRepository.update(companyId, {
       allowManualAttendanceCorrections: true,
-      absenceBalanceLedgerEnabled: true,
     });
 
     await manualAttendanceService.create(companyId, operatorUserId, {
@@ -394,7 +393,8 @@ describeDatabaseIntegration("lean list DTO HTTP integration (DIN-596)", () => {
     const putType = putBody.absenceType as Record<string, unknown>;
     assert.equal(putType.id, vacationTypeId);
     assert.equal(putType.code, "VACATION");
-    assert.equal(typeof putBody.version, "number");
+    assert.equal(putBody.grantedDays, 10);
+    assert.equal(putBody.notes, "lean-dto-http-integration");
   });
 
   it("C-06 GET operations/:id/employees omits assignment audit timestamps", async () => {

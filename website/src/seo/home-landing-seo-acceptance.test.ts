@@ -11,7 +11,7 @@ import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleanup } from "@testing-library/react";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
-import { FAQ_PRIMARY_CTA_LABEL, LANDING_FAQ, landingFaqAnswerPlainText } from "../content/landing-editorial";
+import { FAQ_PRIMARY_CTA_LABEL, LANDING_FAQ, LANDING_FAQ_IDS, landingFaqAnswerPlainText } from "../content/landing-editorial";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { HERO_CONTENT, LANDING_SEO, SITUATIONS } from "../content/landing-content";
 import { FaqPage } from "../pages/FaqPage";
@@ -138,8 +138,8 @@ describe("home landing SEO (DIN-471)", () => {
     assert.equal(LANDING_FAQ.items.length, 14);
     const prerender = readFileSync(distFaq, "utf8");
     assert.match(prerender, /rel="canonical" href="https:\/\/dinamicoperations\.com\/preguntas-frecuentes\/"/);
-    assert.doesNotMatch(prerender, /home-seo-prerender|15 días/i);
-    const schemaScripts = [...prerender.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.doesNotMatch(prerender, /home-seo-prerender/);
+    const schemaScripts = [...prerender.matchAll(/<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)];
     assert.equal(schemaScripts.length, 1);
     const schema = JSON.parse(schemaScripts[0][1]);
     assert.equal(schema["@type"], "FAQPage");
@@ -156,6 +156,11 @@ describe("home landing SEO (DIN-471)", () => {
         detailBlock.match(/<div class="faq-answer">[\s\S]*?<\/div>/)?.[0] ?? detailBlock;
       const answerText = normalizeFaqAnswerText(stripHtmlForEditorial(answerOnly));
       assert.equal(answerText, normalizeFaqAnswerText(plain), `respuesta completa FAQ ${item.id}`);
+      if (item.id === LANDING_FAQ_IDS.trialIncludes) {
+        assert.match(answerText, /^15 días de prueba gratis\. Hasta 12 colaboradores\. Hasta 4 ubicaciones operativas\./);
+      } else {
+        assert.doesNotMatch(answerText, /15 días/i);
+      }
       const summary = detailBlock.match(/<summary>(.*?)<\/summary>/)?.[1] ?? "";
       assert.deepEqual(schema.mainEntity[index], {
         "@type": "Question",

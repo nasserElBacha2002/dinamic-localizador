@@ -1,3 +1,4 @@
+import { FAQ_TRIAL_LIMITS, trialIncludeLines } from "./trial-includes";
 import { BRAND_LOGO_HORIZONTAL_SRC, BRAND_PRODUCT_NAME } from "../brand/brand-assets";
 import { DEMO_CTA_LABEL, LANDING_SEO } from "./landing-content";
 
@@ -209,8 +210,7 @@ export const LANDING_FAQ = {
     {
       id: LANDING_FAQ_IDS.trialIncludes,
       question: "¿Qué incluye la prueba?",
-      answer:
-        "Hasta 10 colaboradores. Hasta 3 ubicaciones operativas. WhatsApp: 15 turnos por día y 45 por semana. WhatsApp saliente: 25 por día y 75 por semana.",
+      answer: trialIncludeLines(FAQ_TRIAL_LIMITS).join(". ") + ".",
     },
     {
       id: LANDING_FAQ_IDS.securityPrivate,
@@ -255,6 +255,20 @@ export function landingFaqAnswerPlainText(item: LandingFaqItem): string {
     return item.answer;
   }
   return item.answer.map((segment) => (segment.type === "text" ? segment.value : segment.label)).join("");
+}
+
+export const FAQ_SCHEMA_ID = "faq-structured-data";
+
+export function buildFaqJsonLd(items: readonly LandingFaqItem[]): string {
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: landingFaqAnswerPlainText(item) },
+    })),
+  }).replaceAll("<", "\\u003c");
 }
 
 export function buildHomeJsonLd(): string {

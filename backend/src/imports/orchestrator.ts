@@ -2,6 +2,7 @@ import { AppError } from "../errors/app-error";
 import { isOperationImportTemplateVariant } from "../constants/operation-import";
 import { importJobRepository } from "../repositories/import-job.repository";
 import { auditService } from "../services/audit.service";
+import { commercialOperationalAccessService } from "../services/billing/commercial-operational-access.service";
 import { logAuditSafe } from "../utils/audit-post-commit";
 import { isDuplicateKeyError } from "../utils/sql-server-errors";
 import { IMPORT_JOB_TTL_MINUTES } from "./constants";
@@ -201,6 +202,7 @@ export const importOrchestrator = {
     input: ImportExecuteInput,
     userId?: string | null,
   ): Promise<ImportExecuteResult & { importJobId: string; status: string }> {
+    await commercialOperationalAccessService.assertCanRunImport(companyId);
     const strategy = importStrategyRegistry.get(entityType);
     const started = Date.now();
 

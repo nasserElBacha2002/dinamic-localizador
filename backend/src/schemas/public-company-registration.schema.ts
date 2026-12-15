@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SIMULATED_CHECKOUT_OUTCOMES } from "../constants/public-commercial-checkout";
+import { PUBLIC_REGISTRATION_CHECKOUT_CHANNELS } from "../constants/public-registration-checkout-channel";
 import { passwordSchema } from "../utils/password-policy";
 
 const registrationRequestKeySchema = z
@@ -59,7 +60,10 @@ export const submitPublicCompanyRegistrationCheckoutSchema = z
     owner: publicCompanyRegistrationOwnerSchema,
     commercialSelection: publicCompanyRegistrationValidateOfferSchema,
     confirmedCommercialReview: confirmedCommercialReviewSchema,
-    simulationOutcome: z.enum(SIMULATED_CHECKOUT_OUTCOMES),
+    checkoutChannel: z.enum(PUBLIC_REGISTRATION_CHECKOUT_CHANNELS).optional(),
+    simulationOutcome: z.enum(SIMULATED_CHECKOUT_OUTCOMES).optional(),
+    acceptedRegistrationTerms: z.boolean().optional(),
+    acceptedRegistrationTermsVersion: z.string().trim().length(64).optional(),
     companyWebsite: z
       .string()
       .max(200)

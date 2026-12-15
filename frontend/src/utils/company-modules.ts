@@ -231,6 +231,11 @@ export function getAdminNavItems({
 
   if (hasAnyPermission(permissions, ["company:settings:update"])) {
     items.push({ label: "Configuración", path: "/settings/company", section: "settings" });
+    items.push({
+      label: "Portal financiero",
+      path: "/settings/company/financial",
+      section: "settings",
+    });
   }
 
   if (hasAnyPermission(permissions, ["users:manage"])) {

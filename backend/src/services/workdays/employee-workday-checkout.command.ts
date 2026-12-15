@@ -11,6 +11,7 @@ import {
 } from "../../utils/attendance/attendance-duplicate-errors";
 import { employeeWorkdayAvailabilityService } from "./employee-workday-availability.service";
 import { getSimulationSessionId } from "../../utils/bot/bot-runtime-context";
+import { commercialOperationalAccessService } from "../billing/commercial-operational-access.service";
 
 export type CheckoutWriteFields = {
   checkoutLatitude: number | null;
@@ -115,6 +116,8 @@ export const employeeWorkdayCheckoutCommand = {
   async registerCheckoutWithoutLocation(
     input: RegisterCheckoutWithoutLocationInput,
   ): Promise<AttendanceRecord> {
+    const existing = await attendanceRepository.findById(input.companyId, input.attendanceId);
+    await commercialOperationalAccessService.assertCanCompleteAttendance(input.companyId, existing);
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
     let committed = false;
@@ -179,6 +182,8 @@ export const employeeWorkdayCheckoutCommand = {
   async registerCheckoutWithLocation(
     input: RegisterCheckoutWithLocationInput,
   ): Promise<AttendanceRecord> {
+    const existing = await attendanceRepository.findById(input.companyId, input.attendanceId);
+    await commercialOperationalAccessService.assertCanCompleteAttendance(input.companyId, existing);
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
     let committed = false;
@@ -265,6 +270,7 @@ export const employeeWorkdayCheckoutCommand = {
   async registerExitWithoutArrival(
     input: RegisterExitWithoutArrivalInput,
   ): Promise<AttendanceRecord> {
+    await commercialOperationalAccessService.assertCanCompleteAttendance(input.companyId, null);
     const pool = getPool();
     const transaction = new sql.Transaction(pool);
     let committed = false;

@@ -20,6 +20,7 @@ import { CompanyCommercialPage } from "../pages/platform/billing/CompanyCommerci
 import { ServerStatusPage } from "../pages/platform/ServerStatusPage";
 import { CompanyUsersPage } from "../pages/settings/CompanyUsersPage";
 import { CompanySettingsPage } from "../pages/settings/CompanySettingsPage";
+import { CompanyFinancialPortalPage } from "../pages/settings/CompanyFinancialPortalPage";
 import { SecuritySettingsPage } from "../pages/settings/SecuritySettingsPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { EmployeesListPage } from "../pages/employees/EmployeesListPage";
@@ -426,6 +427,14 @@ export function AppRoutes() {
           element={
             <FeatureRouteGuard requiredAnyPermission={["company:settings:update"]}>
               <CompanySettingsPage />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/settings/company/financial"
+          element={
+            <FeatureRouteGuard requiredAnyPermission={["company:settings:update"]}>
+              <CompanyFinancialPortalPage />
             </FeatureRouteGuard>
           }
         />

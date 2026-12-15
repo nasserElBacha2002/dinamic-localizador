@@ -13,7 +13,11 @@ export const COMPANY_REGISTRATION_REQUEST_STATUSES = [
 export type CompanyRegistrationRequestStatus =
   (typeof COMPANY_REGISTRATION_REQUEST_STATUSES)[number];
 
-export const COMPANY_REGISTRATION_FLOWS = ["CHECKOUT_SIMULATION", "FREE_TRIAL"] as const;
+export const COMPANY_REGISTRATION_FLOWS = [
+  "CHECKOUT_SIMULATION",
+  "CHECKOUT_BANK_TRANSFER",
+  "FREE_TRIAL",
+] as const;
 export type CompanyRegistrationFlow = (typeof COMPANY_REGISTRATION_FLOWS)[number];
 
 export interface CompanyRegistrationRequest {

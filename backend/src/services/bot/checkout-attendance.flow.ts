@@ -23,6 +23,7 @@ import {
   CheckoutCommandError,
   employeeWorkdayCheckoutCommand,
 } from "../workdays/employee-workday-checkout.command";
+import { AppError } from "../../errors/app-error";
 import {
   buildCheckoutWorkdaySelectionPrompt,
   buildCheckoutLocationRequestMessage,
@@ -88,6 +89,28 @@ const isExitWithoutArrivalCheckout = (input: {
     return true;
   }
   return !input.attendanceRecordId;
+};
+
+const respondCommercialRestriction = async (
+  input: {
+    companyId: string;
+    employeeId: string;
+    phoneFrom: string;
+    phoneTo: string;
+  },
+  error: unknown,
+): Promise<string | null> => {
+  if (!(error instanceof AppError) || !error.code.startsWith("COMMERCIAL_")) {
+    return null;
+  }
+  return respond(input.companyId, {
+    message: error.message,
+    employeeId: input.employeeId,
+    phoneFrom: input.phoneTo,
+    phoneTo: input.phoneFrom,
+    resultCode: WHATSAPP_RESULT_CODES.GENERIC_ERROR,
+    flowType: "CHECKOUT",
+  });
 };
 
 const respondCheckoutCommandError = async (input: {
@@ -295,6 +318,18 @@ export async function processCheckoutWithoutLocation(input: {
         },
       });
     } catch (error) {
+      const commercial = await respondCommercialRestriction(
+        {
+          companyId,
+          employeeId: input.employeeId,
+          phoneFrom: input.phoneFrom,
+          phoneTo: input.phoneTo,
+        },
+        error,
+      );
+      if (commercial) {
+        return commercial;
+      }
       if (error instanceof CheckoutCommandError) {
         if (
           error.code === "CHECKOUT_DUPLICATE" ||
@@ -447,6 +482,18 @@ async function processLocationCheckoutWithoutArrival(input: {
       },
     });
   } catch (error) {
+    const commercial = await respondCommercialRestriction(
+      {
+        companyId,
+        employeeId: input.employeeId,
+        phoneFrom: input.phoneFrom,
+        phoneTo: input.phoneTo,
+      },
+      error,
+    );
+    if (commercial) {
+      return commercial;
+    }
     if (error instanceof CheckoutCommandError) {
       const mapped = await respondCheckoutCommandError({
         companyId,
@@ -706,6 +753,18 @@ export async function processLocationCheckout(input: {
         },
       });
     } catch (error) {
+      const commercial = await respondCommercialRestriction(
+        {
+          companyId,
+          employeeId: input.employeeId,
+          phoneFrom: input.phoneFrom,
+          phoneTo: input.phoneTo,
+        },
+        error,
+      );
+      if (commercial) {
+        return commercial;
+      }
       if (error instanceof CheckoutCommandError) {
         const mapped = await respondCheckoutCommandError({
           companyId,
@@ -965,6 +1024,18 @@ async function processCheckoutWithoutArrivalWithoutLocation(input: {
       },
     });
   } catch (error) {
+    const commercial = await respondCommercialRestriction(
+      {
+        companyId,
+        employeeId: input.employeeId,
+        phoneFrom: input.phoneFrom,
+        phoneTo: input.phoneTo,
+      },
+      error,
+    );
+    if (commercial) {
+      return commercial;
+    }
     if (error instanceof CheckoutCommandError) {
       const mapped = await respondCheckoutCommandError({
         companyId,

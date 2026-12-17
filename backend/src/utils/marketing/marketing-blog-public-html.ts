@@ -211,7 +211,10 @@ export const renderMarketingBlogArticlePageHtml = (input: {
   const [solutionPath, solutionTitle] = links.solution;
   const bodyHtml = renderMarketingBlogMarkdownToSafeHtml(
     prepareMarketingBlogArticleBodyMarkdown(article.bodyMarkdown),
-  );
+  )
+    // The Markdown renderer emits literal table tags and escapes raw HTML.
+    .replaceAll("<table>", '<div class="marketing-blog-table-scroll" role="region" aria-label="Tabla" tabindex="0"><table>')
+    .replaceAll("</table>", "</table></div>");
 
   const heroBlock =
     input.imageUrl && article.heroImageAlt
@@ -225,32 +228,36 @@ export const renderMarketingBlogArticlePageHtml = (input: {
       ? ` · Actualizado ${escapeHtml(formatPublishedDate(article.publishedContentAt))}`
       : "";
   const publishedLine = article.publishedAt
-    ? `<p class="marketing-blog-article-meta"><time datetime="${escapeHtml(article.publishedAt)}">${escapeHtml(formatPublishedDate(article.publishedAt))}</time>${updatedLine}</p>`
+    ? `<p class="blog-date"><time datetime="${escapeHtml(article.publishedAt)}">${escapeHtml(formatPublishedDate(article.publishedAt))}</time>${updatedLine}</p>`
     : "";
 
   const body = `
-  <main class="frame marketing-blog-public-article">
-    <nav class="breadcrumbs marketing-blog-article-breadcrumbs" aria-label="Miga de pan">
-      <a href="/blog/">Blog</a>
-      <span aria-hidden="true">/</span>
-      <span>${escapeHtml(article.title)}</span>
-    </nav>
-    <article class="marketing-blog-article-card">
-      <header class="marketing-blog-article-header">
-        <p class="marketing-blog-article-eyebrow">Artículo</p>
-        <h1 class="marketing-blog-article-title">${escapeHtml(article.title)}</h1>
-        ${summary ? `<p class="marketing-blog-article-deck">${escapeHtml(summary)}</p>` : ""}
-        ${publishedLine}
+  <main class="marketing-blog-public-article">
+    <article>
+      <header class="blog-section blog-hero">
+        <div class="blog-reading">
+          <nav class="blog-breadcrumbs" aria-label="Miga de pan">
+            <a href="/blog/">Blog</a>
+            <span aria-hidden="true">/</span>
+            <span>${escapeHtml(article.title)}</span>
+          </nav>
+          <p class="blog-chip">Artículo</p>
+          <h1 class="blog-title">${escapeHtml(article.title)}</h1>
+          ${summary ? `<p class="blog-lead">${escapeHtml(summary)}</p>` : ""}
+          ${publishedLine}
+        </div>
       </header>
-      ${heroBlock}
-      <div class="marketing-blog-markdown-body">
+      <div class="blog-section blog-reading marketing-blog-markdown-body">
+        ${heroBlock}
         ${bodyHtml}
-        <section aria-labelledby="blog-related">
+      </div>
+      <div class="blog-section blog-surface">
+        <section class="blog-reading" aria-labelledby="blog-related">
           <h2 id="blog-related">Recursos relacionados</h2>
-          <ul>
-            <li><a href="${solutionPath}">${solutionTitle}</a></li>
-            ${links.cleaning ? '<li><a href="/software-empresas-limpieza/">Software para empresas de limpieza</a></li>' : ""}
-            ${input.relatedArticle ? `<li><a href="/blog/${encodeURIComponent(input.relatedArticle.slug)}/">${escapeHtml(input.relatedArticle.title)}</a></li>` : ""}
+          <ul class="blog-related-cards">
+            <li class="blog-card blog-card-body"><a href="${solutionPath}">${solutionTitle}</a></li>
+            ${links.cleaning ? '<li class="blog-card blog-card-body"><a href="/software-empresas-limpieza/">Software para empresas de limpieza</a></li>' : ""}
+            ${input.relatedArticle ? `<li class="blog-card blog-card-body"><a href="/blog/${encodeURIComponent(input.relatedArticle.slug)}/">${escapeHtml(input.relatedArticle.title)}</a></li>` : ""}
           </ul>
         </section>
       </div>
@@ -281,20 +288,20 @@ const renderPaginationNav = (input: {
   if (input.page > 1) {
     const prev = input.page - 1;
     const href = prev <= 1 ? `${input.publicOrigin}/blog/` : `${input.publicOrigin}/blog/?page=${prev}`;
-    parts.push(`<a rel="prev" href="${escapeHtml(href)}">Anterior</a>`);
+    parts.push(`<a class="blog-ghost" rel="prev" href="${escapeHtml(href)}">Anterior</a>`);
   }
   for (let p = 1; p <= input.totalPages; p += 1) {
     const href = p <= 1 ? `${input.publicOrigin}/blog/` : `${input.publicOrigin}/blog/?page=${p}`;
     if (p === input.page) {
-      parts.push(`<span aria-current="page">${p}</span>`);
+      parts.push(`<span class="blog-ghost" aria-current="page">${p}</span>`);
     } else {
-      parts.push(`<a href="${escapeHtml(href)}">${p}</a>`);
+      parts.push(`<a class="blog-ghost" href="${escapeHtml(href)}">${p}</a>`);
     }
   }
   if (input.page < input.totalPages) {
     const next = input.page + 1;
     parts.push(
-      `<a rel="next" href="${escapeHtml(`${input.publicOrigin}/blog/?page=${next}`)}">Siguiente</a>`,
+      `<a class="blog-ghost" rel="next" href="${escapeHtml(`${input.publicOrigin}/blog/?page=${next}`)}">Siguiente</a>`,
     );
   }
   parts.push("</nav>");
@@ -326,7 +333,16 @@ export const renderMarketingBlogListPageHtml = (input: {
         item.heroImageObjectKey?.trim()
           ? `<img class="marketing-blog-public-card-image" src="${escapeHtml(input.buildImageUrl(item.heroImageObjectKey.trim()))}" alt="${escapeHtml(item.heroImageAlt ?? "")}" loading="lazy" />`
           : "";
-      return `<li class="marketing-blog-public-card">${image}<div><a href="${escapeHtml(href)}"><strong>${escapeHtml(item.title)}</strong></a>${date ? `<p class="marketing-blog-public-date">${escapeHtml(date)}</p>` : ""}${summary ? `<p>${escapeHtml(summary)}</p>` : ""}</div></li>`;
+      return `<li class="blog-card">
+        <div class="blog-card-body">
+          <div>
+            ${date ? `<time class="blog-chip" datetime="${escapeHtml(item.publishedAt ?? "")}">${escapeHtml(date)}</time>` : ""}
+            <p class="blog-card-title"><a href="${escapeHtml(href)}">${escapeHtml(item.title)}</a></p>
+            ${summary ? `<p class="blog-card-summary">${escapeHtml(summary)}</p>` : ""}
+          </div>
+          ${image}
+        </div>
+      </li>`;
     })
     .join("\n");
 
@@ -340,14 +356,21 @@ export const renderMarketingBlogListPageHtml = (input: {
       : "";
 
   const body = `
-  <main class="frame marketing-blog-public-list">
-    <header class="hero index-hero">
-      <h1>Blog</h1>
-      <h2>Guías de gestión operativa</h2>
-      <p class="lead">${BLOG_DESCRIPTION}</p>
+  <main class="marketing-blog-public-list">
+    <header class="blog-section blog-hero">
+      <div class="blog-frame">
+        <h1 class="blog-eyebrow">Blog</h1>
+        <h2 class="blog-title">Guías de gestión operativa</h2>
+        <p class="blog-lead">${BLOG_DESCRIPTION}</p>
+        <div class="blog-hero-actions"><a class="blog-primary" href="/#solicitar-demo">Solicitá una demo</a></div>
+      </div>
     </header>
-    <ul class="cards marketing-blog-public-cards">${listItems || "<li><p>No hay artículos publicados.</p></li>"}</ul>
-    ${renderPaginationNav({ publicOrigin: input.publicOrigin, page: input.page, totalPages })}
+    <section class="blog-section blog-surface" aria-label="Notas del blog">
+      <div class="blog-frame">
+        <ul class="marketing-blog-public-cards">${listItems || "<li><p>No hay artículos publicados.</p></li>"}</ul>
+        ${renderPaginationNav({ publicOrigin: input.publicOrigin, page: input.page, totalPages })}
+      </div>
+    </section>
   </main>`;
 
   return pageShell({

@@ -4,6 +4,8 @@ import type { Connect, Plugin } from "vite";
 import { EDITORIAL_INDEX_PATH, editorialPages, editorialPath } from "../src/content/editorial";
 import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage, EDITORIAL_STYLES_PATH } from "./editorial-html";
 
+import { blogFontPaths, buildBlogStyles, readBlogFont } from "./blog-styles";
+
 const editorialNamespace = /^\/(?:soluciones|casos-de-uso|recursos)(?:\/|$)/;
 
 export function editorialPrerenderPlugin(): Plugin {
@@ -17,8 +19,11 @@ export function editorialPrerenderPlugin(): Plugin {
   const sitemapPages = () =>
     appendEditorialSitemap(readFileSync(resolve(publicDir, "sitemap-pages.xml"), "utf8"));
   const sitemapIndex = () => readFileSync(resolve(publicDir, "sitemap.xml"), "utf8");
-  const stylesheet = () => ["src/brand/marketing-tokens.css", "src/styles/editorial.css"]
-    .map((path) => readFileSync(resolve(root, path), "utf8")).join("\n");
+  const stylesheet = () => [
+    readFileSync(resolve(root, "src/brand/marketing-tokens.css"), "utf8"),
+    buildBlogStyles(root),
+    readFileSync(resolve(root, "src/styles/editorial.css"), "utf8"),
+  ].join("\n");
 
   const serve: Connect.NextHandleFunction = (req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
@@ -27,6 +32,11 @@ export function editorialPrerenderPlugin(): Plugin {
     const queryStart = url.indexOf("?");
     const path = queryStart === -1 ? url : url.slice(0, queryStart);
     const query = queryStart === -1 ? "" : url.slice(queryStart);
+    if (blogFontPaths.includes(path)) {
+      res.setHeader("Content-Type", "font/woff2");
+      res.end(readBlogFont(root, path));
+      return;
+    }
     if (
       path === EDITORIAL_STYLES_PATH ||
       path === "/sitemap.xml" ||
@@ -81,6 +91,9 @@ export function editorialPrerenderPlugin(): Plugin {
         this.emitFile({ type: "asset", fileName: `${path.slice(1)}index.html`, source });
       }
       this.emitFile({ type: "asset", fileName: EDITORIAL_STYLES_PATH.slice(1), source: stylesheet() });
+      for (const path of blogFontPaths) {
+        this.emitFile({ type: "asset", fileName: path.slice(1), source: readBlogFont(root, path) });
+      }
       this.emitFile({ type: "asset", fileName: "sitemap-pages.xml", source: sitemapPages() });
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapIndex() });
     },

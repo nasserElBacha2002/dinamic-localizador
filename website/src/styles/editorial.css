@@ -209,50 +209,6 @@ body.editorial {
   gap: 1rem;
 }
 
-.marketing-blog-public-cards {
-  list-style: none;
-  padding: 0;
-}
-
-.marketing-blog-public-card {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (min-width: 640px) {
-  .marketing-blog-public-card:has(.marketing-blog-public-card-image) {
-    grid-template-columns: 140px minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-.marketing-blog-public-card-image {
-  width: 100%;
-  max-width: 140px;
-  border-radius: var(--m-radius-md, 8px);
-  object-fit: cover;
-  aspect-ratio: 4 / 3;
-}
-
-.marketing-blog-public-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 2rem;
-  align-items: center;
-}
-
-.marketing-blog-public-pagination [aria-current="page"] {
-  font-weight: 600;
-}
-
-.marketing-blog-public-hero img {
-  width: 100%;
-  height: auto;
-  border-radius: var(--m-radius-md, 8px);
-}
-
 .marketing-blog-public-header,
 .marketing-blog-public-footer {
   display: flex;
@@ -276,165 +232,213 @@ body.editorial {
   gap: 1rem;
 }
 
-.marketing-blog-public-list,
-.marketing-blog-public-article {
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: clamp(1.25rem, 5vw, 2.5rem) 1rem 3rem;
-  line-height: 1.65;
-  color: var(--m-ink, #1a1714);
-}
-
-.marketing-blog-article-breadcrumbs {
-  margin-bottom: 1.25rem;
-  font-size: 0.9rem;
-  color: #5c564e;
-}
-
-.marketing-blog-article-breadcrumbs span:last-child {
-  color: var(--m-ink, #1a1714);
-}
-
-.marketing-blog-article-card {
-  background: #fff;
-  border: 1px solid var(--m-border, #e5e2dc);
-  border-radius: var(--m-radius-lg, 12px);
-  padding: clamp(1.35rem, 4vw, 2.25rem);
-  box-shadow: 0 1px 2px rgba(16, 34, 45, 0.05);
-}
-
-.marketing-blog-article-header {
-  margin-bottom: 1.75rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--m-border, #e5e2dc);
-}
-
-.marketing-blog-article-eyebrow {
-  margin: 0 0 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #933500;
-}
-
-.marketing-blog-public-article .marketing-blog-article-title {
-  margin: 0 0 0.85rem;
-  font-size: clamp(1.85rem, 4.5vw, 2.65rem);
-  line-height: 1.12;
-  letter-spacing: -0.03em;
-  max-width: 22ch;
-  font-weight: 700;
-}
-
-.marketing-blog-article-deck {
-  margin: 0 0 1rem;
-  font-size: clamp(1.05rem, 2.3vw, 1.22rem);
-  line-height: 1.5;
-  color: #4a443c;
-  max-width: 62ch;
-}
-
-.marketing-blog-article-meta {
-  margin: 0;
-  font-size: 0.9rem;
-  color: #5c564e;
-}
-
-.marketing-blog-public-hero {
-  margin: 0 0 1.75rem;
-}
-
-.marketing-blog-markdown-body {
-  font-size: 1.0625rem;
-  max-width: 68ch;
-}
-
-.marketing-blog-markdown-body p {
-  margin: 1rem 0;
-}
-
-.marketing-blog-markdown-body p:first-child {
-  margin-top: 0;
-}
-
-.marketing-blog-markdown-body :is(ul, ol) {
-  margin: 1rem 0 1.25rem;
-  padding-inline-start: 1.35rem;
-}
-
-.marketing-blog-markdown-body li + li {
-  margin-top: 0.45rem;
-}
-
-.marketing-blog-markdown-body a {
-  font-weight: 600;
-  text-underline-offset: 0.15em;
-}
-
-.marketing-blog-markdown-body h1,
-.marketing-blog-markdown-body h2 {
-  margin: 1.75rem 0 0.75rem;
-  font-size: clamp(1.3rem, 3vw, 1.6rem);
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  max-width: none;
-}
-
-.marketing-blog-public-list ul {
-  list-style: none;
-  padding: 0;
-}
-
-.marketing-blog-public-list li + li {
-  margin-top: 1.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--m-border, #e5e2dc);
-}
-
-.marketing-blog-public-date {
-  font-size: 0.9rem;
-  color: #5c564e;
-  margin: 0.2rem 0 0;
-}
-
-.marketing-blog-markdown-body h3 {
-  margin: 1.35rem 0 0.5rem;
-  font-size: 1.1rem;
-  line-height: 1.3;
-}
-
-.marketing-blog-public-list > header h1 {
-  margin-bottom: 0.5rem;
-  font-size: clamp(1.75rem, 4vw, 2.35rem);
-  max-width: none;
-}
-
-.marketing-blog-public-list > header .marketing-blog-list-lead {
-  margin: 0 0 2rem;
-  color: #4a443c;
-  font-size: 1.05rem;
-  max-width: 58ch;
-}
-
-.marketing-blog-public-card strong {
-  font-size: 1.08rem;
-  line-height: 1.35;
-}
-
-.marketing-blog-public-card p:not(.marketing-blog-public-date) {
-  margin: 0.45rem 0 0;
-  color: #4a443c;
-}
-
-.marketing-blog-markdown-body pre {
-  overflow-x: auto;
-  padding: 0.75rem 1rem;
-  border-radius: 6px;
-  background: #f4f1eb;
-}
-
 .marketing-blog-markdown-preview h2,
 .marketing-blog-markdown-preview h3 {
   margin-top: 1rem;
+}
+
+/* DIN-672 — layout and accessibility adaptations for the public blog. */
+.marketing-blog-public main {
+  --blog-secondary: #55616d;
+  font-family: "Inter Blog", var(--m-font);
+}
+
+.marketing-blog-public main :is(a, [tabindex]):focus-visible {
+  outline: 2px solid var(--m-ink);
+  outline-offset: 3px;
+}
+
+.marketing-blog-public main .blog-title {
+  max-width: none;
+}
+
+.marketing-blog-public main .blog-eyebrow {
+  max-width: none;
+  color: var(--blog-secondary);
+}
+
+.marketing-blog-public main .blog-lead {
+  margin-inline: 0;
+  color: var(--blog-secondary);
+}
+
+.marketing-blog-public main .blog-hero-actions {
+  justify-content: flex-start;
+}
+
+.marketing-blog-public main :is(.marketing-blog-public-cards, .blog-related-cards) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1rem, 2.5vw, 1.35rem);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+@media (min-width: 640px) {
+  .marketing-blog-public main :is(.marketing-blog-public-cards, .blog-related-cards) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.marketing-blog-public main .blog-card {
+  min-width: 0;
+}
+
+.marketing-blog-public main .blog-card:focus-within {
+  outline: 2px solid var(--m-ink);
+  outline-offset: 3px;
+}
+
+.marketing-blog-public main .blog-card-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.marketing-blog-public main .blog-card-body:has(.marketing-blog-public-card-image) {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 880px) {
+  .marketing-blog-public main .blog-card-body:has(.marketing-blog-public-card-image) {
+    grid-template-columns: minmax(0, 1fr) 8rem;
+  }
+}
+
+.marketing-blog-public main .marketing-blog-public-card-image {
+  display: block;
+  width: min(100%, 8rem);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--m-radius-md);
+}
+
+.marketing-blog-public main .blog-card a {
+  color: var(--m-ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.marketing-blog-public main .blog-card a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.marketing-blog-public main .blog-card-body .blog-card-summary {
+  color: var(--blog-secondary);
+}
+
+.marketing-blog-public main .blog-chip {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--blog-secondary);
+}
+
+.marketing-blog-public main .marketing-blog-public-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.75rem;
+}
+
+.marketing-blog-public main .blog-ghost {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.marketing-blog-public main .blog-ghost[aria-current] {
+  border-color: var(--m-ink);
+  background: var(--m-surface);
+}
+
+.marketing-blog-public main .blog-reading {
+  width: min(100% - 2rem, 42.5rem);
+  margin-inline: auto;
+}
+
+.marketing-blog-public main .blog-breadcrumbs {
+  margin-bottom: 1.35rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.marketing-blog-public main :is(.blog-breadcrumbs, .marketing-blog-markdown-body) a {
+  color: var(--m-ink);
+  text-underline-offset: 0.18em;
+}
+
+.marketing-blog-public main .blog-date {
+  margin-top: 1rem;
+  color: var(--blog-secondary);
+  font-size: 0.875rem;
+}
+
+.marketing-blog-public main .marketing-blog-public-hero {
+  margin: 0 0 1.75rem;
+}
+
+.marketing-blog-public main :is(.marketing-blog-public-hero, .marketing-blog-markdown-body) img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--m-radius-md);
+}
+
+.marketing-blog-public main .marketing-blog-markdown-body {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.marketing-blog-public main .marketing-blog-markdown-body > * + * {
+  margin-top: 1rem;
+}
+
+.marketing-blog-public main .marketing-blog-markdown-body h2 {
+  margin-top: 2.25rem;
+}
+
+.marketing-blog-public main .marketing-blog-markdown-body h3 {
+  margin-top: 1.5rem;
+}
+
+.marketing-blog-public main .marketing-blog-markdown-body blockquote {
+  margin-inline: 0;
+  padding: clamp(1rem, 2.5vw, 1.25rem);
+  border: 1px solid var(--m-border);
+  border-inline-start: 3px solid var(--m-brand);
+  border-radius: var(--m-radius-lg);
+  background: var(--m-surface-muted);
+  box-shadow: var(--m-shadow-soft);
+}
+
+.marketing-blog-public main .marketing-blog-markdown-body :is(pre, .marketing-blog-table-scroll) {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--m-border);
+  border-radius: var(--m-radius-md);
+  background: var(--m-surface-muted);
+}
+
+.marketing-blog-public main .marketing-blog-table-scroll table {
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.marketing-blog-public main .marketing-blog-table-scroll :is(th, td) {
+  min-width: 8rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--m-border);
+}
+
+.marketing-blog-public main .blog-related-cards {
+  margin-top: 1.25rem;
+}
+
+.marketing-blog-public main .blog-related-cards li {
+  margin-top: 0;
 }

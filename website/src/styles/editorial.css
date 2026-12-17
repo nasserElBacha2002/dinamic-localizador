@@ -266,18 +266,6 @@ body.editorial {
   justify-content: flex-start;
 }
 
-.marketing-blog-public main :is(.blog-primary, .marketing-blog-markdown-body a[href="/#solicitar-demo"]) {
-  min-height: 44px;
-  color: var(--m-ink);
-  text-decoration: none;
-  white-space: normal;
-}
-
-.marketing-blog-public main :is(.blog-primary, .marketing-blog-markdown-body a[href="/#solicitar-demo"]):hover {
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
-
 .marketing-blog-public main :is(.marketing-blog-public-cards, .blog-related-cards) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

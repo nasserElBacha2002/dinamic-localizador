@@ -2,6 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import postcss from "postcss";
 
+const demoHrefs = [
+  "/#solicitar-demo",
+  "https://dinamicoperations.com/#solicitar-demo",
+  "https://www.dinamicoperations.com/#solicitar-demo",
+];
+const blogPrimaryTargets = [
+  ".blog-primary",
+  ...demoHrefs.map((href) => `.marketing-blog-markdown-body a[href="${href}"]`),
+];
+const scopeToBlog = (selector: string) => `.marketing-blog-public main ${selector}`;
+
 const stylesheetSelectors = {
   "src/styles/landing-shared.module.css": {
     ".section": ".blog-section",
@@ -9,7 +20,7 @@ const stylesheetSelectors = {
     ".eyebrow": ".blog-eyebrow",
     ".title": ".blog-title",
     ".lead": ".blog-lead",
-    ".btnPrimary": ':is(.blog-primary, .marketing-blog-markdown-body a[href="/#solicitar-demo"])',
+    ".btnPrimary": blogPrimaryTargets,
     ".btnGhost": ".blog-ghost",
     ".btnGhost:hover": ".blog-ghost:hover",
   },
@@ -43,9 +54,25 @@ export function buildBlogStyles(root: string): string {
     for (const [selector, target] of Object.entries(selectors)) {
       const rule = source.nodes.find((node) => node.type === "rule" && node.selector === selector);
       if (!rule || rule.type !== "rule") throw new Error(`Missing landing rule ${selector} in ${file}`);
-      stylesheet.append(rule.clone({ selector: `.marketing-blog-public main ${target}` }));
+      const targets = typeof target === "string" ? [target] : target;
+      stylesheet.append(rule.clone({ selector: targets.map(scopeToBlog).join(", ") }));
     }
   }
+
+  // Keep all CTA states on the same selector as the landing button declarations.
+  stylesheet.append(`
+${blogPrimaryTargets.map(scopeToBlog).join(", ")} {
+  min-height: 44px;
+  color: var(--m-ink);
+  text-decoration: none;
+  white-space: normal;
+}
+
+${blogPrimaryTargets.map((target) => scopeToBlog(`${target}:hover`)).join(", ")} {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+`);
 
   const fonts = blogFontPaths.map((path, index) => `@font-face {
   font-family: "Inter Blog";

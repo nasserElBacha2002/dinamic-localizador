@@ -3,6 +3,7 @@ import sql from "mssql";
 import { afterEach, describe, it, mock } from "node:test";
 import { AppError } from "../../errors/app-error";
 import { companyRepository } from "../../repositories/companies/company.repository";
+import { userCompanyMembershipRepository } from "../../repositories/companies/user-company-membership.repository";
 import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
 import { billingCommercialPromotionRepository } from "../../repositories/billing/billing-commercial-promotion.repository";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
@@ -126,6 +127,7 @@ describe("billing commercial promotion service", () => {
     mock.method(billingPlanRepository, "findByIdInTransaction", async () => ({
       id: PLAN_ID,
       planCode: "LANZAMIENTO",
+      isActive: true,
     }) as never);
     mock.method(billingCommercialPromotionAdhesionRepository, "insert", async (_tx, input) => {
       inserted = input;
@@ -214,6 +216,7 @@ describe("billing commercial promotion service", () => {
     };
     mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => adhesion);
     mock.method(billingCommercialPromotionAdhesionRepository, "findEventByKey", async () => null);
+    mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () => null);
     mock.method(billingCommercialPromotionAdhesionRepository, "listStages", async () => [
       ...ARGENTINA_LAUNCH_2027_FIXTURE.stages.map((stage) => ({
         ...stage,
@@ -266,9 +269,217 @@ describe("billing commercial promotion service", () => {
           adhesionId: ADHESION_ID,
           acceptedByUserId: USER_ID,
           idempotencyKey: "accept-key-1",
+          termsVersion: "AR-2027-v1",
           conditionsSnapshot: built.snapshot,
         }),
       (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_IMMUTABLE",
+    );
+  });
+
+  it("requires company authority and a current snapshot to accept", async () => {
+    passthrough();
+    const digest = "ab".repeat(32);
+    const adhesion = {
+      id: ADHESION_ID,
+      companyId: COMPANY_A,
+      promotionId: PROMOTION_ID,
+      termsVersion: "AR-2027-v1",
+      conditionsSnapshot: "{}",
+      conditionsDigest: digest,
+      status: "AWAITING_ACCEPTANCE" as const,
+      acceptanceResumeStatus: "TRIAL" as const,
+      effectiveStartOn: "2027-02-01",
+      registeredAt: "2027-02-01T15:00:00.000Z",
+      commitmentEndsOn: "2028-05-01",
+      paidPeriodStartsOn: "2027-05-01",
+      calendarEndsOn: "2028-05-01",
+      idempotencyKey: "adhesion-key-1",
+      createdByUserId: USER_ID,
+      cancelledAt: null,
+      cancelledByUserId: null,
+      cancellationReason: null,
+      cancellationIdempotencyKey: null,
+      createdAt: "2027-02-01T15:00:00.000Z",
+      updatedAt: "2027-02-01T15:00:00.000Z",
+    };
+    mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => adhesion);
+    mock.method(billingCommercialPromotionAdhesionRepository, "findEventByKey", async () => null);
+    mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByKey", async () => null);
+    mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () => null);
+    mock.method(billingCommercialPromotionAdhesionRepository, "insertAcceptance", async () => undefined);
+    mock.method(billingCommercialPromotionAdhesionRepository, "insertEvent", async () => undefined);
+    mock.method(userCompanyMembershipRepository, "findMembership", async () => null);
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.recordAcceptance({
+          companyId: COMPANY_A,
+          adhesionId: ADHESION_ID,
+          acceptedByUserId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          idempotencyKey: "accept-key-outsider",
+          termsVersion: "AR-2027-v1",
+          conditionsDigest: digest,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_FORBIDDEN",
+    );
+
+    mock.method(userCompanyMembershipRepository, "findMembership", async () => ({
+      companyId: COMPANY_A,
+      status: "ACTIVE",
+      role: "READ_ONLY",
+    }) as never);
+    mock.method(companyRepository, "findById", async () => ({ id: COMPANY_A, status: "ACTIVE" }) as never);
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.recordAcceptance({
+          companyId: COMPANY_A,
+          adhesionId: ADHESION_ID,
+          acceptedByUserId: USER_ID,
+          idempotencyKey: "accept-key-readonly",
+          termsVersion: "AR-2027-v1",
+          conditionsDigest: digest,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_FORBIDDEN",
+    );
+
+    mock.method(userCompanyMembershipRepository, "findMembership", async () => ({
+      companyId: COMPANY_A,
+      status: "ACTIVE",
+      role: "OWNER",
+    }) as never);
+    let storedDigest = "";
+    let recorded = false;
+    mock.method(billingCommercialPromotionAdhesionRepository, "insertAcceptance", async (_tx, input) => {
+      storedDigest = input.conditionsDigest;
+      recorded = true;
+    });
+    mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () =>
+      recorded
+        ? {
+            id: "22222222-2222-4222-8222-222222222222",
+            companyId: COMPANY_A,
+            adhesionId: ADHESION_ID,
+            acceptedByUserId: USER_ID,
+            acceptedAt: "2027-02-02T15:00:00.000Z",
+            termsVersion: "AR-2027-v1",
+            conditionsSnapshot: "{}",
+            conditionsDigest: digest,
+            idempotencyKey: "accept-key-owner",
+          }
+        : null,
+    );
+    const accepted = await billingCommercialPromotionService.recordAcceptance({
+      companyId: COMPANY_A,
+      adhesionId: ADHESION_ID,
+      acceptedByUserId: USER_ID,
+      idempotencyKey: "accept-key-owner",
+      termsVersion: "AR-2027-v1",
+      conditionsDigest: digest,
+    });
+    assert.equal(accepted.idempotentReplay, false);
+    assert.equal(storedDigest, digest);
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.recordAcceptance({
+          companyId: COMPANY_A,
+          adhesionId: ADHESION_ID,
+          acceptedByUserId: USER_ID,
+          idempotencyKey: "accept-key-stale",
+          termsVersion: "v0",
+          conditionsDigest: digest,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_IMMUTABLE",
+    );
+  });
+
+  it("does not treat a matching status or another actor as an idempotent replay", async () => {
+    passthrough();
+    const adhesion = {
+      id: ADHESION_ID,
+      companyId: COMPANY_A,
+      promotionId: PROMOTION_ID,
+      termsVersion: "AR-2027-v1",
+      conditionsSnapshot: "{}",
+      conditionsDigest: "a".repeat(64),
+      status: "TRIAL" as const,
+      acceptanceResumeStatus: null,
+      effectiveStartOn: "2027-02-01",
+      registeredAt: "2027-02-01T15:00:00.000Z",
+      commitmentEndsOn: "2028-05-01",
+      paidPeriodStartsOn: "2027-05-01",
+      calendarEndsOn: "2028-05-01",
+      idempotencyKey: "adhesion-key-1",
+      createdByUserId: USER_ID,
+      cancelledAt: null,
+      cancelledByUserId: null,
+      cancellationReason: null,
+      cancellationIdempotencyKey: null,
+      createdAt: "2027-02-01T15:00:00.000Z",
+      updatedAt: "2027-02-01T15:00:00.000Z",
+    };
+    mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => adhesion);
+    mock.method(billingCommercialPromotionAdhesionRepository, "findEventByKey", async () => null);
+    mock.method(billingCommercialPromotionAdhesionRepository, "updateStatus", async () => {
+      throw new Error("must not update");
+    });
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.transitionAdhesion({
+          companyId: COMPANY_A,
+          adhesionId: ADHESION_ID,
+          toStatus: "TRIAL",
+          actorUserId: USER_ID,
+          idempotencyKey: "transition-new-key",
+          referenceNow: new Date("2027-02-02T15:00:00.000Z"),
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_INVALID_ADHESION_TRANSITION",
+    );
+    mock.method(billingCommercialPromotionAdhesionRepository, "findEventByKey", async () => ({
+      adhesionId: ADHESION_ID,
+      eventType: "STATUS_CHANGED",
+      toStatus: "TRIAL",
+      actorUserId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+    }));
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.transitionAdhesion({
+          companyId: COMPANY_A,
+          adhesionId: ADHESION_ID,
+          toStatus: "TRIAL",
+          actorUserId: USER_ID,
+          idempotencyKey: "transition-other-actor",
+          referenceNow: new Date("2027-02-02T15:00:00.000Z"),
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
+    );
+  });
+
+  it("refuses a new adhesion when the commercial plan is inactive", async () => {
+    passthrough();
+    mock.method(billingCommercialPromotionAdhesionRepository, "findByIdempotencyKey", async () => null);
+    mock.method(billingCommercialPromotionAdhesionRepository, "findByCompanyPromotion", async () => null);
+    mock.method(billingCommercialPromotionRepository, "findById", async () => activePromotion());
+    mock.method(billingCommercialPromotionRepository, "listStages", async () => [
+      ...ARGENTINA_LAUNCH_2027_FIXTURE.stages,
+    ]);
+    mock.method(billingPlanRepository, "findByIdInTransaction", async () => ({
+      id: PLAN_ID,
+      planCode: "LANZAMIENTO",
+      isActive: false,
+    }) as never);
+    mock.method(billingCommercialPromotionAdhesionRepository, "insert", async () => {
+      throw new Error("must not insert");
+    });
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.createAdhesion({
+          companyId: COMPANY_A,
+          promotionId: PROMOTION_ID,
+          effectiveStartOn: "2027-02-01",
+          actorUserId: USER_ID,
+          idempotencyKey: "adhesion-inactive-plan",
+          referenceNow: new Date("2027-02-01T15:00:00.000Z"),
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_PLAN_INACTIVE",
     );
   });
 });

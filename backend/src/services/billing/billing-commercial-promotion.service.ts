@@ -3,6 +3,7 @@ import sql from "mssql";
 import { AppError } from "../../errors/app-error";
 import { getPool } from "../../database/connection";
 import { companyRepository } from "../../repositories/companies/company.repository";
+import { userCompanyMembershipRepository } from "../../repositories/companies/user-company-membership.repository";
 import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
 import { billingCommercialPromotionRepository } from "../../repositories/billing/billing-commercial-promotion.repository";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
@@ -29,7 +30,10 @@ import {
 } from "../../utils/billing/billing-commercial-promotion-calendar";
 import {
   assertAdhesionCancellation,
+  assertAdhesionEventReplay,
   assertAdhesionTransition,
+  assertContractualAcceptanceAuthority,
+  assertPlanActiveForNewAdhesion,
   assertIdempotencyKey,
   assertPersistedCalendarMatches,
   assertPromotionAdhesionEligible,
@@ -566,6 +570,7 @@ export const billingCommercialPromotionService = {
         companyId,
         promotionId,
         effectiveStartOn,
+        actorUserId: actor,
       });
       if (decision === "replay" && existingByKey) {
         return {
@@ -587,6 +592,7 @@ export const billingCommercialPromotionService = {
         referenceNow,
       });
       const plan = await requirePlan(promotion.billingPlanId, transaction);
+      assertPlanActiveForNewAdhesion(plan.isActive);
       const built = buildAdhesionConditions({
         promotionId: promotion.id,
         promotionCode: promotion.promotionCode,
@@ -698,30 +704,33 @@ export const billingCommercialPromotionService = {
         idempotencyKey,
         transaction,
       );
-      if (existingEvent) {
-        if (
-          existingEvent.adhesionId === adhesionId &&
-          existingEvent.eventType === "STATUS_CHANGED" &&
-          existingEvent.toStatus === toStatus
-        ) {
-          return {
-            record: await adhesionView(adhesion, companyId, referenceNow, transaction),
-            idempotentReplay: true,
-          };
-        }
-        throw new AppError(
-          409,
-          "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
-          "La clave de idempotencia ya se usó para otra transición.",
-        );
-      }
-      if (adhesion.status === toStatus) {
+      if (
+        assertAdhesionEventReplay({
+          event: existingEvent,
+          adhesionId,
+          actorUserId: actor,
+          eventType: "STATUS_CHANGED",
+          toStatus,
+        }) === "replay"
+      ) {
         return {
           record: await adhesionView(adhesion, companyId, referenceNow, transaction),
           idempotentReplay: true,
         };
       }
+      if (adhesion.status === toStatus) {
+        throw new AppError(
+          409,
+          "BILLING_PROMOTION_INVALID_ADHESION_TRANSITION",
+          "La adhesión ya está en ese estado.",
+        );
+      }
       const stages = await billingCommercialPromotionAdhesionRepository.listStages(
+        companyId,
+        adhesionId,
+        transaction,
+      );
+      const acceptance = await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
         companyId,
         adhesionId,
         transaction,
@@ -731,6 +740,16 @@ export const billingCommercialPromotionService = {
         to: toStatus,
         acceptanceResumeStatus: adhesion.acceptanceResumeStatus,
         stages,
+        referenceNow,
+        calendarEndsOn: adhesion.calendarEndsOn,
+        acceptance: acceptance
+          ? {
+              termsVersion: acceptance.termsVersion,
+              conditionsDigest: acceptance.conditionsDigest,
+            }
+          : null,
+        adhesionTermsVersion: adhesion.termsVersion,
+        adhesionConditionsDigest: adhesion.conditionsDigest,
       });
       const updated = await billingCommercialPromotionAdhesionRepository.updateStatus(transaction, {
         companyId,
@@ -789,17 +808,22 @@ export const billingCommercialPromotionService = {
     return run(async (transaction) => {
       await requireUser(actor, transaction);
       const adhesion = await loadAdhesionForUpdate(transaction, companyId, adhesionId);
-      if (adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED") {
-        const requestedKey = assertIdempotencyKey(input.idempotencyKey);
-        const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
-          companyId,
-          requestedKey,
-          transaction,
-        );
+      const requestedKey = assertIdempotencyKey(input.idempotencyKey);
+      const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
+        companyId,
+        requestedKey,
+        transaction,
+      );
+      if (existingEvent) {
+        assertAdhesionEventReplay({
+          event: existingEvent,
+          adhesionId,
+          actorUserId: actor,
+          eventType: "CANCELLED",
+          toStatus: "CANCELLED",
+        });
         if (
           adhesion.status === "CANCELLED" &&
-          existingEvent?.eventType === "CANCELLED" &&
-          existingEvent.adhesionId === adhesionId &&
           adhesion.cancellationReason === input.reason.trim() &&
           adhesion.cancelledByUserId === actor
         ) {
@@ -808,26 +832,21 @@ export const billingCommercialPromotionService = {
             idempotentReplay: true,
           };
         }
-        throw new AppError(409, "BILLING_PROMOTION_ADHESION_TERMINAL", "La adhesión ya está cerrada.");
-      }
-      const requested = assertAdhesionCancellation({
-        from: adhesion.status,
-        reason: input.reason,
-        idempotencyKey: input.idempotencyKey,
-        adhesionIdempotencyKey: adhesion.idempotencyKey,
-      });
-      const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
-        companyId,
-        requested.idempotencyKey,
-        transaction,
-      );
-      if (existingEvent) {
         throw new AppError(
           409,
           "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
           "La clave de idempotencia ya se usó para otra operación.",
         );
       }
+      if (adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED") {
+        throw new AppError(409, "BILLING_PROMOTION_ADHESION_TERMINAL", "La adhesión ya está cerrada.");
+      }
+      const requested = assertAdhesionCancellation({
+        from: adhesion.status,
+        reason: input.reason,
+        idempotencyKey: requestedKey,
+        adhesionIdempotencyKey: adhesion.idempotencyKey,
+      });
       const cancelled = await billingCommercialPromotionAdhesionRepository.cancel(transaction, {
         companyId,
         adhesionId,
@@ -872,8 +891,9 @@ export const billingCommercialPromotionService = {
     adhesionId: string;
     acceptedByUserId: string;
     idempotencyKey: string;
-    termsVersion?: string | null;
+    termsVersion: string;
     conditionsSnapshot?: BillingCommercialPromotionConditionsSnapshot | null;
+    conditionsDigest?: string | null;
     referenceNow?: Date;
   }): Promise<BillingCommercialPromotionMutationResult<BillingCommercialPromotionAcceptanceRecord>> {
     const companyId = companyIdOf(input.companyId);
@@ -881,9 +901,18 @@ export const billingCommercialPromotionService = {
     const acceptedByUserId = actorId(input.acceptedByUserId);
     const idempotencyKey = assertIdempotencyKey(input.idempotencyKey);
     const referenceNow = input.referenceNow ?? new Date();
-    const suppliedDigest = input.conditionsSnapshot
+    const snapshotDigest = input.conditionsSnapshot
       ? digestPromotionSnapshot(input.conditionsSnapshot)
       : null;
+    const explicitDigest = input.conditionsDigest?.trim().toLowerCase() || null;
+    if (snapshotDigest && explicitDigest && snapshotDigest !== explicitDigest) {
+      throw new AppError(
+        409,
+        "BILLING_PROMOTION_ACCEPTANCE_IMMUTABLE",
+        "La huella no coincide con el snapshot enviado.",
+      );
+    }
+    const suppliedDigest = snapshotDigest ?? explicitDigest;
     return run(async (transaction) => {
       await requireUser(acceptedByUserId, transaction);
       const adhesion = await loadAdhesionForUpdate(transaction, companyId, adhesionId);
@@ -893,6 +922,20 @@ export const billingCommercialPromotionService = {
           "BILLING_PROMOTION_INVALID_IDEMPOTENCY_KEY",
           "La aceptación necesita una clave distinta de la adhesión.",
         );
+      }
+      const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
+        companyId,
+        idempotencyKey,
+        transaction,
+      );
+      if (existingEvent) {
+        assertAdhesionEventReplay({
+          event: existingEvent,
+          adhesionId,
+          actorUserId: acceptedByUserId,
+          eventType: "ACCEPTANCE_RECORDED",
+          toStatus: existingEvent.toStatus ?? adhesion.status,
+        });
       }
       const existingByKey = await billingCommercialPromotionAdhesionRepository.findAcceptanceByKey(
         companyId,
@@ -918,12 +961,29 @@ export const billingCommercialPromotionService = {
         existingForAdhesion,
       });
       if (decision === "replay") {
-        const replayed = existingForAdhesion ?? existingByKey;
-        if (!replayed || replayed.companyId !== companyId) {
+        if (!existingByKey || existingByKey.companyId !== companyId) {
           throw new AppError(404, "BILLING_PROMOTION_ADHESION_NOT_FOUND", "Adhesión no encontrada.");
         }
-        return { record: replayed, idempotentReplay: true };
+        return { record: existingByKey, idempotentReplay: true };
       }
+      if (existingEvent) {
+        throw new AppError(
+          409,
+          "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
+          "La clave de idempotencia ya se usó para otra operación.",
+        );
+      }
+      const company = await companyRepository.findById(companyId, transaction);
+      const membership = await userCompanyMembershipRepository.findMembership(
+        acceptedByUserId,
+        companyId,
+        transaction,
+      );
+      assertContractualAcceptanceAuthority({
+        companyId,
+        companyStatus: company?.status ?? null,
+        membership,
+      });
       const acceptanceId = randomUUID();
       await billingCommercialPromotionAdhesionRepository.insertAcceptance(transaction, {
         id: acceptanceId,

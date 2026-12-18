@@ -2,9 +2,13 @@
  * DIN-642 Fase 1 — migration 197 on a disposable database only.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import sql from "mssql";
+import { AppError } from "../errors/app-error";
+import { billingCommercialPromotionService } from "../services/billing/billing-commercial-promotion.service";
 import { getPool } from "./connection";
 import {
   describeDatabaseIntegration,
@@ -111,5 +115,353 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
       SELECT OBJECT_ID(N'dbo.fn_billing_promotion_adhesion_next_status', N'FN') AS function_id
     `);
     assert.notEqual(restored.recordset[0]?.function_id, null);
+  });
+
+  it("enforces acceptance, calendar, plan activity, isolation, and idempotency", async () => {
+    const pool = getPool();
+    const ownerId = randomUUID();
+    const outsiderId = randomUUID();
+    const readerId = randomUUID();
+    const otherActorId = randomUUID();
+    const companyA = randomUUID();
+    const companyB = randomUUID();
+    const companyC = randomUUID();
+    const planId = randomUUID();
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase();
+
+    await pool
+      .request()
+      .input("ownerId", sql.UniqueIdentifier, ownerId)
+      .input("outsiderId", sql.UniqueIdentifier, outsiderId)
+      .input("readerId", sql.UniqueIdentifier, readerId)
+      .input("otherActorId", sql.UniqueIdentifier, otherActorId)
+      .input("companyA", sql.UniqueIdentifier, companyA)
+      .input("companyB", sql.UniqueIdentifier, companyB)
+      .input("companyC", sql.UniqueIdentifier, companyC)
+      .input("planId", sql.UniqueIdentifier, planId)
+      .input("planCode", sql.NVarChar(40), `FIX_${suffix}`)
+      .query(`
+        INSERT INTO dbo.users (id, name, email, password_hash, role, active)
+        VALUES
+          (@ownerId, N'Owner', CONCAT(N'owner-', CONVERT(nvarchar(36), @ownerId), N'@test.local'), N'x', N'ADMIN', 1),
+          (@outsiderId, N'Outsider', CONCAT(N'out-', CONVERT(nvarchar(36), @outsiderId), N'@test.local'), N'x', N'ADMIN', 1),
+          (@readerId, N'Reader', CONCAT(N'reader-', CONVERT(nvarchar(36), @readerId), N'@test.local'), N'x', N'ADMIN', 1),
+          (@otherActorId, N'Other', CONCAT(N'other-', CONVERT(nvarchar(36), @otherActorId), N'@test.local'), N'x', N'ADMIN', 1);
+        INSERT INTO dbo.companies (id, name, default_timezone, status)
+        VALUES
+          (@companyA, N'Promo A', N'America/Argentina/Buenos_Aires', N'ACTIVE'),
+          (@companyB, N'Promo B', N'America/Argentina/Buenos_Aires', N'ACTIVE'),
+          (@companyC, N'Promo C', N'America/Argentina/Buenos_Aires', N'ACTIVE');
+        INSERT INTO dbo.user_company_memberships (user_id, company_id, role, status, is_default)
+        VALUES
+          (@ownerId, @companyA, N'OWNER', N'ACTIVE', 1),
+          (@readerId, @companyA, N'READ_ONLY', N'ACTIVE', 0);
+        INSERT INTO dbo.billing_plans (id, plan_code, display_name, is_active)
+        VALUES (@planId, @planCode, N'Plan de prueba', 1);
+      `);
+
+    const promotion = await billingCommercialPromotionService.createPromotion({
+      promotionCode: `FIX_${suffix}`,
+      displayName: "Promoción de revisión",
+      billingPlanId: planId,
+      referenceCurrency: "USD",
+      referenceMonthlyAmount: "300",
+      termsVersion: "rev-1",
+      stages: [
+        {
+          stageOrder: 1,
+          stageKind: "TRIAL_NO_COMMITMENT",
+          periodCount: 1,
+          contractualCommitment: false,
+        },
+      ],
+      actorUserId: otherActorId,
+      referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+    });
+    await billingCommercialPromotionService.publishPromotion({
+      promotionId: promotion.id,
+      actorUserId: otherActorId,
+      referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+    });
+
+    const created = await billingCommercialPromotionService.createAdhesion({
+      companyId: companyA,
+      promotionId: promotion.id,
+      effectiveStartOn: "2027-02-01",
+      actorUserId: otherActorId,
+      idempotencyKey: `create-${suffix}`,
+      referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+    });
+    assert.equal(created.idempotentReplay, false);
+    assert.equal(created.record.adhesion.status, "PENDING");
+
+    const replay = await billingCommercialPromotionService.createAdhesion({
+      companyId: companyA,
+      promotionId: promotion.id,
+      effectiveStartOn: "2027-02-01",
+      actorUserId: otherActorId,
+      idempotencyKey: `create-${suffix}`,
+      referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+    });
+    assert.equal(replay.idempotentReplay, true);
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.createAdhesion({
+          companyId: companyA,
+          promotionId: promotion.id,
+          effectiveStartOn: "2027-02-01",
+          actorUserId: ownerId,
+          idempotencyKey: `create-${suffix}`,
+          referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
+    );
+
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.transitionAdhesion({
+          companyId: companyA,
+          adhesionId: created.record.adhesion.id,
+          toStatus: "TRIAL",
+          actorUserId: otherActorId,
+          idempotencyKey: `early-${suffix}`,
+          referenceNow: new Date("2027-01-15T15:00:00.000Z"),
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_STAGE_NOT_STARTED",
+    );
+
+    const trial = await billingCommercialPromotionService.transitionAdhesion({
+      companyId: companyA,
+      adhesionId: created.record.adhesion.id,
+      toStatus: "TRIAL",
+      actorUserId: otherActorId,
+      idempotencyKey: `trial-${suffix}`,
+      referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+    });
+    assert.equal(trial.record.adhesion.status, "TRIAL");
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.transitionAdhesion({
+          companyId: companyA,
+          adhesionId: created.record.adhesion.id,
+          toStatus: "TRIAL",
+          actorUserId: otherActorId,
+          idempotencyKey: `trial-again-${suffix}`,
+          referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_INVALID_ADHESION_TRANSITION",
+    );
+
+    await billingCommercialPromotionService.transitionAdhesion({
+      companyId: companyA,
+      adhesionId: created.record.adhesion.id,
+      toStatus: "AWAITING_ACCEPTANCE",
+      actorUserId: otherActorId,
+      idempotencyKey: `await-${suffix}`,
+      referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+    });
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.transitionAdhesion({
+          companyId: companyA,
+          adhesionId: created.record.adhesion.id,
+          toStatus: "TRIAL",
+          actorUserId: otherActorId,
+          idempotencyKey: `leave-${suffix}`,
+          referenceNow: new Date("2027-02-15T15:00:00.000Z"),
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+    );
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.recordAcceptance({
+          companyId: companyA,
+          adhesionId: created.record.adhesion.id,
+          acceptedByUserId: outsiderId,
+          idempotencyKey: `accept-out-${suffix}`,
+          termsVersion: "rev-1",
+          conditionsDigest: created.record.adhesion.conditionsDigest,
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_ACCEPTANCE_FORBIDDEN",
+    );
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.recordAcceptance({
+          companyId: companyA,
+          adhesionId: created.record.adhesion.id,
+          acceptedByUserId: readerId,
+          idempotencyKey: `accept-reader-${suffix}`,
+          termsVersion: "rev-1",
+          conditionsDigest: created.record.adhesion.conditionsDigest,
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_ACCEPTANCE_FORBIDDEN",
+    );
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.recordAcceptance({
+          companyId: companyA,
+          adhesionId: created.record.adhesion.id,
+          acceptedByUserId: ownerId,
+          idempotencyKey: `accept-stale-${suffix}`,
+          termsVersion: "rev-0",
+          conditionsDigest: created.record.adhesion.conditionsDigest,
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_ACCEPTANCE_IMMUTABLE",
+    );
+    const acceptance = await billingCommercialPromotionService.recordAcceptance({
+      companyId: companyA,
+      adhesionId: created.record.adhesion.id,
+      acceptedByUserId: ownerId,
+      idempotencyKey: `accept-${suffix}`,
+      termsVersion: "rev-1",
+      conditionsDigest: created.record.adhesion.conditionsDigest,
+      referenceNow: new Date("2027-02-16T15:00:00.000Z"),
+    });
+    assert.equal(acceptance.idempotentReplay, false);
+    const acceptedAgain = await billingCommercialPromotionService.recordAcceptance({
+      companyId: companyA,
+      adhesionId: created.record.adhesion.id,
+      acceptedByUserId: ownerId,
+      idempotencyKey: `accept-${suffix}`,
+      termsVersion: "rev-1",
+      conditionsDigest: created.record.adhesion.conditionsDigest,
+    });
+    assert.equal(acceptedAgain.idempotentReplay, true);
+
+    const resumed = await billingCommercialPromotionService.transitionAdhesion({
+      companyId: companyA,
+      adhesionId: created.record.adhesion.id,
+      toStatus: "TRIAL",
+      actorUserId: otherActorId,
+      idempotencyKey: `resume-${suffix}`,
+      referenceNow: new Date("2027-02-16T15:00:00.000Z"),
+    });
+    assert.equal(resumed.record.adhesion.status, "TRIAL");
+
+    await assert.rejects(
+      () =>
+        pool
+          .request()
+          .input("companyId", sql.UniqueIdentifier, companyA)
+          .input("adhesionId", sql.UniqueIdentifier, created.record.adhesion.id)
+          .query(`
+            UPDATE dbo.billing_commercial_promotion_adhesions
+            SET conditions_digest = REPLICATE(N'b', 64), updated_at = SYSUTCDATETIME()
+            WHERE company_id = @companyId AND id = @adhesionId
+          `),
+      (error: unknown) => {
+        const candidate = error as { number?: number; originalError?: { number?: number } };
+        return (candidate.number ?? candidate.originalError?.number) === 50197;
+      },
+    );
+    await assert.rejects(
+      () =>
+        pool
+          .request()
+          .input("companyId", sql.UniqueIdentifier, companyA)
+          .input("adhesionId", sql.UniqueIdentifier, created.record.adhesion.id)
+          .query(`
+            UPDATE dbo.billing_commercial_promotion_adhesions
+            SET status = N'BONIFIED', updated_at = SYSUTCDATETIME()
+            WHERE company_id = @companyId AND id = @adhesionId
+          `),
+      (error: unknown) => {
+        const candidate = error as { number?: number; originalError?: { number?: number } };
+        return (candidate.number ?? candidate.originalError?.number) === 50197;
+      },
+    );
+
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.getAdhesion({
+          companyId: companyB,
+          adhesionId: created.record.adhesion.id,
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_ADHESION_NOT_FOUND",
+    );
+
+    await pool
+      .request()
+      .input("planId", sql.UniqueIdentifier, planId)
+      .query(`UPDATE dbo.billing_plans SET is_active = 0 WHERE id = @planId`);
+    const stillThere = await billingCommercialPromotionService.getAdhesion({
+      companyId: companyA,
+      adhesionId: created.record.adhesion.id,
+      referenceNow: new Date("2027-02-16T15:00:00.000Z"),
+    });
+    assert.equal(stillThere.adhesion.status, "TRIAL");
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionService.createAdhesion({
+          companyId: companyB,
+          promotionId: promotion.id,
+          effectiveStartOn: "2027-02-01",
+          actorUserId: otherActorId,
+          idempotencyKey: `inactive-${suffix}`,
+          referenceNow: new Date("2027-02-16T15:00:00.000Z"),
+        }),
+      (error: unknown) => (error as AppError).code === "BILLING_PROMOTION_PLAN_INACTIVE",
+    );
+
+    await pool
+      .request()
+      .input("planId", sql.UniqueIdentifier, planId)
+      .query(`UPDATE dbo.billing_plans SET is_active = 1 WHERE id = @planId`);
+    const raced = await Promise.allSettled([
+      billingCommercialPromotionService.createAdhesion({
+        companyId: companyC,
+        promotionId: promotion.id,
+        effectiveStartOn: "2027-02-01",
+        actorUserId: otherActorId,
+        idempotencyKey: `race-a-${suffix}`,
+        referenceNow: new Date("2027-02-16T15:00:00.000Z"),
+      }),
+      billingCommercialPromotionService.createAdhesion({
+        companyId: companyC,
+        promotionId: promotion.id,
+        effectiveStartOn: "2027-02-01",
+        actorUserId: otherActorId,
+        idempotencyKey: `race-b-${suffix}`,
+        referenceNow: new Date("2027-02-16T15:00:00.000Z"),
+      }),
+    ]);
+    const fulfilled = raced.filter((item) => item.status === "fulfilled");
+    const rejected = raced.filter((item) => item.status === "rejected");
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    const rejectedError = (rejected[0] as PromiseRejectedResult).reason as AppError;
+    assert.ok(
+      rejectedError.code === "BILLING_PROMOTION_ADHESION_EXISTS" ||
+        rejectedError.code === "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
+    );
+    const count = await pool
+      .request()
+      .input("companyId", sql.UniqueIdentifier, companyC)
+      .query(`
+        SELECT COUNT(*) AS adhesion_count
+        FROM dbo.billing_commercial_promotion_adhesions
+        WHERE company_id = @companyId
+      `);
+    assert.equal(Number(count.recordset[0]?.adhesion_count ?? 0), 1);
+  });
+
+  it("blocks rollback while promotions or adhesions exist", async () => {
+    await assert.rejects(
+      () =>
+        applySqlScriptInTransaction(
+          getPool(),
+          readFileSync(join(migrationsDir, "rollback", "197_billing_commercial_promotions_rollback.sql"), "utf8"),
+        ),
+      (error: unknown) => {
+        const candidate = error as { number?: number; originalError?: { number?: number }; message?: string };
+        const number = candidate.number ?? candidate.originalError?.number;
+        const message = String(candidate.message ?? candidate.originalError ?? "");
+        return number === 50197 || message.includes("contain data");
+      },
+    );
+    const table = await getPool().request().query(`
+      SELECT OBJECT_ID(N'dbo.billing_commercial_promotions', N'U') AS table_id
+    `);
+    assert.notEqual(table.recordset[0]?.table_id, null);
   });
 });

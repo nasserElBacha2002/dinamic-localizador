@@ -605,6 +605,17 @@ BEGIN
     BEGIN
         THROW 50197, 'Promotion adhesions require an ACTIVE promotion.', 1;
     END;
+
+    IF EXISTS (
+        SELECT 1
+        FROM inserted i
+        INNER JOIN dbo.billing_commercial_promotions p ON p.id = i.promotion_id
+        INNER JOIN dbo.billing_plans bp ON bp.id = p.billing_plan_id
+        WHERE bp.is_active <> 1
+    )
+    BEGIN
+        THROW 50197, 'New promotion adhesions require an active commercial plan.', 1;
+    END;
 END;
 GO
 
@@ -688,10 +699,20 @@ BEGIN
               )
               OR (
                   d.status = N'AWAITING_ACCEPTANCE'
+                  AND i.status <> N'CANCELLED'
                   AND i.acceptance_resume_status IS NULL
+                  AND EXISTS (
+                      SELECT 1
+                      FROM dbo.billing_commercial_promotion_acceptances acc
+                      WHERE acc.company_id = i.company_id
+                        AND acc.adhesion_id = i.id
+                        AND acc.terms_version = i.terms_version
+                        AND RTRIM(acc.conditions_digest) = RTRIM(i.conditions_digest)
+                  )
                   AND (
                       (
                           d.acceptance_resume_status = N'PENDING'
+                          AND dbo.fn_billing_promotion_adhesion_first_status(i.company_id, i.id) IS NOT NULL
                           AND i.status = dbo.fn_billing_promotion_adhesion_first_status(i.company_id, i.id)
                       )
                       OR (
@@ -703,17 +724,20 @@ BEGIN
               OR (
                   d.status = N'PENDING'
                   AND i.acceptance_resume_status IS NULL
+                  AND dbo.fn_billing_promotion_adhesion_first_status(i.company_id, i.id) IS NOT NULL
                   AND i.status = dbo.fn_billing_promotion_adhesion_first_status(i.company_id, i.id)
               )
               OR (
                   i.status = N'COMPLETED'
                   AND i.acceptance_resume_status IS NULL
+                  AND dbo.fn_billing_promotion_adhesion_last_status(i.company_id, i.id) IS NOT NULL
                   AND d.status = dbo.fn_billing_promotion_adhesion_last_status(i.company_id, i.id)
                   AND d.status IN (N'TRIAL', N'BONIFIED', N'PAID_COMMITMENT')
               )
               OR (
                   d.status IN (N'TRIAL', N'BONIFIED', N'PAID_COMMITMENT')
                   AND i.acceptance_resume_status IS NULL
+                  AND dbo.fn_billing_promotion_adhesion_next_status(i.company_id, i.id, d.status) IS NOT NULL
                   AND i.status = dbo.fn_billing_promotion_adhesion_next_status(i.company_id, i.id, d.status)
               )
           )

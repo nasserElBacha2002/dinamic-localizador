@@ -8,6 +8,8 @@ import {
   assertPersistedCalendarMatches,
   assertPromotionAdhesionEligible,
   assertPromotionMutableDraft,
+  assertContractualAcceptanceAuthority,
+  assertPlanActiveForNewAdhesion,
   assertPromotionTransition,
   assertSameCompany,
   buildAdhesionConditions,
@@ -25,6 +27,29 @@ const USER_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const OTHER_USER = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 
 const codeOf = (error: unknown): string => (error as AppError).code;
+
+const move = (input: {
+  from: Parameters<typeof assertAdhesionTransition>[0]["from"];
+  to: Parameters<typeof assertAdhesionTransition>[0]["to"];
+  acceptanceResumeStatus: Parameters<typeof assertAdhesionTransition>[0]["acceptanceResumeStatus"];
+  stages: Parameters<typeof assertAdhesionTransition>[0]["stages"];
+  referenceNow?: Date;
+  calendarEndsOn?: string;
+  acceptance?: Parameters<typeof assertAdhesionTransition>[0]["acceptance"];
+  adhesionTermsVersion?: string;
+  adhesionConditionsDigest?: string;
+}) =>
+  assertAdhesionTransition({
+    from: input.from,
+    to: input.to,
+    acceptanceResumeStatus: input.acceptanceResumeStatus,
+    stages: input.stages.map((stage) => ({ startsOn: "2020-01-01", ...stage })),
+    referenceNow: input.referenceNow ?? new Date("2027-06-01T15:00:00.000Z"),
+    calendarEndsOn: input.calendarEndsOn ?? "2027-06-01",
+    acceptance: input.acceptance === undefined ? null : input.acceptance,
+    adhesionTermsVersion: input.adhesionTermsVersion ?? "AR-2027-v1",
+    adhesionConditionsDigest: input.adhesionConditionsDigest ?? "a".repeat(64),
+  });
 
 const argentinaDraft = () =>
   normalizePromotionDraft({
@@ -236,11 +261,13 @@ describe("commercial promotion policy", () => {
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
           effectiveStartOn: "2027-02-01",
+          createdByUserId: USER_ID,
         },
         existingForPromotion: { id: "1" },
         companyId: COMPANY_A,
         promotionId: PROMOTION_ID,
         effectiveStartOn: "2027-02-01",
+        actorUserId: USER_ID,
       }),
       "replay",
     );
@@ -251,11 +278,13 @@ describe("commercial promotion policy", () => {
             companyId: COMPANY_A,
             promotionId: PROMOTION_ID,
             effectiveStartOn: "2027-03-01",
+            createdByUserId: USER_ID,
           },
           existingForPromotion: null,
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
           effectiveStartOn: "2027-02-01",
+          actorUserId: USER_ID,
         }),
       (error: unknown) => codeOf(error) === "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
     );
@@ -267,6 +296,7 @@ describe("commercial promotion policy", () => {
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
           effectiveStartOn: "2027-02-01",
+          actorUserId: USER_ID,
         }),
       (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ADHESION_EXISTS",
     );
@@ -275,7 +305,7 @@ describe("commercial promotion policy", () => {
   it("follows configured stage order instead of a fixed campaign path", () => {
     const stages = ARGENTINA_LAUNCH_2027_FIXTURE.stages;
     assert.equal(
-      assertAdhesionTransition({
+      move({
         from: "PENDING",
         to: "TRIAL",
         acceptanceResumeStatus: null,
@@ -285,7 +315,7 @@ describe("commercial promotion policy", () => {
     );
     assert.throws(
       () =>
-        assertAdhesionTransition({
+        move({
           from: "PENDING",
           to: "COMPLETED",
           acceptanceResumeStatus: null,
@@ -295,7 +325,7 @@ describe("commercial promotion policy", () => {
     );
     assert.throws(
       () =>
-        assertAdhesionTransition({
+        move({
           from: "TRIAL",
           to: "PAID_COMMITMENT",
           acceptanceResumeStatus: null,
@@ -304,7 +334,7 @@ describe("commercial promotion policy", () => {
       (error: unknown) => codeOf(error) === "BILLING_PROMOTION_INVALID_ADHESION_TRANSITION",
     );
     assert.equal(
-      assertAdhesionTransition({
+      move({
         from: "PAID_COMMITMENT",
         to: "COMPLETED",
         acceptanceResumeStatus: null,
@@ -321,7 +351,7 @@ describe("commercial promotion policy", () => {
       },
     ];
     assert.equal(
-      assertAdhesionTransition({
+      move({
         from: "PENDING",
         to: "PAID_COMMITMENT",
         acceptanceResumeStatus: null,
@@ -331,7 +361,7 @@ describe("commercial promotion policy", () => {
     );
     assert.throws(
       () =>
-        assertAdhesionTransition({
+        move({
           from: "PENDING",
           to: "TRIAL",
           acceptanceResumeStatus: null,
@@ -344,7 +374,7 @@ describe("commercial promotion policy", () => {
   it("returns from acceptance to the suspended stage", () => {
     const stages = ARGENTINA_LAUNCH_2027_FIXTURE.stages;
     assert.equal(
-      assertAdhesionTransition({
+      move({
         from: "TRIAL",
         to: "AWAITING_ACCEPTANCE",
         acceptanceResumeStatus: null,
@@ -352,22 +382,35 @@ describe("commercial promotion policy", () => {
       }).acceptanceResumeStatus,
       "TRIAL",
     );
+    const proof = { termsVersion: "AR-2027-v1", conditionsDigest: "a".repeat(64) };
+    assert.throws(
+      () =>
+        move({
+          from: "AWAITING_ACCEPTANCE",
+          to: "TRIAL",
+          acceptanceResumeStatus: "TRIAL",
+          stages,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+    );
     assert.equal(
-      assertAdhesionTransition({
+      move({
         from: "AWAITING_ACCEPTANCE",
         to: "TRIAL",
         acceptanceResumeStatus: "TRIAL",
         stages,
+        acceptance: proof,
       }).acceptanceResumeStatus,
       null,
     );
     assert.throws(
       () =>
-        assertAdhesionTransition({
+        move({
           from: "AWAITING_ACCEPTANCE",
           to: "PAID_COMMITMENT",
           acceptanceResumeStatus: "TRIAL",
           stages,
+          acceptance: proof,
         }),
       (error: unknown) => codeOf(error) === "BILLING_PROMOTION_INVALID_ADHESION_TRANSITION",
     );
@@ -405,6 +448,8 @@ describe("commercial promotion policy", () => {
         adhesionDigest: acceptance.conditionsDigest,
         adhesionSnapshotJson: "{}",
         acceptedByUserId: USER_ID,
+        termsVersion: acceptance.termsVersion,
+        conditionsDigest: acceptance.conditionsDigest,
         existingByKey: acceptance,
         existingForAdhesion: acceptance,
       }),
@@ -419,6 +464,7 @@ describe("commercial promotion policy", () => {
           adhesionDigest: acceptance.conditionsDigest,
           adhesionSnapshotJson: "{}",
           acceptedByUserId: USER_ID,
+          termsVersion: acceptance.termsVersion,
           conditionsDigest: "b".repeat(64),
           existingByKey: null,
           existingForAdhesion: acceptance,
@@ -434,11 +480,140 @@ describe("commercial promotion policy", () => {
           adhesionDigest: acceptance.conditionsDigest,
           adhesionSnapshotJson: "{}",
           acceptedByUserId: OTHER_USER,
+          termsVersion: acceptance.termsVersion,
+          conditionsDigest: acceptance.conditionsDigest,
           existingByKey: null,
           existingForAdhesion: acceptance,
         }),
       (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_CONFLICT",
     );
+  });
+
+  it("blocks an early stage and an early completion", () => {
+    const stages = ARGENTINA_LAUNCH_2027_FIXTURE.stages.map((stage, index) => ({
+      ...stage,
+      startsOn: index === 0 ? "2027-02-01" : index === 1 ? "2027-03-01" : "2027-05-01",
+    }));
+    assert.throws(
+      () =>
+        move({
+          from: "PENDING",
+          to: "TRIAL",
+          acceptanceResumeStatus: null,
+          stages,
+          referenceNow: new Date("2027-01-15T15:00:00.000Z"),
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_STAGE_NOT_STARTED",
+    );
+    assert.throws(
+      () =>
+        move({
+          from: "PAID_COMMITMENT",
+          to: "COMPLETED",
+          acceptanceResumeStatus: null,
+          stages,
+          referenceNow: new Date("2028-04-30T15:00:00.000Z"),
+          calendarEndsOn: "2028-05-01",
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_CALENDAR_OPEN",
+    );
+    assert.equal(
+      move({
+        from: "PAID_COMMITMENT",
+        to: "COMPLETED",
+        acceptanceResumeStatus: null,
+        stages,
+        referenceNow: new Date("2028-05-01T15:00:00.000Z"),
+        calendarEndsOn: "2028-05-01",
+      }).acceptanceResumeStatus,
+      null,
+    );
+  });
+
+  it("rejects a second acceptance key and a user who cannot represent the company", () => {
+    const acceptance = {
+      adhesionId: "11111111-1111-4111-8111-111111111111",
+      acceptedByUserId: USER_ID,
+      termsVersion: "AR-2027-v1",
+      conditionsDigest: "a".repeat(64),
+    };
+    assert.throws(
+      () =>
+        resolveAcceptance({
+          adhesionId: acceptance.adhesionId,
+          adhesionStatus: "TRIAL",
+          adhesionTermsVersion: acceptance.termsVersion,
+          adhesionDigest: acceptance.conditionsDigest,
+          adhesionSnapshotJson: "{}",
+          acceptedByUserId: USER_ID,
+          termsVersion: acceptance.termsVersion,
+          conditionsDigest: acceptance.conditionsDigest,
+          existingByKey: null,
+          existingForAdhesion: acceptance,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_CONFLICT",
+    );
+    assert.throws(
+      () =>
+        resolveAcceptance({
+          adhesionId: acceptance.adhesionId,
+          adhesionStatus: "TRIAL",
+          adhesionTermsVersion: acceptance.termsVersion,
+          adhesionDigest: acceptance.conditionsDigest,
+          adhesionSnapshotJson: "{}",
+          acceptedByUserId: USER_ID,
+          existingByKey: null,
+          existingForAdhesion: null,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_PROOF_REQUIRED",
+    );
+    assert.throws(
+      () =>
+        resolveAdhesionCreate({
+          existingByKey: {
+            companyId: COMPANY_A,
+            promotionId: PROMOTION_ID,
+            effectiveStartOn: "2027-02-01",
+            createdByUserId: USER_ID,
+          },
+          existingForPromotion: null,
+          companyId: COMPANY_A,
+          promotionId: PROMOTION_ID,
+          effectiveStartOn: "2027-02-01",
+          actorUserId: OTHER_USER,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
+    );
+    assert.throws(
+      () =>
+        assertContractualAcceptanceAuthority({
+          companyId: COMPANY_A,
+          companyStatus: "ACTIVE",
+          membership: null,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_FORBIDDEN",
+    );
+    assert.throws(
+      () =>
+        assertContractualAcceptanceAuthority({
+          companyId: COMPANY_A,
+          companyStatus: "ACTIVE",
+          membership: { companyId: COMPANY_A, status: "ACTIVE", role: "READ_ONLY" },
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_FORBIDDEN",
+    );
+    assert.doesNotThrow(() =>
+      assertContractualAcceptanceAuthority({
+        companyId: COMPANY_A,
+        companyStatus: "ACTIVE",
+        membership: { companyId: COMPANY_A, status: "ACTIVE", role: "OWNER" },
+      }),
+    );
+    assert.throws(
+      () => assertPlanActiveForNewAdhesion(false),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_PLAN_INACTIVE",
+    );
+    assert.doesNotThrow(() => assertPlanActiveForNewAdhesion(true));
   });
 
   it("hides adhesions that belong to another company", () => {

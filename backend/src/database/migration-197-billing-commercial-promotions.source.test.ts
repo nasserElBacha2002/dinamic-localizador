@@ -38,6 +38,20 @@ describe("migration 197 commercial promotions source", () => {
       assert.match(rollback, new RegExp(`dbo\\.${table}`));
     }
     assert.match(migration, /fn_billing_promotion_adhesion_next_status/);
+    assert.match(
+      migration,
+      /fn_billing_promotion_adhesion_first_status\(i\.company_id, i\.id\) IS NOT NULL/,
+    );
+    assert.match(
+      migration,
+      /fn_billing_promotion_adhesion_last_status\(i\.company_id, i\.id\) IS NOT NULL/,
+    );
+    assert.match(
+      migration,
+      /fn_billing_promotion_adhesion_next_status\(i\.company_id, i\.id, d\.status\) IS NOT NULL/,
+    );
+    assert.match(migration, /billing_commercial_promotion_acceptances acc/);
+    assert.match(migration, /bp\.is_active <> 1/);
     assert.equal(migration.includes("ARGENTINA_LAUNCH_2027"), false);
     assert.equal(/INSERT\s+INTO\s+dbo\.billing_commercial_promotions/i.test(migration), false);
     assert.match(migration, new RegExp(`period_count <= ${BILLING_COMMERCIAL_PROMOTION_MAX_PERIODS_PER_STAGE}`));

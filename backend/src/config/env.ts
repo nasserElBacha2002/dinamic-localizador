@@ -178,6 +178,20 @@ const envSchema = z
         .min(1)
         .optional(),
     ),
+    /** DIN-642 Fase 2 — maximum calendar age of an FX quote used for obligation settlement. */
+    BILLING_FX_QUOTE_MAX_AGE_CALENDAR_DAYS: z.coerce.number().int().positive().max(366).default(30),
+    BILLING_FX_MIN_RATE: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    BILLING_FX_MAX_RATE: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    BILLING_FX_ALLOWED_ADMIN_SOURCES: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(1).optional(),
+    ),
     /** Optional actor for public registration provisioning (otherwise first active platform admin). */
     PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
     /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */

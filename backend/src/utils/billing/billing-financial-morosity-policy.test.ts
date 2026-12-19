@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
+import { buildTestFinancialObligation } from "../../test-helpers/billing-financial-obligation-fixture";
 import type { BillingFinancialTransferMovement } from "../../types/billing-financial-transfer-movement";
 import {
   evaluateCompanyMorosity,
@@ -9,20 +10,8 @@ import {
 } from "./billing-financial-morosity-policy";
 import { startOfBillingDayInArgentina } from "./billing-financial-notification-temporal-policy";
 
-const obligation = (overrides?: Partial<BillingFinancialObligation>): BillingFinancialObligation => ({
-  id: "11111111-1111-1111-1111-111111111111",
-  companyId: "22222222-2222-2222-2222-222222222222",
-  billingSubscriptionId: "33333333-3333-3333-3333-333333333333",
-  billingSubscriptionTermId: "44444444-4444-4444-4444-444444444444",
-  contractPeriodStart: "2030-01-01T00:00:00.000Z",
-  contractPeriodEnd: "2030-02-01T00:00:00.000Z",
-  snapshotAgreedAmount: "100.000000",
-  snapshotCurrency: "USD",
-  dueAt: "2030-01-10T12:00:00.000Z",
-  createdByUserId: null,
-  createdAt: "2030-01-01T00:00:00.000Z",
-  ...overrides,
-});
+const obligation = (overrides?: Partial<BillingFinancialObligation>): BillingFinancialObligation =>
+  buildTestFinancialObligation({ dueAt: "2030-01-10T12:00:00.000Z", ...overrides });
 
 describe("billing financial morosity policy", () => {
   it("treats zero decimals consistently", () => {

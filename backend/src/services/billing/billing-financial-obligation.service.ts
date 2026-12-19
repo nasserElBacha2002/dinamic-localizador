@@ -15,6 +15,8 @@ import type {
 import {
   obligationMatchesFingerprint,
   obligationMatchesReplayIdentity,
+  resolveRequestedSettlementCurrencyForReplay,
+  settlementCurrencyMatchesReplayRequest,
   type FinancialObligationGenerationFingerprint,
   type FinancialObligationReplayIdentity,
 } from "../../utils/billing/billing-financial-obligation-idempotency";
@@ -35,6 +37,7 @@ import {
   isTermFinanciallyBillable,
   resolveFinancialObligationSnapshotFromTerm,
 } from "../../utils/billing/billing-financial-obligation-snapshot";
+import { resolveFinancialObligationSettlementInTransaction } from "../../utils/billing/billing-financial-obligation-settlement";
 import { isDecimalString } from "../../utils/money-decimal";
 import { acquireTransactionAppLock, billingSubscriptionCompanyLockResource } from "../../utils/sql-app-lock";
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
@@ -141,10 +144,16 @@ const buildFingerprint = (input: {
   dueAt: Date;
   snapshotAgreedAmount: string;
   snapshotCurrency: string;
+  settlementAgreedAmount: string;
+  settlementCurrency: string;
+  fxQuoteId: string | null;
 }): FinancialObligationGenerationFingerprint => ({
   ...buildReplayIdentity(input),
   snapshotAgreedAmount: input.snapshotAgreedAmount,
   snapshotCurrency: input.snapshotCurrency,
+  settlementAgreedAmount: input.settlementAgreedAmount,
+  settlementCurrency: input.settlementCurrency,
+  fxQuoteId: input.fxQuoteId,
 });
 
 const returnIdempotentReplay = async (
@@ -226,6 +235,19 @@ export const billingFinancialObligationService = {
             409,
             "BILLING_FINANCIAL_OBLIGATION_INCOMPATIBLE_REPLAY",
             "Ya existe una obligación para el período con condiciones distintas.",
+          );
+        }
+        const requestedSettlementCurrency = resolveRequestedSettlementCurrencyForReplay(
+          input.settlementCurrency,
+          existingByPeriod,
+        );
+        if (
+          !settlementCurrencyMatchesReplayRequest(existingByPeriod, requestedSettlementCurrency)
+        ) {
+          throw new AppError(
+            409,
+            "BILLING_FINANCIAL_OBLIGATION_INCOMPATIBLE_REPLAY",
+            "La moneda de liquidación solicitada no coincide con la obligación existente.",
           );
         }
         return returnIdempotentReplay(existingByPeriod, ownsTransaction, transaction);
@@ -423,6 +445,28 @@ export const billingFinancialObligationService = {
         );
       }
 
+      const fxQuoteReferenceAt = input.fxQuoteReferenceAt ?? periodStart;
+      let settlementSnapshot: Awaited<
+        ReturnType<typeof resolveFinancialObligationSettlementInTransaction>
+      >;
+      try {
+        settlementSnapshot = await resolveFinancialObligationSettlementInTransaction(transaction, {
+          contractAmount: commercialSnapshot.snapshotAgreedAmount,
+          contractCurrency: commercialSnapshot.snapshotCurrency,
+          settlementCurrency: input.settlementCurrency,
+          fxQuoteReferenceAt,
+        });
+      } catch (error) {
+        if (error instanceof AppError) {
+          throw error;
+        }
+        throw new AppError(
+          409,
+          "BILLING_FX_SETTLEMENT_FAILED",
+          "No se pudo resolver la liquidación de la obligación.",
+        );
+      }
+
       const fingerprint = buildFingerprint({
         companyId: input.companyId,
         billingSubscriptionId: input.billingSubscriptionId,
@@ -432,6 +476,9 @@ export const billingFinancialObligationService = {
         dueAt,
         snapshotAgreedAmount: commercialSnapshot.snapshotAgreedAmount,
         snapshotCurrency: commercialSnapshot.snapshotCurrency,
+        settlementAgreedAmount: settlementSnapshot.settlementAgreedAmount,
+        settlementCurrency: settlementSnapshot.settlementCurrency,
+        fxQuoteId: settlementSnapshot.fxQuoteId,
       });
 
       assertNoOverlappingObligations(obligationsForSubscription, periodStart, periodEnd);
@@ -447,6 +494,15 @@ export const billingFinancialObligationService = {
             contractPeriodEnd: periodEnd,
             snapshotAgreedAmount: commercialSnapshot.snapshotAgreedAmount,
             snapshotCurrency: commercialSnapshot.snapshotCurrency,
+            settlementAgreedAmount: settlementSnapshot.settlementAgreedAmount,
+            settlementCurrency: settlementSnapshot.settlementCurrency,
+            fxQuoteId: settlementSnapshot.fxQuoteId,
+            fxQuoteRate: settlementSnapshot.fxQuoteRate,
+            fxQuoteSource: settlementSnapshot.fxQuoteSource,
+            fxQuoteEffectiveAt: settlementSnapshot.fxQuoteEffectiveAt
+              ? new Date(settlementSnapshot.fxQuoteEffectiveAt)
+              : null,
+            fxRoundingPolicy: settlementSnapshot.fxRoundingPolicy,
             dueAt,
             createdByUserId: input.createdByUserId ?? null,
           },
@@ -473,6 +529,17 @@ export const billingFinancialObligationService = {
             return returnIdempotentReplay(raced, ownsTransaction, transaction);
           }
           if (raced && obligationMatchesReplayIdentity(raced, replayIdentity)) {
+            const requestedSettlementCurrency = resolveRequestedSettlementCurrencyForReplay(
+              input.settlementCurrency,
+              raced,
+            );
+            if (!settlementCurrencyMatchesReplayRequest(raced, requestedSettlementCurrency)) {
+              throw new AppError(
+                409,
+                "BILLING_FINANCIAL_OBLIGATION_INCOMPATIBLE_REPLAY",
+                "La moneda de liquidación solicitada no coincide con la obligación existente.",
+              );
+            }
             return returnIdempotentReplay(raced, ownsTransaction, transaction);
           }
           throw new AppError(

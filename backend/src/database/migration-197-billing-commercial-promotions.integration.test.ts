@@ -22,19 +22,29 @@ import { applySqlScriptInTransaction, getAppliedMigrations } from "./run-migrati
 const integrationDbEnabled = process.env.DINAMIC_TEST_SQL_ACTIVE === "true";
 const ephemeralBillingDdlAllowed = process.env.INTEGRATION_EPHEMERAL_BILLING_DDL_ALLOWED === "true";
 const MIGRATION_197 = "197_billing_commercial_promotions.sql";
+const MIGRATION_199 = "199_billing_commercial_promotion_lifecycle.sql";
 const MIGRATION_200 = "200_billing_commercial_promotion_cancellation_policy.sql";
 
-const ensureCancellationPolicyColumn = async (pool: sql.ConnectionPool): Promise<void> => {
-  const col = await pool.request().query(`
-    SELECT COL_LENGTH('dbo.billing_commercial_promotions', 'cancellation_policy_json') AS col_len;
+/** Rollback/reapply of 197 alone drops later columns while system_migrations still lists 199/200. */
+const ensurePromotionSchemaAfter197Rollback = async (pool: sql.ConnectionPool): Promise<void> => {
+  const cols = await pool.request().query(`
+    SELECT
+      COL_LENGTH('dbo.billing_commercial_promotion_adhesions', 'commitment_started_on') AS lifecycle_col,
+      COL_LENGTH('dbo.billing_commercial_promotions', 'cancellation_policy_json') AS cancellation_col;
   `);
-  if (col.recordset[0]?.col_len != null) {
-    return;
+  const row = cols.recordset[0] ?? {};
+  if (row.lifecycle_col == null) {
+    await applySqlScriptInTransaction(
+      pool,
+      readFileSync(join(migrationsDir, MIGRATION_199), "utf8"),
+    );
   }
-  await applySqlScriptInTransaction(
-    pool,
-    readFileSync(join(migrationsDir, MIGRATION_200), "utf8"),
-  );
+  if (row.cancellation_col == null) {
+    await applySqlScriptInTransaction(
+      pool,
+      readFileSync(join(migrationsDir, MIGRATION_200), "utf8"),
+    );
+  }
 };
 
 if (process.env.RUN_DB_INTEGRATION_TESTS === "true") {
@@ -129,12 +139,12 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
       SELECT OBJECT_ID(N'dbo.fn_billing_promotion_adhesion_next_status', N'FN') AS function_id
     `);
     assert.notEqual(restored.recordset[0]?.function_id, null);
-    await ensureCancellationPolicyColumn(pool);
+    await ensurePromotionSchemaAfter197Rollback(pool);
   });
 
   it("enforces acceptance, calendar, plan activity, isolation, and idempotency", async () => {
     const pool = getPool();
-    await ensureCancellationPolicyColumn(pool);
+    await ensurePromotionSchemaAfter197Rollback(pool);
     const ownerId = randomUUID();
     const outsiderId = randomUUID();
     const readerId = randomUUID();
@@ -463,7 +473,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
 
   it("blocks rollback while promotions or adhesions exist", async () => {
     const pool = getPool();
-    await ensureCancellationPolicyColumn(pool);
+    await ensurePromotionSchemaAfter197Rollback(pool);
     const actorId = randomUUID();
     const planId = randomUUID();
     const promotionId = randomUUID();

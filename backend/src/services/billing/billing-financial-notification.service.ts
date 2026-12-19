@@ -124,8 +124,8 @@ const buildEmailContext = async (
     planName: plan?.displayName ?? null,
     contractPeriodStart: parseContractInstant(obligation.contractPeriodStart),
     contractPeriodEnd: parseContractInstant(obligation.contractPeriodEnd),
-    originalAmount: obligation.snapshotAgreedAmount,
-    currency: obligation.snapshotCurrency,
+    originalAmount: obligation.settlementAgreedAmount,
+    currency: obligation.settlementCurrency,
     paidAmount:
       delivery.notificationKind === "PAYMENT_REVERSAL"
         ? null
@@ -428,7 +428,7 @@ export const billingFinancialNotificationService = {
         notificationKind: "NEW_OBLIGATION",
         billingFinancialObligationId: input.obligation.id,
         scheduledAt: now,
-        eventPendingBalance: input.obligation.snapshotAgreedAmount,
+        eventPendingBalance: input.obligation.settlementAgreedAmount,
       });
     }
     const leadDays = billingFinancialNotificationRuntime.leadDays();
@@ -462,7 +462,7 @@ export const billingFinancialNotificationService = {
       notificationKind: "PAID_CONTRACT_CONFIRMATION",
       billingFinancialObligationId: input.obligation.id,
       scheduledAt: input.scheduledAt ?? new Date(),
-      eventPendingBalance: input.obligation.snapshotAgreedAmount,
+      eventPendingBalance: input.obligation.settlementAgreedAmount,
     });
     await this.enqueueObligationLifecycleInTransaction(transaction, {
       obligation: input.obligation,

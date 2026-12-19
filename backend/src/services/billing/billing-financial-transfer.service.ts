@@ -169,7 +169,8 @@ export const billingFinancialTransferService = {
             return { kind: "replay" as const, movement: existing, obligation };
           }
 
-          if (obligation.snapshotCurrency.trim().toUpperCase() !== currency) {
+          const obligationCurrency = obligation.settlementCurrency.trim().toUpperCase();
+          if (obligationCurrency !== currency) {
             throw new AppError(
               409,
               "BILLING_FINANCIAL_CURRENCY_MISMATCH",

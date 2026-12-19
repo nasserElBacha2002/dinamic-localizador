@@ -5,6 +5,10 @@ import type {
 } from "../../types/billing-financial-transfer-movement";
 import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
 import {
+  resolveObligationExigibleAmount,
+  resolveObligationExigibleCurrency,
+} from "./billing-financial-obligation-exigible";
+import {
   compareFinancialAggregateScaled,
   formatFinancialAggregateScaled,
   scaledPersistedMovementAmount,
@@ -93,7 +97,7 @@ export const deriveBillingFinancialObligationBalance = (input: {
   movements: BillingFinancialTransferMovement[];
   referenceNow: Date;
 }): BillingFinancialObligationBalance => {
-  const originalAmount = quantizeToSqlDecimal18_6(input.obligation.snapshotAgreedAmount);
+  const originalAmount = resolveObligationExigibleAmount(input.obligation);
   const originalScaled = toScaledPersistedDecimal18_6(originalAmount);
   const totals = aggregateMovementTotals(input.movements);
   assertNetPaidDoesNotExceedObligation(totals.netPaidAmount, originalAmount);
@@ -111,7 +115,7 @@ export const deriveBillingFinancialObligationBalance = (input: {
 
   return {
     obligationId: input.obligation.id,
-    currency: input.obligation.snapshotCurrency.trim().toUpperCase(),
+    currency: resolveObligationExigibleCurrency(input.obligation),
     originalAmount,
     totalPayments: totals.totalPayments,
     totalReversals: totals.totalReversals,

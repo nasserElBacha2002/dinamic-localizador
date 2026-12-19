@@ -2,10 +2,12 @@ import sql from "mssql";
 import { randomUUID } from "node:crypto";
 import { getPool } from "../../database/connection";
 import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
+import type { BillingFxRoundingPolicy } from "../../constants/billing-fx";
 import {
   parseSqlServerDecimal18_6,
   quantizeToSqlDecimal18_6,
 } from "../../utils/billing/commercial-benefit-decimal";
+import { parseSqlServerFxRate } from "../../utils/billing/billing-fx-decimal";
 
 const OBLIGATION_SELECT = `
   SELECT
@@ -17,6 +19,13 @@ const OBLIGATION_SELECT = `
     contract_period_end,
     CONVERT(VARCHAR(40), snapshot_agreed_amount) AS snapshot_agreed_amount,
     snapshot_currency,
+    CONVERT(VARCHAR(40), settlement_agreed_amount) AS settlement_agreed_amount,
+    settlement_currency,
+    fx_quote_id,
+    CONVERT(VARCHAR(40), fx_quote_rate) AS fx_quote_rate,
+    fx_quote_source,
+    fx_quote_effective_at,
+    fx_rounding_policy,
     due_at,
     created_by_user_id,
     created_at
@@ -34,6 +43,28 @@ const mapRow = (row: Record<string, unknown>): BillingFinancialObligation => ({
   contractPeriodEnd: toIso(row.contract_period_end as Date | string),
   snapshotAgreedAmount: parseSqlServerDecimal18_6(row.snapshot_agreed_amount),
   snapshotCurrency: String(row.snapshot_currency),
+  settlementAgreedAmount: parseSqlServerDecimal18_6(
+    row.settlement_agreed_amount ?? row.snapshot_agreed_amount,
+  ),
+  settlementCurrency: String(row.settlement_currency ?? row.snapshot_currency),
+  fxQuoteId:
+    row.fx_quote_id == null || row.fx_quote_id === undefined ? null : String(row.fx_quote_id),
+  fxQuoteRate:
+    row.fx_quote_rate == null || row.fx_quote_rate === undefined
+      ? null
+      : parseSqlServerFxRate(row.fx_quote_rate),
+  fxQuoteSource:
+    row.fx_quote_source == null || row.fx_quote_source === undefined
+      ? null
+      : String(row.fx_quote_source),
+  fxQuoteEffectiveAt:
+    row.fx_quote_effective_at == null || row.fx_quote_effective_at === undefined
+      ? null
+      : toIso(row.fx_quote_effective_at as Date | string),
+  fxRoundingPolicy:
+    row.fx_rounding_policy == null || row.fx_rounding_policy === undefined
+      ? null
+      : (String(row.fx_rounding_policy) as BillingFxRoundingPolicy),
   dueAt: toIso(row.due_at as Date | string),
   createdByUserId:
     row.created_by_user_id == null || row.created_by_user_id === undefined
@@ -351,12 +382,25 @@ export const billingFinancialObligationRepository = {
       contractPeriodEnd: Date;
       snapshotAgreedAmount: string;
       snapshotCurrency: string;
+      settlementAgreedAmount?: string;
+      settlementCurrency?: string;
+      fxQuoteId?: string | null;
+      fxQuoteRate?: string | null;
+      fxQuoteSource?: string | null;
+      fxQuoteEffectiveAt?: Date | null;
+      fxRoundingPolicy?: string | null;
       dueAt: Date;
       createdByUserId?: string | null;
     },
   ): Promise<BillingFinancialObligation> {
     const id = randomUUID();
     const snapshotAmount = quantizeToSqlDecimal18_6(input.snapshotAgreedAmount);
+    const settlementAmount = quantizeToSqlDecimal18_6(
+      input.settlementAgreedAmount ?? input.snapshotAgreedAmount,
+    );
+    const settlementCurrency = (input.settlementCurrency ?? input.snapshotCurrency)
+      .trim()
+      .toUpperCase();
     const result = await new sql.Request(transaction)
       .input("id", sql.UniqueIdentifier, id)
       .input("companyId", sql.UniqueIdentifier, input.companyId)
@@ -366,6 +410,13 @@ export const billingFinancialObligationRepository = {
       .input("contractPeriodEnd", sql.DateTime2, input.contractPeriodEnd)
       .input("snapshotAgreedAmountText", sql.NVarChar(40), snapshotAmount)
       .input("snapshotCurrency", sql.Char(3), input.snapshotCurrency)
+      .input("settlementAgreedAmountText", sql.NVarChar(40), settlementAmount)
+      .input("settlementCurrency", sql.Char(3), settlementCurrency)
+      .input("fxQuoteId", sql.UniqueIdentifier, input.fxQuoteId ?? null)
+      .input("fxQuoteRateText", sql.NVarChar(40), input.fxQuoteRate ?? null)
+      .input("fxQuoteSource", sql.NVarChar(64), input.fxQuoteSource ?? null)
+      .input("fxQuoteEffectiveAt", sql.DateTime2, input.fxQuoteEffectiveAt ?? null)
+      .input("fxRoundingPolicy", sql.NVarChar(40), input.fxRoundingPolicy ?? null)
       .input("dueAt", sql.DateTime2, input.dueAt)
       .input("createdByUserId", sql.UniqueIdentifier, input.createdByUserId ?? null)
       .query(`
@@ -378,6 +429,13 @@ export const billingFinancialObligationRepository = {
           contract_period_end DATETIME2 NOT NULL,
           snapshot_agreed_amount DECIMAL(18, 6) NOT NULL,
           snapshot_currency CHAR(3) NOT NULL,
+          settlement_agreed_amount DECIMAL(18, 6) NOT NULL,
+          settlement_currency CHAR(3) NOT NULL,
+          fx_quote_id UNIQUEIDENTIFIER NULL,
+          fx_quote_rate DECIMAL(18, 8) NULL,
+          fx_quote_source NVARCHAR(64) NULL,
+          fx_quote_effective_at DATETIME2 NULL,
+          fx_rounding_policy NVARCHAR(40) NULL,
           due_at DATETIME2 NOT NULL,
           created_by_user_id UNIQUEIDENTIFIER NULL,
           created_at DATETIME2 NOT NULL
@@ -392,6 +450,13 @@ export const billingFinancialObligationRepository = {
           contract_period_end,
           snapshot_agreed_amount,
           snapshot_currency,
+          settlement_agreed_amount,
+          settlement_currency,
+          fx_quote_id,
+          fx_quote_rate,
+          fx_quote_source,
+          fx_quote_effective_at,
+          fx_rounding_policy,
           due_at,
           created_by_user_id
         )
@@ -404,6 +469,13 @@ export const billingFinancialObligationRepository = {
           INSERTED.contract_period_end,
           INSERTED.snapshot_agreed_amount,
           INSERTED.snapshot_currency,
+          INSERTED.settlement_agreed_amount,
+          INSERTED.settlement_currency,
+          INSERTED.fx_quote_id,
+          INSERTED.fx_quote_rate,
+          INSERTED.fx_quote_source,
+          INSERTED.fx_quote_effective_at,
+          INSERTED.fx_rounding_policy,
           INSERTED.due_at,
           INSERTED.created_by_user_id,
           INSERTED.created_at
@@ -417,6 +489,13 @@ export const billingFinancialObligationRepository = {
           @contractPeriodEnd,
           CAST(@snapshotAgreedAmountText AS DECIMAL(18, 6)),
           @snapshotCurrency,
+          CAST(@settlementAgreedAmountText AS DECIMAL(18, 6)),
+          @settlementCurrency,
+          @fxQuoteId,
+          CASE WHEN @fxQuoteRateText IS NULL THEN NULL ELSE CAST(@fxQuoteRateText AS DECIMAL(18, 8)) END,
+          @fxQuoteSource,
+          @fxQuoteEffectiveAt,
+          @fxRoundingPolicy,
           @dueAt,
           @createdByUserId
         );
@@ -430,6 +509,13 @@ export const billingFinancialObligationRepository = {
           contract_period_end,
           CONVERT(VARCHAR(40), snapshot_agreed_amount) AS snapshot_agreed_amount,
           snapshot_currency,
+          CONVERT(VARCHAR(40), settlement_agreed_amount) AS settlement_agreed_amount,
+          settlement_currency,
+          fx_quote_id,
+          CONVERT(VARCHAR(40), fx_quote_rate) AS fx_quote_rate,
+          fx_quote_source,
+          fx_quote_effective_at,
+          fx_rounding_policy,
           due_at,
           created_by_user_id,
           created_at

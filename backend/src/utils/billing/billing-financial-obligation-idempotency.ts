@@ -1,5 +1,6 @@
 import type { BillingFinancialObligation } from "../../types/billing-financial-obligation";
 import { decimal18_6Equal } from "./commercial-benefit-decimal";
+import { fxRateEqual } from "./billing-fx-decimal";
 
 const toInstantMs = (value: Date | string): number =>
   new Date(value instanceof Date ? value.toISOString() : value).getTime();
@@ -18,6 +19,9 @@ export type FinancialObligationReplayIdentity = {
 export type FinancialObligationGenerationFingerprint = FinancialObligationReplayIdentity & {
   snapshotAgreedAmount: string;
   snapshotCurrency: string;
+  settlementAgreedAmount: string;
+  settlementCurrency: string;
+  fxQuoteId: string | null;
 };
 
 export const obligationMatchesReplayIdentity = (
@@ -67,5 +71,32 @@ export const obligationMatchesFingerprint = (
   ) {
     return false;
   }
+  if (!decimal18_6Equal(obligation.settlementAgreedAmount, fingerprint.settlementAgreedAmount)) {
+    return false;
+  }
+  if (
+    obligation.settlementCurrency.trim().toUpperCase() !==
+    fingerprint.settlementCurrency.trim().toUpperCase()
+  ) {
+    return false;
+  }
+  const obligationFxId = obligation.fxQuoteId?.trim().toUpperCase() ?? null;
+  const fingerprintFxId = fingerprint.fxQuoteId?.trim().toUpperCase() ?? null;
+  if (obligationFxId !== fingerprintFxId) {
+    return false;
+  }
   return true;
+};
+
+export const obligationFxQuoteRateMatches = (
+  obligation: BillingFinancialObligation,
+  fingerprintRate: string | null,
+): boolean => {
+  if (fingerprintRate == null) {
+    return obligation.fxQuoteRate == null;
+  }
+  if (obligation.fxQuoteRate == null) {
+    return false;
+  }
+  return fxRateEqual(obligation.fxQuoteRate, fingerprintRate);
 };

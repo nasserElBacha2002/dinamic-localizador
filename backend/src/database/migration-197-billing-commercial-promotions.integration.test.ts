@@ -22,6 +22,20 @@ import { applySqlScriptInTransaction, getAppliedMigrations } from "./run-migrati
 const integrationDbEnabled = process.env.DINAMIC_TEST_SQL_ACTIVE === "true";
 const ephemeralBillingDdlAllowed = process.env.INTEGRATION_EPHEMERAL_BILLING_DDL_ALLOWED === "true";
 const MIGRATION_197 = "197_billing_commercial_promotions.sql";
+const MIGRATION_200 = "200_billing_commercial_promotion_cancellation_policy.sql";
+
+const ensureCancellationPolicyColumn = async (pool: sql.ConnectionPool): Promise<void> => {
+  const col = await pool.request().query(`
+    SELECT COL_LENGTH('dbo.billing_commercial_promotions', 'cancellation_policy_json') AS col_len;
+  `);
+  if (col.recordset[0]?.col_len != null) {
+    return;
+  }
+  await applySqlScriptInTransaction(
+    pool,
+    readFileSync(join(migrationsDir, MIGRATION_200), "utf8"),
+  );
+};
 
 if (process.env.RUN_DB_INTEGRATION_TESTS === "true") {
   if (!integrationDbEnabled) {
@@ -115,10 +129,12 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
       SELECT OBJECT_ID(N'dbo.fn_billing_promotion_adhesion_next_status', N'FN') AS function_id
     `);
     assert.notEqual(restored.recordset[0]?.function_id, null);
+    await ensureCancellationPolicyColumn(pool);
   });
 
   it("enforces acceptance, calendar, plan activity, isolation, and idempotency", async () => {
     const pool = getPool();
+    await ensureCancellationPolicyColumn(pool);
     const ownerId = randomUUID();
     const outsiderId = randomUUID();
     const readerId = randomUUID();
@@ -446,10 +462,62 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
   });
 
   it("blocks rollback while promotions or adhesions exist", async () => {
+    const pool = getPool();
+    await ensureCancellationPolicyColumn(pool);
+    const actorId = randomUUID();
+    const planId = randomUUID();
+    const promotionId = randomUUID();
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase();
+    await pool
+      .request()
+      .input("actorId", sql.UniqueIdentifier, actorId)
+      .input("planId", sql.UniqueIdentifier, planId)
+      .input("promotionId", sql.UniqueIdentifier, promotionId)
+      .input("planCode", sql.NVarChar(40), `RB197_${suffix}`)
+      .input("promotionCode", sql.NVarChar(40), `RB197P_${suffix}`)
+      .query(`
+        INSERT INTO dbo.users (id, name, email, password_hash, role, active)
+        VALUES (
+          @actorId,
+          N'Rollback guard',
+          CONCAT(N'rb197-', CONVERT(nvarchar(36), @actorId), N'@test.local'),
+          N'x',
+          N'ADMIN',
+          1
+        );
+        INSERT INTO dbo.billing_plans (id, plan_code, display_name, is_active)
+        VALUES (@planId, @planCode, N'Rollback guard plan', 1);
+        INSERT INTO dbo.billing_commercial_promotions (
+          id,
+          promotion_code,
+          display_name,
+          status,
+          billing_plan_id,
+          reference_currency,
+          reference_monthly_amount,
+          terms_version,
+          created_by_user_id,
+          created_at,
+          updated_at
+        )
+        VALUES (
+          @promotionId,
+          @promotionCode,
+          N'Rollback guard promo',
+          N'DRAFT',
+          @planId,
+          N'USD',
+          300,
+          N'rb197-v1',
+          @actorId,
+          SYSUTCDATETIME(),
+          SYSUTCDATETIME()
+        );
+      `);
     await assert.rejects(
       () =>
         applySqlScriptInTransaction(
-          getPool(),
+          pool,
           readFileSync(join(migrationsDir, "rollback", "197_billing_commercial_promotions_rollback.sql"), "utf8"),
         ),
       (error: unknown) => {
@@ -459,7 +527,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
         return number === 50197 || message.includes("contain data");
       },
     );
-    const table = await getPool().request().query(`
+    const table = await pool.request().query(`
       SELECT OBJECT_ID(N'dbo.billing_commercial_promotions', N'U') AS table_id
     `);
     assert.notEqual(table.recordset[0]?.table_id, null);

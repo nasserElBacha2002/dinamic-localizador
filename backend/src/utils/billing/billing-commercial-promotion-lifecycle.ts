@@ -19,8 +19,18 @@ import type {
   PromotionLifecyclePlannedTransition,
   PromotionLifecycleReconciliationPlan,
 } from "../../types/billing-commercial-promotion-lifecycle";
-import { resolvePromotionStage } from "./billing-commercial-promotion-calendar";
-import { commercialStatusSequence } from "./billing-commercial-promotion-policy";
+import {
+  addCalendarMonths,
+  calendarDateInTimeZone,
+  countContractualPeriodsInStage,
+  resolvePromotionStage,
+} from "./billing-commercial-promotion-calendar";
+import {
+  acceptanceGateResumeStatus,
+  acceptanceRequiredBeforeCommercialStatus,
+  commercialStatusSequence,
+  hasValidContractualAcceptance,
+} from "./billing-commercial-promotion-policy";
 
 const terminal = new Set<BillingCommercialPromotionAdhesionStatus>(["CANCELLED", "COMPLETED"]);
 
@@ -40,39 +50,46 @@ const nextCommercial = (
   return sequence[index + 1] ?? null;
 };
 
-export const hasValidContractualAcceptance = (input: {
-  acceptance: { termsVersion: string; conditionsDigest: string } | null;
-  adhesionTermsVersion: string;
-  adhesionConditionsDigest: string;
-}): boolean =>
-  Boolean(
-    input.acceptance &&
-      input.acceptance.termsVersion.trim() === input.adhesionTermsVersion.trim() &&
-      input.acceptance.conditionsDigest.trim().toLowerCase() ===
-        input.adhesionConditionsDigest.trim().toLowerCase(),
-  );
-
-export const acceptanceRequiredBeforeCommercialStatus = (
-  stages: readonly BillingCommercialPromotionCalendarStage[],
-  target: BillingCommercialPromotionCommercialStatus,
-): boolean => {
-  const stage = [...stages]
-    .sort((left, right) => left.stageOrder - right.stageOrder)
-    .find((row) => stageKindToCommercialStatus(row.stageKind) === target);
-  if (!stage) {
-    return target === "PAID_COMMITMENT";
-  }
-  return stage.contractualCommitment || stage.stageKind === "PAID_COMMITMENT";
-};
+export {
+  acceptanceRequiredBeforeCommercialStatus,
+  hasValidContractualAcceptance,
+} from "./billing-commercial-promotion-policy";
 
 export const firstCommitmentStageStartOn = (
   stages: readonly BillingCommercialPromotionCalendarStage[],
 ): string | null => {
   const stage = [...stages]
     .sort((left, right) => left.stageOrder - right.stageOrder)
-    .find((row) => row.contractualCommitment || row.stageKind === "PAID_COMMITMENT");
+    .find((row) => row.contractualCommitment);
   return stage?.startsOn ?? null;
 };
+
+/** Effective commitment start: never before acceptance; on-time acceptance keeps the planned start. */
+export const resolveEffectiveCommitmentStartedOn = (input: {
+  plannedCommitmentStartOn: string;
+  acceptedAt: Date;
+  timeZone: string;
+}): string => {
+  const acceptanceOn = calendarDateInTimeZone(input.acceptedAt, input.timeZone);
+  return acceptanceOn > input.plannedCommitmentStartOn
+    ? acceptanceOn
+    : input.plannedCommitmentStartOn;
+};
+
+export const resolvePostAcceptanceTransitionTarget = (
+  resume: BillingCommercialPromotionAdhesionStatus,
+  sequence: readonly BillingCommercialPromotionCommercialStatus[],
+): BillingCommercialPromotionAdhesionStatus => {
+  if (resume === "PENDING") {
+    return sequence[0] ?? "PENDING";
+  }
+  return resume;
+};
+
+const commitmentEffectiveOnCalendar = (
+  commitmentStartedOn: string | null,
+  calendarDate: string,
+): boolean => Boolean(commitmentStartedOn && calendarDate >= commitmentStartedOn);
 
 export const resolveIdealAdhesionStatus = (input: {
   calendar: BillingCommercialPromotionCalendar;
@@ -95,25 +112,95 @@ export const classifyCancellationPhase = (input: {
   status: BillingCommercialPromotionAdhesionStatus;
   calendarDate: string;
   calendar: BillingCommercialPromotionCalendar;
+  acceptance: { termsVersion: string; conditionsDigest: string; acceptedAt?: Date } | null;
+  adhesionTermsVersion: string;
+  adhesionConditionsDigest: string;
+  commitmentStartedOn: string | null;
+  referenceNow?: Date;
 }): PromotionCancellationPhase => {
   if (input.calendarDate >= input.calendar.calendarEndsOn) {
     return "AFTER_CALENDAR_END";
   }
+
+  const acceptanceOk = hasValidContractualAcceptance({
+    acceptance: input.acceptance,
+    adhesionTermsVersion: input.adhesionTermsVersion,
+    adhesionConditionsDigest: input.adhesionConditionsDigest,
+    referenceNow: input.referenceNow,
+  });
+
   if (
     input.status === "PENDING" ||
     input.status === "AWAITING_ACCEPTANCE" ||
     input.status === "COMPLETED" ||
     input.status === "CANCELLED"
   ) {
+    if (!acceptanceOk && !input.commitmentStartedOn) {
+      return "PENDING_OR_NON_COMMERCIAL";
+    }
+  }
+
+  const resolution = resolvePromotionStage({
+    calendar: input.calendar,
+    calendarDate: input.calendarDate,
+  });
+
+  if (resolution.position === "BEFORE_START") {
     return "PENDING_OR_NON_COMMERCIAL";
   }
-  if (input.status === "TRIAL") {
+
+  if (resolution.position === "IN_STAGE" && resolution.stage) {
+    const commercial = stageKindToCommercialStatus(resolution.stage.stageKind);
+    if (commercial === "PAID_COMMITMENT") {
+      if (acceptanceOk && input.commitmentStartedOn) {
+        return "PAID_COMMITMENT";
+      }
+      return "PENDING_OR_NON_COMMERCIAL";
+    }
+    if (commercial === "BONIFIED") {
+      if (
+        acceptanceOk &&
+        commitmentEffectiveOnCalendar(input.commitmentStartedOn, input.calendarDate)
+      ) {
+        return "BONIFIED";
+      }
+      return input.status === "TRIAL" || resolution.stage.stageKind === "TRIAL_NO_COMMITMENT"
+        ? "TRIAL_NO_COMMITMENT"
+        : "PENDING_OR_NON_COMMERCIAL";
+    }
     return "TRIAL_NO_COMMITMENT";
   }
-  if (input.status === "BONIFIED") {
+
+  if (input.status === "TRIAL" && acceptanceOk) {
+    const ideal = resolveIdealAdhesionStatus({
+      calendar: input.calendar,
+      calendarDate: input.calendarDate,
+    });
+    if (ideal === "BONIFIED" || ideal === "PAID_COMMITMENT") {
+      return ideal === "PAID_COMMITMENT" && input.commitmentStartedOn
+        ? "PAID_COMMITMENT"
+        : "BONIFIED";
+    }
+  }
+
+  if (!acceptanceOk && !input.commitmentStartedOn) {
+    if (input.status === "TRIAL") {
+      return "TRIAL_NO_COMMITMENT";
+    }
+    return "PENDING_OR_NON_COMMERCIAL";
+  }
+
+  if (
+    input.status === "BONIFIED" &&
+    acceptanceOk &&
+    commitmentEffectiveOnCalendar(input.commitmentStartedOn, input.calendarDate)
+  ) {
     return "BONIFIED";
   }
-  return "PAID_COMMITMENT";
+  if (input.status === "PAID_COMMITMENT" && acceptanceOk) {
+    return "PAID_COMMITMENT";
+  }
+  return "PENDING_OR_NON_COMMERCIAL";
 };
 
 const commercialStatusFromAdhesion = (
@@ -125,15 +212,24 @@ const commercialStatusFromAdhesion = (
   return null;
 };
 
+const planAcceptanceGate = (
+  from: BillingCommercialPromotionAdhesionStatus,
+): PromotionLifecyclePlannedTransition => ({
+  from,
+  to: "AWAITING_ACCEPTANCE",
+  acceptanceResumeStatus: acceptanceGateResumeStatus(from),
+});
+
 export const planAdhesionLifecycleReconciliation = (input: {
   currentStatus: BillingCommercialPromotionAdhesionStatus;
   acceptanceResumeStatus: BillingCommercialPromotionAdhesionStatus | null;
   stages: readonly BillingCommercialPromotionCalendarStage[];
   calendar: BillingCommercialPromotionCalendar;
   calendarDate: string;
-  acceptance: { termsVersion: string; conditionsDigest: string } | null;
+  acceptance: { termsVersion: string; conditionsDigest: string; acceptedAt?: Date } | null;
   adhesionTermsVersion: string;
   adhesionConditionsDigest: string;
+  referenceNow?: Date;
 }): PromotionLifecycleReconciliationPlan => {
   const sequence = commercialStatusSequence(input.stages);
   const ideal = resolveIdealAdhesionStatus({
@@ -145,6 +241,7 @@ export const planAdhesionLifecycleReconciliation = (input: {
     acceptance: input.acceptance,
     adhesionTermsVersion: input.adhesionTermsVersion,
     adhesionConditionsDigest: input.adhesionConditionsDigest,
+    referenceNow: input.referenceNow,
   });
 
   const transitions: PromotionLifecyclePlannedTransition[] = [];
@@ -164,12 +261,13 @@ export const planAdhesionLifecycleReconciliation = (input: {
       if (!acceptanceOk || !resume) {
         break;
       }
+      const afterAcceptance = resolvePostAcceptanceTransitionTarget(resume, sequence);
       transitions.push({
         from: status,
-        to: resume,
+        to: afterAcceptance,
         acceptanceResumeStatus: null,
       });
-      status = resume;
+      status = afterAcceptance;
       resume = null;
       continue;
     }
@@ -184,13 +282,9 @@ export const planAdhesionLifecycleReconciliation = (input: {
       if (status === "PENDING") {
         const first = sequence[0];
         if (acceptanceRequiredBeforeCommercialStatus(input.stages, first) && !acceptanceOk) {
-          transitions.push({
-            from: status,
-            to: "AWAITING_ACCEPTANCE",
-            acceptanceResumeStatus: first,
-          });
+          resume = acceptanceGateResumeStatus(status);
+          transitions.push(planAcceptanceGate(status));
           status = "AWAITING_ACCEPTANCE";
-          resume = first;
           break;
         }
         transitions.push({ from: status, to: first, acceptanceResumeStatus: null });
@@ -203,13 +297,9 @@ export const planAdhesionLifecycleReconciliation = (input: {
           break;
         }
         if (acceptanceRequiredBeforeCommercialStatus(input.stages, upcoming) && !acceptanceOk) {
-          transitions.push({
-            from: status,
-            to: "AWAITING_ACCEPTANCE",
-            acceptanceResumeStatus: upcoming,
-          });
+          resume = acceptanceGateResumeStatus(status);
+          transitions.push(planAcceptanceGate(status));
           status = "AWAITING_ACCEPTANCE";
-          resume = upcoming;
           break;
         }
         transitions.push({ from: status, to: upcoming, acceptanceResumeStatus: null });
@@ -233,11 +323,7 @@ export const planAdhesionLifecycleReconciliation = (input: {
         break;
       }
       if (acceptanceRequiredBeforeCommercialStatus(input.stages, first) && !acceptanceOk) {
-        transitions.push({
-          from: status,
-          to: "AWAITING_ACCEPTANCE",
-          acceptanceResumeStatus: first,
-        });
+        transitions.push(planAcceptanceGate(status));
         break;
       }
       transitions.push({ from: status, to: first, acceptanceResumeStatus: null });
@@ -264,11 +350,7 @@ export const planAdhesionLifecycleReconciliation = (input: {
       break;
     }
     if (acceptanceRequiredBeforeCommercialStatus(input.stages, upcoming) && !acceptanceOk) {
-      transitions.push({
-        from: status,
-        to: "AWAITING_ACCEPTANCE",
-        acceptanceResumeStatus: upcoming,
-      });
+      transitions.push(planAcceptanceGate(status));
       break;
     }
     transitions.push({ from: status, to: upcoming, acceptanceResumeStatus: null });
@@ -288,32 +370,34 @@ export const planAdhesionLifecycleReconciliation = (input: {
 export const countPaidMonthsInCalendar = (input: {
   conditions: BillingCommercialPromotionConditionsSnapshot;
   calendarDate: string;
+  commitmentStartedOn?: string | null;
 }): { completedPaidMonths: number; remainingPaidMonths: number; consumedBonifiedMonths: number } => {
-  const paidStage = input.conditions.calendar.stages.find(
-    (stage) => stage.stageKind === "PAID_COMMITMENT",
-  );
-  const bonifiedStage = input.conditions.calendar.stages.find((stage) => stage.stageKind === "BONIFIED");
-  let consumedBonifiedMonths = 0;
-  if (bonifiedStage && input.calendarDate >= bonifiedStage.startsOn) {
-    if (input.calendarDate >= bonifiedStage.endsOn) {
-      consumedBonifiedMonths = bonifiedStage.periodCount;
-    } else {
-      consumedBonifiedMonths = 1;
-    }
-  }
+  const calendar = input.conditions.calendar;
+  const date = input.calendarDate;
+  const commitmentStartedOn = input.commitmentStartedOn ?? null;
   let completedPaidMonths = 0;
-  let remainingPaidMonths = paidStage?.periodCount ?? 0;
-  if (paidStage) {
-    if (input.calendarDate < paidStage.startsOn) {
-      completedPaidMonths = 0;
-      remainingPaidMonths = paidStage.periodCount;
-    } else if (input.calendarDate >= paidStage.endsOn) {
-      completedPaidMonths = paidStage.periodCount;
-      remainingPaidMonths = 0;
-    } else {
-      completedPaidMonths = 1;
-      remainingPaidMonths = Math.max(paidStage.periodCount - completedPaidMonths, 0);
+  let remainingPaidMonths = 0;
+  let consumedBonifiedMonths = 0;
+
+  for (const stage of calendar.stages) {
+    const counts = countContractualPeriodsInStage(stage, date);
+    if (stage.stageKind === "PAID_COMMITMENT") {
+      completedPaidMonths += counts.completed;
+      remainingPaidMonths += counts.remaining;
+    }
+    if (stage.stageKind === "BONIFIED" && commitmentStartedOn) {
+      for (let index = 0; index < stage.periodCount; index += 1) {
+        const periodStart = addCalendarMonths(stage.startsOn, index);
+        const periodEnd = addCalendarMonths(stage.startsOn, index + 1);
+        if (date < periodEnd) {
+          break;
+        }
+        if (commitmentStartedOn <= periodStart) {
+          consumedBonifiedMonths += 1;
+        }
+      }
     }
   }
+
   return { completedPaidMonths, remainingPaidMonths, consumedBonifiedMonths };
 };

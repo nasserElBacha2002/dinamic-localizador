@@ -33,6 +33,9 @@ const mapPromotion = (row: Record<string, unknown>): BillingCommercialPromotionR
   referenceCurrency: String(row.reference_currency),
   referenceMonthlyAmount: parseSqlServerDecimal18_6(row.reference_monthly_amount),
   termsVersion: String(row.terms_version),
+  cancellationPolicyJson: row.cancellation_policy_json
+    ? String(row.cancellation_policy_json)
+    : null,
   createdByUserId: String(row.created_by_user_id).toLowerCase(),
   createdAt: requiredIso(row.created_at as Date | string),
   updatedAt: requiredIso(row.updated_at as Date | string),
@@ -68,6 +71,7 @@ const PROMOTION_COLUMNS = `
   CONVERT(varchar(40), p.reference_monthly_amount) AS reference_monthly_amount,
   p.reference_currency,
   p.terms_version,
+  p.cancellation_policy_json,
   p.created_by_user_id,
   p.created_at,
   p.updated_at
@@ -82,7 +86,7 @@ export const billingCommercialPromotionRepository = {
   async userExists(userId: string, transaction?: sql.Transaction | null): Promise<boolean> {
     const result = await requestFor(transaction)
       .input("userId", sql.UniqueIdentifier, userId)
-      .query(`SELECT TOP 1 id FROM dbo.users WHERE id = @userId`);
+      .query(`SELECT TOP 1 id FROM dbo.users WHERE id = @userId AND active = 1`);
     return Boolean(result.recordset[0]);
   },
 
@@ -174,6 +178,7 @@ export const billingCommercialPromotionRepository = {
       referenceCurrency: string;
       referenceMonthlyAmount: string;
       termsVersion: string;
+      cancellationPolicyJson: string | null;
       createdByUserId: string;
       occurredAt: Date;
     },
@@ -189,6 +194,7 @@ export const billingCommercialPromotionRepository = {
       .input("currency", sql.Char(3), input.referenceCurrency)
       .input("amount", sql.NVarChar(40), input.referenceMonthlyAmount)
       .input("termsVersion", sql.NVarChar(40), input.termsVersion)
+      .input("cancellationPolicyJson", sql.NVarChar(2000), input.cancellationPolicyJson)
       .input("actorId", sql.UniqueIdentifier, input.createdByUserId)
       .input("occurredAt", sql.DateTime2, input.occurredAt)
       .query(`
@@ -196,12 +202,14 @@ export const billingCommercialPromotionRepository = {
           id, promotion_code, display_name, description, status,
           adhesion_opens_at, adhesion_closes_at, billing_plan_id,
           reference_currency, reference_monthly_amount, terms_version,
+          cancellation_policy_json,
           created_by_user_id, created_at, updated_at
         )
         VALUES (
           @id, @promotionCode, @displayName, @description, N'DRAFT',
           @opensAt, @closesAt, @planId,
           @currency, CAST(@amount AS DECIMAL(18, 6)), @termsVersion,
+          @cancellationPolicyJson,
           @actorId, @occurredAt, @occurredAt
         )
       `);
@@ -246,6 +254,7 @@ export const billingCommercialPromotionRepository = {
       referenceCurrency: string;
       referenceMonthlyAmount: string;
       termsVersion: string;
+      cancellationPolicyJson: string | null;
       updatedAt: Date;
     },
   ): Promise<boolean> {
@@ -259,6 +268,7 @@ export const billingCommercialPromotionRepository = {
       .input("currency", sql.Char(3), input.referenceCurrency)
       .input("amount", sql.NVarChar(40), input.referenceMonthlyAmount)
       .input("termsVersion", sql.NVarChar(40), input.termsVersion)
+      .input("cancellationPolicyJson", sql.NVarChar(2000), input.cancellationPolicyJson)
       .input("updatedAt", sql.DateTime2, input.updatedAt)
       .query(`
         UPDATE dbo.billing_commercial_promotions
@@ -270,6 +280,7 @@ export const billingCommercialPromotionRepository = {
             reference_currency = @currency,
             reference_monthly_amount = CAST(@amount AS DECIMAL(18, 6)),
             terms_version = @termsVersion,
+            cancellation_policy_json = @cancellationPolicyJson,
             updated_at = @updatedAt
         WHERE id = @id
           AND status = N'DRAFT'

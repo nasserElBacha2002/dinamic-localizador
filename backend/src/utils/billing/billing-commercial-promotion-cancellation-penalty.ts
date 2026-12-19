@@ -1,7 +1,6 @@
 /**
  * DIN-642 Fase 3 — configurable early-cancellation penalty preview (no financial issuance).
  */
-import { AppError } from "../../errors/app-error";
 import type { BillingCommercialPromotionConditionsSnapshot } from "../../types/billing-commercial-promotion";
 import type {
   PromotionCancellationPenaltyAssessment,
@@ -10,65 +9,44 @@ import type {
   PromotionCancellationPolicyKind,
 } from "../../types/billing-commercial-promotion-lifecycle";
 import {
+  applyPercentOfAmount,
   compareDecimal18_6,
-  decimal18_6Equal,
+  multiplyDecimal18_6ByInt,
   quantizeToSqlDecimal18_6,
 } from "./commercial-benefit-decimal";
 import { countPaidMonthsInCalendar } from "./billing-commercial-promotion-lifecycle";
+import { normalizeCancellationPolicySnapshot } from "./billing-commercial-promotion-policy";
 
 export const resolveCancellationPolicyFromSnapshot = (
   conditions: BillingCommercialPromotionConditionsSnapshot,
 ): PromotionCancellationPolicyDefinition => {
-  const raw = (conditions as { cancellationPolicy?: unknown }).cancellationPolicy;
-  if (!raw || typeof raw !== "object") {
+  if (!conditions.cancellationPolicy) {
     return { kind: "UNDEFINED" };
   }
-  const kind = String((raw as { kind?: string }).kind ?? "").toUpperCase();
-  switch (kind as PromotionCancellationPolicyKind) {
-    case "NONE":
-      return { kind: "NONE" };
-    case "RECOVER_BONIFIED":
-      return { kind: "RECOVER_BONIFIED" };
-    case "FIXED_MONTHS": {
-      const months = Number((raw as { months?: number }).months);
-      if (!Number.isInteger(months) || months < 1) {
-        throw new AppError(
-          400,
-          "BILLING_PROMOTION_CANCELLATION_POLICY_INVALID",
-          "La política de penalidad por meses fijos es inválida.",
-        );
-      }
-      return { kind: "FIXED_MONTHS", months };
-    }
-    case "PERCENT_REMAINING": {
-      const percent = String((raw as { percent?: string }).percent ?? "").trim();
-      if (!percent || compareDecimal18_6(percent, "0") <= 0 || compareDecimal18_6(percent, "100") > 0) {
-        throw new AppError(
-          400,
-          "BILLING_PROMOTION_CANCELLATION_POLICY_INVALID",
-          "La política de porcentaje pendiente es inválida.",
-        );
-      }
-      return { kind: "PERCENT_REMAINING", percent: quantizeToSqlDecimal18_6(percent) };
-    }
-    default:
+  try {
+    const normalized = normalizeCancellationPolicySnapshot(conditions.cancellationPolicy);
+    if (!normalized) {
       return { kind: "UNDEFINED" };
+    }
+    switch (normalized.kind) {
+      case "NONE":
+        return { kind: "NONE" };
+      case "RECOVER_BONIFIED":
+        return { kind: "RECOVER_BONIFIED" };
+      case "FIXED_MONTHS":
+        return { kind: "FIXED_MONTHS", months: normalized.months };
+      case "PERCENT_REMAINING":
+        return { kind: "PERCENT_REMAINING", percent: normalized.percent };
+      default:
+        return { kind: "UNDEFINED" };
+    }
+  } catch {
+    const kind = String((conditions.cancellationPolicy as { kind?: string }).kind ?? "").toUpperCase();
+    if ((kind as PromotionCancellationPolicyKind) === "NONE") {
+      return { kind: "NONE" };
+    }
+    return { kind: "UNDEFINED" };
   }
-};
-
-const multiplyAmount = (monthly: string, count: number): string => {
-  if (count <= 0) {
-    return "0.000000";
-  }
-  const parts = monthly.split(".");
-  const whole = BigInt(parts[0] || "0");
-  const fraction = parts[1] ?? "0";
-  const scaled = whole * 1_000_000n + BigInt(fraction.padEnd(6, "0").slice(0, 6));
-  const product = scaled * BigInt(count);
-  const wholeOut = product / 1_000_000n;
-  const fracOut = product % 1_000_000n;
-  const fracText = fracOut.toString().padStart(6, "0").replace(/0+$/, "");
-  return quantizeToSqlDecimal18_6(fracText ? `${wholeOut}.${fracText}` : `${wholeOut}`);
 };
 
 export const assessCancellationPenalty = (input: {
@@ -76,6 +54,7 @@ export const assessCancellationPenalty = (input: {
   policy: PromotionCancellationPolicyDefinition;
   conditions: BillingCommercialPromotionConditionsSnapshot;
   calendarDate: string;
+  commitmentStartedOn?: string | null;
   settlementCurrency?: string | null;
 }): PromotionCancellationPenaltyAssessment => {
   const monthly = quantizeToSqlDecimal18_6(input.conditions.referenceMonthlyAmount);
@@ -83,9 +62,14 @@ export const assessCancellationPenalty = (input: {
   const counts = countPaidMonthsInCalendar({
     conditions: input.conditions,
     calendarDate: input.calendarDate,
+    commitmentStartedOn: input.commitmentStartedOn ?? null,
   });
 
-  if (input.phase === "TRIAL_NO_COMMITMENT" || input.phase === "AFTER_CALENDAR_END") {
+  if (
+    input.phase === "TRIAL_NO_COMMITMENT" ||
+    input.phase === "AFTER_CALENDAR_END" ||
+    input.phase === "PENDING_OR_NON_COMMERCIAL"
+  ) {
     return {
       phase: input.phase,
       policy: { kind: "NONE" },
@@ -128,7 +112,7 @@ export const assessCancellationPenalty = (input: {
   const breakdown: PromotionCancellationPenaltyAssessment["breakdown"] = [];
 
   if (input.policy.kind === "RECOVER_BONIFIED" && counts.consumedBonifiedMonths > 0) {
-    const amount = multiplyAmount(monthly, counts.consumedBonifiedMonths);
+    const amount = multiplyDecimal18_6ByInt(monthly, counts.consumedBonifiedMonths);
     total = amount;
     breakdown.push({
       code: "RECOVER_BONIFIED",
@@ -139,7 +123,7 @@ export const assessCancellationPenalty = (input: {
   }
 
   if (input.policy.kind === "FIXED_MONTHS") {
-    const amount = multiplyAmount(monthly, input.policy.months);
+    const amount = multiplyDecimal18_6ByInt(monthly, input.policy.months);
     total = amount;
     breakdown.push({
       code: "FIXED_MONTHS",
@@ -150,26 +134,20 @@ export const assessCancellationPenalty = (input: {
   }
 
   if (input.policy.kind === "PERCENT_REMAINING" && counts.remainingPaidMonths > 0) {
-    const pending = multiplyAmount(monthly, counts.remainingPaidMonths);
-    const pendingScaled = BigInt(pending.replace(".", "").padEnd(7, "0").slice(0, 7));
-    const percentParts = input.policy.percent.split(".");
-    const percentScaled =
-      BigInt(percentParts[0] || "0") * 100n + BigInt((percentParts[1] ?? "0").padStart(2, "0").slice(0, 2));
-    const penaltyScaled = (pendingScaled * percentScaled) / 10_000n;
-    const whole = penaltyScaled / 1_000_000n;
-    const frac = penaltyScaled % 1_000_000n;
-    const fracText = frac.toString().padStart(6, "0").replace(/0+$/, "");
-    const amount = quantizeToSqlDecimal18_6(fracText ? `${whole}.${fracText}` : `${whole}`);
-    total = amount;
-    breakdown.push({
-      code: "PERCENT_REMAINING",
-      label: `Porcentaje del saldo contractual pendiente (${input.policy.percent}%)`,
-      amount,
-      currency: contractCurrency,
-    });
+    const pending = multiplyDecimal18_6ByInt(monthly, counts.remainingPaidMonths);
+    const amount = applyPercentOfAmount(pending, input.policy.percent);
+    if (compareDecimal18_6(amount, "0") > 0) {
+      total = amount;
+      breakdown.push({
+        code: "PERCENT_REMAINING",
+        label: `Porcentaje del saldo contractual pendiente (${input.policy.percent}%)`,
+        amount,
+        currency: contractCurrency,
+      });
+    }
   }
 
-  if (!decimal18_6Equal(total, "0") && breakdown.length === 0) {
+  if (compareDecimal18_6(total, "0") <= 0 && breakdown.length === 0) {
     total = "0.000000";
   }
 

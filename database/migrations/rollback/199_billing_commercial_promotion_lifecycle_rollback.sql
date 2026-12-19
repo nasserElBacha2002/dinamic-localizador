@@ -46,6 +46,15 @@ BEGIN
         END;
 
         IF EXISTS (
+            SELECT 1
+            FROM dbo.billing_commercial_promotion_adhesions
+            WHERE commitment_started_on IS NOT NULL
+        )
+        BEGIN
+            THROW 50199, 'Rollback blocked: contractual commitment start dates would be destroyed.', 1;
+        END;
+
+        IF EXISTS (
             SELECT 1 FROM sys.check_constraints
             WHERE name = N'CK_bcpae_event_type'
               AND parent_object_id = OBJECT_ID(N'dbo.billing_commercial_promotion_adhesion_events')

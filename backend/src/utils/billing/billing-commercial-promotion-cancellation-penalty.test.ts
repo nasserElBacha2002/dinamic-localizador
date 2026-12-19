@@ -48,6 +48,71 @@ describe("billing-commercial-promotion-cancellation-penalty", () => {
     assert.equal(decimal18_6Equal(assessment.totalPenaltyAmount ?? "", "600.000000"), true);
   });
 
+  it("calculates PERCENT_REMAINING with DECIMAL(18,6) precision", () => {
+    const snapshotBase = {
+      ...conditions.snapshot,
+      referenceMonthlyAmount: "3.600000",
+      cancellationPolicy: { kind: "PERCENT_REMAINING", percent: "50" },
+    };
+    const half = assessCancellationPenalty({
+      phase: "PAID_COMMITMENT",
+      policy: { kind: "PERCENT_REMAINING", percent: "50" },
+      conditions: {
+        ...snapshotBase,
+        calendar: {
+          ...conditions.snapshot.calendar,
+          stages: conditions.snapshot.calendar.stages.map((stage) =>
+            stage.stageKind === "PAID_COMMITMENT"
+              ? { ...stage, periodCount: 1, startsOn: "2027-04-01", endsOn: "2028-04-01" }
+              : stage,
+          ),
+        },
+      },
+      calendarDate: "2027-04-15",
+    });
+    assert.equal(decimal18_6Equal(half.totalPenaltyAmount ?? "", "1.800000"), true);
+
+    const snapshot25 = {
+      ...conditions.snapshot,
+      referenceMonthlyAmount: "1.200000",
+    };
+    const quarter = assessCancellationPenalty({
+      phase: "PAID_COMMITMENT",
+      policy: { kind: "PERCENT_REMAINING", percent: "25" },
+      conditions: {
+        ...snapshot25,
+        calendar: {
+          ...conditions.snapshot.calendar,
+          stages: conditions.snapshot.calendar.stages.map((stage) =>
+            stage.stageKind === "PAID_COMMITMENT"
+              ? { ...stage, periodCount: 1, startsOn: "2027-04-01", endsOn: "2028-04-01" }
+              : stage,
+          ),
+        },
+      },
+      calendarDate: "2027-04-15",
+    });
+    assert.equal(decimal18_6Equal(quarter.totalPenaltyAmount ?? "", "0.300000"), true);
+  });
+
+  it("includes typed cancellation policy from snapshot", () => {
+    const built = buildAdhesionConditions({
+      ...{
+        promotionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        promotionCode: ARGENTINA_LAUNCH_2027_FIXTURE.promotionCode,
+        termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
+        billingPlanId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        billingPlanCode: ARGENTINA_LAUNCH_2027_FIXTURE.billingPlanCode,
+        referenceCurrency: ARGENTINA_LAUNCH_2027_FIXTURE.referenceCurrency,
+        referenceMonthlyAmount: ARGENTINA_LAUNCH_2027_FIXTURE.referenceMonthlyAmount,
+        stages: ARGENTINA_LAUNCH_2027_FIXTURE.stages,
+        effectiveStartOn: "2027-02-01",
+      },
+      cancellationPolicy: { kind: "NONE" },
+    });
+    assert.equal(resolveCancellationPolicyFromSnapshot(built.snapshot).kind, "NONE");
+  });
+
   it("returns zero penalty in trial", () => {
     const assessment = assessCancellationPenalty({
       phase: "TRIAL_NO_COMMITMENT",

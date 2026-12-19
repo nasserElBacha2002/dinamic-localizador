@@ -280,13 +280,24 @@ describe("billing commercial promotion service", () => {
 
   it("requires company authority and a current snapshot to accept", async () => {
     passthrough();
-    const digest = "ab".repeat(32);
+    const built = buildAdhesionConditions({
+      promotionId: PROMOTION_ID,
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+      termsVersion: "AR-2027-v1",
+      billingPlanId: PLAN_ID,
+      billingPlanCode: "LANZAMIENTO",
+      referenceCurrency: "USD",
+      referenceMonthlyAmount: "300",
+      stages: ARGENTINA_LAUNCH_2027_FIXTURE.stages,
+      effectiveStartOn: "2027-02-01",
+    });
+    const digest = built.digest;
     const adhesion = {
       id: ADHESION_ID,
       companyId: COMPANY_A,
       promotionId: PROMOTION_ID,
       termsVersion: "AR-2027-v1",
-      conditionsSnapshot: "{}",
+      conditionsSnapshot: built.json,
       conditionsDigest: digest,
       status: "AWAITING_ACCEPTANCE" as const,
       acceptanceResumeStatus: "TRIAL" as const,
@@ -311,7 +322,11 @@ describe("billing commercial promotion service", () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () => null);
     mock.method(billingCommercialPromotionAdhesionRepository, "insertAcceptance", async () => undefined);
     mock.method(billingCommercialPromotionAdhesionRepository, "insertEvent", async () => undefined);
-    mock.method(billingCommercialPromotionAdhesionRepository, "listStages", async () => []);
+    mock.method(
+      billingCommercialPromotionAdhesionRepository,
+      "listStages",
+      async () => built.calendar.stages,
+    );
     mock.method(
       billingCommercialPromotionAdhesionRepository,
       "setCommitmentStartedOnIfEmpty",
@@ -370,7 +385,7 @@ describe("billing commercial promotion service", () => {
             acceptedByUserId: USER_ID,
             acceptedAt: "2027-02-02T15:00:00.000Z",
             termsVersion: "AR-2027-v1",
-            conditionsSnapshot: "{}",
+            conditionsSnapshot: built.json,
             conditionsDigest: digest,
             idempotencyKey: "accept-key-owner",
           }

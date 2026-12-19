@@ -33,6 +33,12 @@ export type BillingCommercialPromotionStagePosition =
   | "IN_STAGE"
   | "AFTER_END";
 
+export type BillingCommercialPromotionCancellationPolicySnapshot =
+  | { kind: "NONE" }
+  | { kind: "RECOVER_BONIFIED" }
+  | { kind: "FIXED_MONTHS"; months: number }
+  | { kind: "PERCENT_REMAINING"; percent: string };
+
 export type BillingCommercialPromotionConditionsSnapshot = {
   schemaVersion: number;
   promotionId: string;
@@ -44,6 +50,8 @@ export type BillingCommercialPromotionConditionsSnapshot = {
   referenceMonthlyAmount: string;
   stages: BillingCommercialPromotionStageInput[];
   calendar: BillingCommercialPromotionCalendar;
+  /** Optional; older snapshots omit it and resolve as UNDEFINED at runtime. */
+  cancellationPolicy?: BillingCommercialPromotionCancellationPolicySnapshot;
 };
 
 export type BillingCommercialPromotionRecord = {
@@ -58,6 +66,7 @@ export type BillingCommercialPromotionRecord = {
   referenceCurrency: string;
   referenceMonthlyAmount: string;
   termsVersion: string;
+  cancellationPolicyJson: string | null;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;

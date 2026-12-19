@@ -164,6 +164,35 @@ export const applyPercentDiscount = (baseAmount: string, percent: string): strin
   return result;
 };
 
+/** Applies a percent of a DECIMAL(18,6) base with half-up rounding at 6 decimals (no floating point). */
+export const applyPercentOfAmount = (baseAmount: string, percent: string): string => {
+  const base = toScaled(baseAmount);
+  if (base < 0n) {
+    throw new AppError(400, "BILLING_INVALID_AMOUNT", "Monto inválido.");
+  }
+  const percentScaled = parseBenefitPercentScaled(percent);
+  const portion = divideHalfUp(base * percentScaled, MAX_PERCENT_SCALED);
+  if (portion > MAX_SCALED || portion < MIN_SCALED) {
+    throw new AppError(400, "BILLING_AMOUNT_OUT_OF_RANGE", "Monto fuera de rango permitido.");
+  }
+  return fromScaled(portion);
+};
+
+export const multiplyDecimal18_6ByInt = (amount: string, multiplier: number): string => {
+  if (!Number.isInteger(multiplier) || multiplier < 0) {
+    throw new AppError(400, "BILLING_INVALID_AMOUNT", "Monto inválido.");
+  }
+  if (multiplier === 0) {
+    return quantizeToSqlDecimal18_6("0");
+  }
+  const scaled = toScaled(amount);
+  const product = scaled * BigInt(multiplier);
+  if (product > MAX_SCALED || product < MIN_SCALED) {
+    throw new AppError(400, "BILLING_AMOUNT_OUT_OF_RANGE", "Monto fuera de rango permitido.");
+  }
+  return fromScaled(product);
+};
+
 export const assertBenefitFinalAmount = (
   baseAmount: string,
   kind: "FIXED_FINAL_AMOUNT" | "PERCENT_DISCOUNT" | "FIXED_AMOUNT_DISCOUNT",

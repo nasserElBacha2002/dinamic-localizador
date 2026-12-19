@@ -350,14 +350,36 @@ describe("commercial promotion policy", () => {
         contractualCommitment: true,
       },
     ];
+    const proof = { termsVersion: "AR-2027-v1", conditionsDigest: "a".repeat(64) };
     assert.equal(
       move({
         from: "PENDING",
         to: "PAID_COMMITMENT",
         acceptanceResumeStatus: null,
         stages: paidOnly,
+        acceptance: proof,
       }).acceptanceResumeStatus,
       null,
+    );
+    assert.throws(
+      () =>
+        move({
+          from: "TRIAL",
+          to: "BONIFIED",
+          acceptanceResumeStatus: null,
+          stages,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+    );
+    assert.throws(
+      () =>
+        move({
+          from: "BONIFIED",
+          to: "PAID_COMMITMENT",
+          acceptanceResumeStatus: null,
+          stages,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
     );
     assert.throws(
       () =>

@@ -22,6 +22,12 @@ export const ARGENTINA_LAUNCH_2027_FIXTURE = {
   referenceCurrency: "USD" as const,
   referenceMonthlyAmount: BILLING_LAUNCH_FIXED_MONTHLY_USD,
   termsVersion: "AR-2027-v1",
+  /**
+   * Contractual calendar (15 months from effective start):
+   * - Month 1: trial without commitment.
+   * - Months 2–3: bonified after contractual acceptance (commitment, not billing).
+   * - Months 4–15: twelve paid billing periods (facturación).
+   */
   stages: [
     {
       stageOrder: 1,
@@ -33,7 +39,7 @@ export const ARGENTINA_LAUNCH_2027_FIXTURE = {
       stageOrder: 2,
       stageKind: "BONIFIED",
       periodCount: 2,
-      contractualCommitment: false,
+      contractualCommitment: true,
     },
     {
       stageOrder: 3,

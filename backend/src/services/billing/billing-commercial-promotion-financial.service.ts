@@ -15,9 +15,13 @@ import {
   assertSameCompany,
   normalizeUuid,
 } from "../../utils/billing/billing-commercial-promotion-policy";
-import { resolvePromotionStage } from "../../utils/billing/billing-commercial-promotion-calendar";
+import {
+  calendarDateInTimeZone,
+  formatCivilDate,
+  parseCivilDate,
+  resolvePromotionStage,
+} from "../../utils/billing/billing-commercial-promotion-calendar";
 import { parseStoredPromotionSnapshot } from "../../utils/billing/billing-commercial-promotion-snapshot";
-import { parseCivilDate, formatCivilDate } from "../../utils/billing/billing-commercial-promotion-calendar";
 import type { BillingCommercialPromotionStageKind } from "../../constants/billing-commercial-promotion";
 
 const unauthorized = (reasonCode: string): PromotionAdhesionDebtAuthorization => ({
@@ -72,7 +76,9 @@ const assertPaidStageDebtAuthorization = async (input: {
   adhesionStatus: string;
   adhesionTermsVersion: string;
   conditionsDigest: string;
-  calendarDate: string;
+  contractPeriodStartOn: string;
+  commitmentStartedOn: string | null;
+  timeZone: string;
 }): Promise<PromotionAdhesionDebtAuthorization> => {
   if (input.adhesionStatus === "PENDING") {
     return unauthorized("ADHESION_PENDING");
@@ -120,6 +126,17 @@ const assertPaidStageDebtAuthorization = async (input: {
       "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
       "La versión de términos aceptada no coincide con la adhesión.",
     );
+  }
+
+  if (!input.commitmentStartedOn) {
+    return unauthorized("ACCEPTANCE_REQUIRED");
+  }
+  if (input.contractPeriodStartOn < input.commitmentStartedOn) {
+    return unauthorized("LATE_ACCEPTANCE_ADMINISTRATIVE_RESOLUTION");
+  }
+  const acceptanceOn = calendarDateInTimeZone(new Date(acceptance.acceptedAt), input.timeZone);
+  if (acceptanceOn >= input.contractPeriodStartOn) {
+    return unauthorized("LATE_ACCEPTANCE_ADMINISTRATIVE_RESOLUTION");
   }
 
   return authorized();
@@ -224,7 +241,9 @@ export const billingCommercialPromotionFinancialService = {
       adhesionStatus: adhesion.status,
       adhesionTermsVersion: adhesion.termsVersion,
       conditionsDigest: adhesion.conditionsDigest,
-      calendarDate: stageResolution.calendarDate,
+      contractPeriodStartOn,
+      commitmentStartedOn: adhesion.commitmentStartedOn,
+      timeZone: conditions.calendar.timeZone,
     });
 
     if (!debtAuthorization.debtAuthorized) {

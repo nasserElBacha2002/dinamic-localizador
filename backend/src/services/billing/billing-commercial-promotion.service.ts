@@ -30,6 +30,7 @@ import {
   parseCivilDate,
   resolvePromotionStage,
 } from "../../utils/billing/billing-commercial-promotion-calendar";
+import { derivePromotionAdhesionIdempotencyKey } from "../../utils/billing/billing-commercial-promotion-idempotency";
 import {
   assessCancellationPenalty,
   resolveCancellationPolicyFromSnapshot,
@@ -37,6 +38,7 @@ import {
 import {
   classifyCancellationPhase,
   firstCommitmentStageStartOn,
+  resolveEffectiveCommitmentStartedOn,
 } from "../../utils/billing/billing-commercial-promotion-lifecycle";
 import {
   assertAdhesionCancellation,
@@ -343,6 +345,7 @@ export const billingCommercialPromotionService = {
     referenceMonthlyAmount: string;
     termsVersion: string;
     stages: readonly BillingCommercialPromotionStageInput[];
+    cancellationPolicy?: unknown;
     actorUserId: string;
     referenceNow?: Date;
   }): Promise<BillingCommercialPromotionDetails> {
@@ -376,6 +379,7 @@ export const billingCommercialPromotionService = {
         referenceCurrency: draft.referenceCurrency,
         referenceMonthlyAmount: draft.referenceMonthlyAmount,
         termsVersion: draft.termsVersion,
+        cancellationPolicyJson: draft.cancellationPolicyJson,
         createdByUserId: actor,
         occurredAt,
       });
@@ -409,6 +413,7 @@ export const billingCommercialPromotionService = {
     referenceMonthlyAmount: string;
     termsVersion: string;
     stages: readonly BillingCommercialPromotionStageInput[];
+    cancellationPolicy?: unknown;
     actorUserId: string;
     referenceNow?: Date;
   }): Promise<BillingCommercialPromotionDetails> {
@@ -442,6 +447,7 @@ export const billingCommercialPromotionService = {
         referenceCurrency: draft.referenceCurrency,
         referenceMonthlyAmount: draft.referenceMonthlyAmount,
         termsVersion: draft.termsVersion,
+        cancellationPolicyJson: draft.cancellationPolicyJson,
         updatedAt: occurredAt,
       });
       if (!updated) {
@@ -613,6 +619,9 @@ export const billingCommercialPromotionService = {
         referenceMonthlyAmount: promotion.referenceMonthlyAmount,
         stages,
         effectiveStartOn,
+        cancellationPolicy: promotion.cancellationPolicyJson
+          ? (JSON.parse(promotion.cancellationPolicyJson) as unknown)
+          : undefined,
       });
       const adhesionId = randomUUID();
       await billingCommercialPromotionAdhesionRepository.insert(transaction, {
@@ -756,6 +765,7 @@ export const billingCommercialPromotionService = {
           ? {
               termsVersion: acceptance.termsVersion,
               conditionsDigest: acceptance.conditionsDigest,
+              acceptedAt: new Date(acceptance.acceptedAt),
             }
           : null,
         adhesionTermsVersion: adhesion.termsVersion,
@@ -857,6 +867,11 @@ export const billingCommercialPromotionService = {
         idempotencyKey: requestedKey,
         adhesionIdempotencyKey: adhesion.idempotencyKey,
       });
+      const acceptanceRecord = await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
+        companyId,
+        adhesionId,
+        transaction,
+      );
       const conditions = parseStoredPromotionSnapshot(
         adhesion.conditionsSnapshot,
         adhesion.conditionsDigest,
@@ -866,12 +881,24 @@ export const billingCommercialPromotionService = {
         status: adhesion.status,
         calendarDate,
         calendar: conditions.calendar,
+        acceptance: acceptanceRecord
+          ? {
+              termsVersion: acceptanceRecord.termsVersion,
+              conditionsDigest: acceptanceRecord.conditionsDigest,
+              acceptedAt: new Date(acceptanceRecord.acceptedAt),
+            }
+          : null,
+        adhesionTermsVersion: adhesion.termsVersion,
+        adhesionConditionsDigest: adhesion.conditionsDigest,
+        commitmentStartedOn: adhesion.commitmentStartedOn,
+        referenceNow,
       });
       const penaltyAssessment = assessCancellationPenalty({
         phase: cancellationPhase,
         policy: resolveCancellationPolicyFromSnapshot(conditions),
         conditions,
         calendarDate,
+        commitmentStartedOn: adhesion.commitmentStartedOn,
       });
       const cancelled = await billingCommercialPromotionAdhesionRepository.cancel(transaction, {
         companyId,
@@ -910,7 +937,10 @@ export const billingCommercialPromotionService = {
         toStatus: "CANCELLED",
         actorUserId: actor,
         occurredAt: referenceNow,
-        idempotencyKey: `assess:${requested.idempotencyKey}`,
+        idempotencyKey: derivePromotionAdhesionIdempotencyKey("cancel-assess", [
+          adhesionId,
+          requested.idempotencyKey,
+        ]),
         payloadJson: canonicalJson(penaltyAssessment),
       });
       const current = await billingCommercialPromotionAdhesionRepository.findById(
@@ -1043,14 +1073,23 @@ export const billingCommercialPromotionService = {
         adhesionId,
         transaction,
       );
-      const commitmentStartedOn = firstCommitmentStageStartOn(stages);
-      if (commitmentStartedOn) {
+      const storedConditions = parseStoredPromotionSnapshot(
+        adhesion.conditionsSnapshot,
+        adhesion.conditionsDigest,
+      );
+      const plannedCommitmentStartOn = firstCommitmentStageStartOn(stages);
+      if (plannedCommitmentStartOn) {
+        const effectiveCommitmentStartedOn = resolveEffectiveCommitmentStartedOn({
+          plannedCommitmentStartOn,
+          acceptedAt: referenceNow,
+          timeZone: storedConditions.calendar.timeZone,
+        });
         await billingCommercialPromotionAdhesionRepository.setCommitmentStartedOnIfEmpty(
           transaction,
           {
             companyId,
             adhesionId,
-            commitmentStartedOn,
+            commitmentStartedOn: effectiveCommitmentStartedOn,
           },
         );
       }
@@ -1101,6 +1140,10 @@ export const billingCommercialPromotionService = {
     if (adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED") {
       throw new AppError(409, "BILLING_PROMOTION_ADHESION_TERMINAL", "La adhesión ya está cerrada.");
     }
+    const acceptanceRecord = await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
+      companyId,
+      adhesionId,
+    );
     const conditions = parseStoredPromotionSnapshot(
       adhesion.conditionsSnapshot,
       adhesion.conditionsDigest,
@@ -1111,10 +1154,22 @@ export const billingCommercialPromotionService = {
         status: adhesion.status,
         calendarDate,
         calendar: conditions.calendar,
+        acceptance: acceptanceRecord
+          ? {
+              termsVersion: acceptanceRecord.termsVersion,
+              conditionsDigest: acceptanceRecord.conditionsDigest,
+              acceptedAt: new Date(acceptanceRecord.acceptedAt),
+            }
+          : null,
+        adhesionTermsVersion: adhesion.termsVersion,
+        adhesionConditionsDigest: adhesion.conditionsDigest,
+        commitmentStartedOn: adhesion.commitmentStartedOn,
+        referenceNow,
       }),
       policy: resolveCancellationPolicyFromSnapshot(conditions),
       conditions,
       calendarDate,
+      commitmentStartedOn: adhesion.commitmentStartedOn,
     });
   },
 };

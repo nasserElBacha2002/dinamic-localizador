@@ -222,3 +222,43 @@ export const resolvePromotionStage = (input: {
   }
   return { calendarDate, position: "IN_STAGE", stage };
 };
+
+export type ContractualPeriodConsumption = {
+  completed: number;
+  remaining: number;
+  inProgress: number;
+};
+
+/** Counts contractual month periods by real [start, end) bounds; an in-progress period is not completed. */
+export const countContractualPeriodsInStage = (
+  stage: BillingCommercialPromotionCalendarStage,
+  calendarDate: string,
+): ContractualPeriodConsumption => {
+  const date = formatCivilDate(parseCivilDate(calendarDate));
+  const total = stage.periodCount;
+  if (date < stage.startsOn) {
+    return { completed: 0, remaining: total, inProgress: 0 };
+  }
+  if (date >= stage.endsOn) {
+    return { completed: total, remaining: 0, inProgress: 0 };
+  }
+  let completed = 0;
+  let inProgress = 0;
+  for (let index = 0; index < total; index += 1) {
+    const periodStart = addCalendarMonths(stage.startsOn, index);
+    const periodEnd = addCalendarMonths(stage.startsOn, index + 1);
+    if (date >= periodEnd) {
+      completed += 1;
+      continue;
+    }
+    if (date >= periodStart) {
+      inProgress = 1;
+      break;
+    }
+  }
+  return {
+    completed,
+    remaining: total - completed,
+    inProgress,
+  };
+};

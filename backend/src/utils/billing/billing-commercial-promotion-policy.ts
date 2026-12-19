@@ -28,11 +28,16 @@ import {
 import type {
   BillingCommercialPromotionCalendar,
   BillingCommercialPromotionCalendarStage,
+  BillingCommercialPromotionCancellationPolicySnapshot,
   BillingCommercialPromotionConditionsSnapshot,
   BillingCommercialPromotionStageInput,
   CommercialStatusSequence,
 } from "../../types/billing-commercial-promotion";
-import { quantizeToSqlDecimal18_6 } from "./commercial-benefit-decimal";
+import {
+  compareDecimal18_6,
+  isCommercialBenefitPercentInRange,
+  quantizeToSqlDecimal18_6,
+} from "./commercial-benefit-decimal";
 import { roleHasPermission } from "../../constants/company-permissions";
 import type { CompanyRole } from "../../types/company";
 import {
@@ -58,6 +63,7 @@ export type NormalizedPromotionDraft = {
   referenceMonthlyAmount: string;
   termsVersion: string;
   stages: BillingCommercialPromotionStageInput[];
+  cancellationPolicyJson: string | null;
 };
 
 export type AdhesionIdempotencyRow = {
@@ -160,6 +166,122 @@ export const commercialStatusSequence = (
   return sequence;
 };
 
+export const hasValidContractualAcceptance = (input: {
+  acceptance: { termsVersion: string; conditionsDigest: string; acceptedAt?: Date } | null;
+  adhesionTermsVersion: string;
+  adhesionConditionsDigest: string;
+  referenceNow?: Date;
+}): boolean => {
+  if (
+    !input.acceptance ||
+    input.acceptance.termsVersion.trim() !== input.adhesionTermsVersion.trim() ||
+    input.acceptance.conditionsDigest.trim().toLowerCase() !==
+      input.adhesionConditionsDigest.trim().toLowerCase()
+  ) {
+    return false;
+  }
+  if (input.referenceNow && input.acceptance.acceptedAt) {
+    return input.acceptance.acceptedAt.getTime() <= input.referenceNow.getTime();
+  }
+  return true;
+};
+
+export const acceptanceRequiredBeforeCommercialStatus = (
+  stages: readonly BillingCommercialPromotionStageInput[],
+  target: BillingCommercialPromotionCommercialStatus,
+): boolean => {
+  const stage = [...stages]
+    .sort((left, right) => left.stageOrder - right.stageOrder)
+    .find((row) => stageKindToCommercialStatus(row.stageKind) === target);
+  if (!stage) {
+    return target === "PAID_COMMITMENT";
+  }
+  return stage.contractualCommitment || stage.stageKind === "PAID_COMMITMENT";
+};
+
+export const acceptanceGateResumeStatus = (
+  from: BillingCommercialPromotionAdhesionStatus,
+): BillingCommercialPromotionAdhesionStatus => from;
+
+const assertContractualAcceptanceForCommercialTarget = (input: {
+  stages: readonly BillingCommercialPromotionStageInput[];
+  target: BillingCommercialPromotionCommercialStatus;
+  acceptance: { termsVersion: string; conditionsDigest: string; acceptedAt?: Date } | null;
+  adhesionTermsVersion: string;
+  adhesionConditionsDigest: string;
+  referenceNow: Date;
+}): void => {
+  if (!acceptanceRequiredBeforeCommercialStatus(input.stages, input.target)) {
+    return;
+  }
+  if (
+    !hasValidContractualAcceptance({
+      acceptance: input.acceptance,
+      adhesionTermsVersion: input.adhesionTermsVersion,
+      adhesionConditionsDigest: input.adhesionConditionsDigest,
+      referenceNow: input.referenceNow,
+    })
+  ) {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+      "La etapa comprometida requiere una aceptación contractual vigente.",
+    );
+  }
+};
+
+export const normalizeCancellationPolicySnapshot = (
+  value: unknown,
+): BillingCommercialPromotionCancellationPolicySnapshot | undefined => {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "object") {
+    throw invalid(
+      "BILLING_PROMOTION_CANCELLATION_POLICY_INVALID",
+      "La política de cancelación anticipada es inválida.",
+    );
+  }
+  const kind = String((value as { kind?: string }).kind ?? "").toUpperCase();
+  switch (kind) {
+    case "NONE":
+      return { kind: "NONE" };
+    case "RECOVER_BONIFIED":
+      return { kind: "RECOVER_BONIFIED" };
+    case "FIXED_MONTHS": {
+      const months = Number((value as { months?: number }).months);
+      if (!Number.isInteger(months) || months < 1) {
+        throw invalid(
+          "BILLING_PROMOTION_CANCELLATION_POLICY_INVALID",
+          "La política de penalidad por meses fijos es inválida.",
+        );
+      }
+      return { kind: "FIXED_MONTHS", months };
+    }
+    case "PERCENT_REMAINING": {
+      const percent = quantizeToSqlDecimal18_6(
+        String((value as { percent?: string }).percent ?? "").trim(),
+      );
+      if (
+        !isCommercialBenefitPercentInRange(percent) ||
+        compareDecimal18_6(percent, "0") <= 0 ||
+        compareDecimal18_6(percent, "100") > 0
+      ) {
+        throw invalid(
+          "BILLING_PROMOTION_CANCELLATION_POLICY_INVALID",
+          "La política de porcentaje pendiente es inválida.",
+        );
+      }
+      return { kind: "PERCENT_REMAINING", percent };
+    }
+    default:
+      throw invalid(
+        "BILLING_PROMOTION_CANCELLATION_POLICY_INVALID",
+        "La política de cancelación anticipada es inválida.",
+      );
+  }
+};
+
 export const normalizePromotionStages = (
   stages: readonly BillingCommercialPromotionStageInput[],
 ): BillingCommercialPromotionStageInput[] => {
@@ -227,6 +349,7 @@ export const normalizePromotionDraft = (input: {
   referenceMonthlyAmount: string;
   termsVersion: string;
   stages: readonly BillingCommercialPromotionStageInput[];
+  cancellationPolicy?: unknown;
 }): NormalizedPromotionDraft => {
   const promotionCode = normalizePromotionCode(input.promotionCode);
   const displayName = input.displayName.trim();
@@ -275,6 +398,10 @@ export const normalizePromotionDraft = (input: {
     referenceMonthlyAmount,
     termsVersion,
     stages: normalizePromotionStages(input.stages),
+    cancellationPolicyJson: (() => {
+      const policy = normalizeCancellationPolicySnapshot(input.cancellationPolicy);
+      return policy ? canonicalJson(policy) : null;
+    })(),
   };
 };
 
@@ -450,6 +577,7 @@ export const buildAdhesionConditions = (input: {
   stages: readonly BillingCommercialPromotionStageInput[];
   effectiveStartOn: string;
   timeZone?: string;
+  cancellationPolicy?: unknown;
 }): {
   snapshot: BillingCommercialPromotionConditionsSnapshot;
   calendar: BillingCommercialPromotionCalendar;
@@ -462,6 +590,7 @@ export const buildAdhesionConditions = (input: {
     stages,
     timeZone: input.timeZone,
   });
+  const cancellationPolicy = normalizeCancellationPolicySnapshot(input.cancellationPolicy);
   const snapshot: BillingCommercialPromotionConditionsSnapshot = {
     schemaVersion: BILLING_COMMERCIAL_PROMOTION_CONDITIONS_SCHEMA_VERSION,
     promotionId: input.promotionId.trim().toLowerCase(),
@@ -473,6 +602,7 @@ export const buildAdhesionConditions = (input: {
     referenceMonthlyAmount: quantizeToSqlDecimal18_6(input.referenceMonthlyAmount),
     stages,
     calendar,
+    ...(cancellationPolicy ? { cancellationPolicy } : {}),
   };
   const stored = serializePromotionSnapshot(snapshot);
   return { snapshot, calendar, json: stored.json, digest: stored.digest };
@@ -499,7 +629,7 @@ export const assertPlanActiveForNewAdhesion = (isActive: boolean): void => {
   }
 };
 
-export const assertContractualAcceptanceAuthority = (input: {
+export const assertPromotionCompanyOperatorAuthority = (input: {
   companyId: string;
   companyStatus: string | null;
   membership: { companyId: string; status: string; role: string } | null;
@@ -525,6 +655,8 @@ export const assertContractualAcceptanceAuthority = (input: {
     );
   }
 };
+
+export const assertContractualAcceptanceAuthority = assertPromotionCompanyOperatorAuthority;
 
 export const assertAdhesionEventReplay = (input: {
   event: {
@@ -614,7 +746,7 @@ export const assertAdhesionTransition = (input: {
   referenceNow: Date;
   timeZone?: string;
   calendarEndsOn: string;
-  acceptance: { termsVersion: string; conditionsDigest: string } | null;
+  acceptance: { termsVersion: string; conditionsDigest: string; acceptedAt?: Date } | null;
   adhesionTermsVersion: string;
   adhesionConditionsDigest: string;
 }): { acceptanceResumeStatus: BillingCommercialPromotionAdhesionStatus | null } => {
@@ -706,6 +838,14 @@ export const assertAdhesionTransition = (input: {
         "La adhesión debe entrar por la primera etapa configurada.",
       );
     }
+    assertContractualAcceptanceForCommercialTarget({
+      stages: input.stages,
+      target: input.to as BillingCommercialPromotionCommercialStatus,
+      acceptance: input.acceptance,
+      adhesionTermsVersion: input.adhesionTermsVersion,
+      adhesionConditionsDigest: input.adhesionConditionsDigest,
+      referenceNow: input.referenceNow,
+    });
     assertTransitionTiming(input);
     return { acceptanceResumeStatus: null };
   }
@@ -725,6 +865,14 @@ export const assertAdhesionTransition = (input: {
       "La transición saltea una etapa configurada.",
     );
   }
+  assertContractualAcceptanceForCommercialTarget({
+    stages: input.stages,
+    target: input.to,
+    acceptance: input.acceptance,
+    adhesionTermsVersion: input.adhesionTermsVersion,
+    adhesionConditionsDigest: input.adhesionConditionsDigest,
+    referenceNow: input.referenceNow,
+  });
   assertTransitionTiming(input);
   return { acceptanceResumeStatus: null };
 };

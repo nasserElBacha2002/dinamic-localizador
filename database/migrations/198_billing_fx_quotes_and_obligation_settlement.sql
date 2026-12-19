@@ -245,11 +245,66 @@ BEGIN
                     AND fx_quote_rate > 0
                     AND fx_quote_source IS NOT NULL
                     AND fx_quote_effective_at IS NOT NULL
-                    AND fx_rounding_policy IN (N'HALF_UP_2DP_ARS', N'PRESERVE_18_6')
+                    AND fx_rounding_policy IS NOT NULL
+                    AND (
+                        fx_rounding_policy = N'HALF_UP_2DP_ARS'
+                        OR fx_rounding_policy = N'PRESERVE_18_6'
+                    )
                     AND settlement_agreed_amount > 0
                 )
             );
 END;
+GO
+
+/* New FX obligations must match the referenced quote and converted settlement amount. */
+EXEC(N'
+CREATE OR ALTER TRIGGER dbo.TR_billing_financial_obligations_fx_insert_guard
+ON dbo.billing_financial_obligations
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (
+        SELECT 1
+        FROM inserted i
+        WHERE i.fx_quote_id IS NOT NULL
+          AND (
+                NOT EXISTS (
+                    SELECT 1
+                    FROM dbo.billing_fx_quotes q
+                    WHERE q.id = i.fx_quote_id
+                      AND q.from_currency = i.snapshot_currency
+                      AND q.to_currency = i.settlement_currency
+                      AND q.rate = i.fx_quote_rate
+                      AND q.source = i.fx_quote_source
+                      AND q.effective_at = i.fx_quote_effective_at
+                )
+                OR i.fx_rounding_policy IS NULL
+                OR (
+                    i.fx_rounding_policy = N''PRESERVE_18_6''
+                    AND i.settlement_agreed_amount <>
+                        CAST(ROUND(i.snapshot_agreed_amount * i.fx_quote_rate, 6) AS DECIMAL(18, 6))
+                )
+                OR (
+                    i.fx_rounding_policy = N''HALF_UP_2DP_ARS''
+                    AND i.settlement_currency <> N''ARS''
+                )
+                OR (
+                    i.fx_rounding_policy = N''HALF_UP_2DP_ARS''
+                    AND i.settlement_agreed_amount <>
+                        CAST(ROUND(i.snapshot_agreed_amount * i.fx_quote_rate, 2) AS DECIMAL(18, 6))
+                )
+                OR (
+                    i.fx_rounding_policy NOT IN (N''HALF_UP_2DP_ARS'', N''PRESERVE_18_6'')
+                )
+          )
+    )
+    BEGIN
+        THROW 50198, ''Obligation FX snapshot must match the referenced quote and rounding policy.'', 1;
+    END;
+END;
+');
 GO
 
 IF NOT EXISTS (

@@ -139,6 +139,37 @@ describe("billingCommercialPromotionFinancialService", () => {
     mock.restoreAll();
   });
 
+  it("rejects acceptance when digest matches but terms version differs", async () => {
+    mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
+      ...baseAdhesion,
+      status: "PAID_COMMITMENT",
+    }));
+    mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () => ({
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      companyId: COMPANY_ID,
+      adhesionId: ADHESION_ID,
+      acceptedByUserId: "00000000-0000-0000-0000-000000000099",
+      acceptedAt: "2027-04-01T00:00:00.000Z",
+      termsVersion: "wrong-version",
+      conditionsSnapshot: conditions.json,
+      conditionsDigest: conditions.digest,
+      idempotencyKey: "accept-1",
+      createdAt: "2027-04-01T00:00:00.000Z",
+    }));
+
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics({
+          companyId: COMPANY_ID,
+          adhesionId: ADHESION_ID,
+          contractPeriodStartOn: "2027-06-01",
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+    );
+    mock.restoreAll();
+  });
+
   it("isolates companies", async () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => null);
     await assert.rejects(

@@ -1,6 +1,9 @@
 /**
  * DIN-642 Fase 2 — internal bridge from promotion adhesions to billable economics.
  * Not wired to recurring billing cron (Phase 3).
+ *
+ * Phase 3 will emit financial debt only when {@link PromotionAdhesionDebtAuthorization.debtAuthorized}
+ * is true; Fase 2 may return billable economics without effective debt authorization.
  */
 import { AppError } from "../../errors/app-error";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
@@ -67,6 +70,7 @@ const assertPaidStageDebtAuthorization = async (input: {
   companyId: string;
   adhesionId: string;
   adhesionStatus: string;
+  adhesionTermsVersion: string;
   conditionsDigest: string;
   calendarDate: string;
 }): Promise<PromotionAdhesionDebtAuthorization> => {
@@ -108,6 +112,13 @@ const assertPaidStageDebtAuthorization = async (input: {
       409,
       "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
       "La aceptación contractual no es válida.",
+    );
+  }
+  if (acceptance.termsVersion.trim() !== input.adhesionTermsVersion.trim()) {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+      "La versión de términos aceptada no coincide con la adhesión.",
     );
   }
 
@@ -211,6 +222,7 @@ export const billingCommercialPromotionFinancialService = {
       companyId,
       adhesionId,
       adhesionStatus: adhesion.status,
+      adhesionTermsVersion: adhesion.termsVersion,
       conditionsDigest: adhesion.conditionsDigest,
       calendarDate: stageResolution.calendarDate,
     });

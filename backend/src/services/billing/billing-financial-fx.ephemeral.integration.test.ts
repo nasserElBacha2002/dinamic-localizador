@@ -27,7 +27,9 @@ const ephemeralEnabled =
   isDatabaseIntegrationEnabled() && process.env.INTEGRATION_EPHEMERAL_BILLING_DDL_ALLOWED === "true";
 const describeEphemeral = ephemeralEnabled ? describe : describe.skip;
 
-const ACTOR_USER_ID = "00000000-0000-0000-0000-000000000099";
+const ACTOR_USER_ID = "00000000-0000-4000-8000-000000000099";
+/** Server-authoritative payment effective times must not be in the future. */
+const pastEffectiveAt = (millisecondsAgo = 120_000): Date => new Date(Date.now() - millisecondsAgo);
 
 const seedActorUser = async (): Promise<void> => {
   await getPool()
@@ -185,7 +187,7 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
           billingFinancialObligationId: result.obligation.id,
           amount: "1000.000000",
           currency: "USD",
-          effectiveAt: new Date("2031-05-05T00:00:00.000Z"),
+          effectiveAt: pastEffectiveAt(300_000),
           bankTransferReference: "TX-USD-1",
           idempotencyKey: `pay-usd-${randomUUID()}`,
           recordedByUserId: ACTOR_USER_ID,
@@ -198,7 +200,7 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
       billingFinancialObligationId: result.obligation.id,
       amount: "450000.000000",
       currency: "ARS",
-      effectiveAt: new Date("2031-05-05T00:00:00.000Z"),
+      effectiveAt: pastEffectiveAt(280_000),
       bankTransferReference: "TX-ARS-1",
       idempotencyKey: `pay-ars-${randomUUID()}`,
       recordedByUserId: ACTOR_USER_ID,

@@ -68,6 +68,9 @@ BEGIN
         IF OBJECT_ID(N'dbo.TR_billing_fx_quotes_immutable', N'TR') IS NOT NULL
             DROP TRIGGER dbo.TR_billing_fx_quotes_immutable;
 
+        IF OBJECT_ID(N'dbo.TR_billing_financial_obligations_fx_insert_guard', N'TR') IS NOT NULL
+            DROP TRIGGER dbo.TR_billing_financial_obligations_fx_insert_guard;
+
         IF OBJECT_ID(N'dbo.billing_financial_obligations', N'U') IS NOT NULL
         BEGIN
             IF EXISTS (

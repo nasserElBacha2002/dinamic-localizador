@@ -181,7 +181,10 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
         INSERT INTO dbo.user_company_memberships (user_id, company_id, role, status, is_default)
         VALUES
           (@ownerId, @companyA, N'OWNER', N'ACTIVE', 1),
-          (@readerId, @companyA, N'READ_ONLY', N'ACTIVE', 0);
+          (@readerId, @companyA, N'READ_ONLY', N'ACTIVE', 0),
+          (@otherActorId, @companyA, N'OWNER', N'ACTIVE', 0),
+          (@otherActorId, @companyB, N'OWNER', N'ACTIVE', 0),
+          (@otherActorId, @companyC, N'OWNER', N'ACTIVE', 0);
         INSERT INTO dbo.billing_plans (id, plan_code, display_name, is_active)
         VALUES (@planId, @planCode, N'Plan de prueba', 1);
       `);

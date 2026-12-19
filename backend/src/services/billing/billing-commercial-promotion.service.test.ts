@@ -51,7 +51,12 @@ describe("billing commercial promotion service", () => {
     );
     mock.method(billingCommercialPromotionRuntime, "lock", async () => undefined);
     mock.method(billingCommercialPromotionRepository, "userExists", async () => true);
-    mock.method(companyRepository, "findById", async () => ({ id: COMPANY_A }) as never);
+    mock.method(companyRepository, "findById", async () => ({ id: COMPANY_A, status: "ACTIVE" }) as never);
+    mock.method(userCompanyMembershipRepository, "findMembership", async () => ({
+      companyId: COMPANY_A,
+      status: "ACTIVE",
+      role: "OWNER",
+    }) as never);
   };
 
   it("rejects an invalid promotion before opening a transaction", async () => {

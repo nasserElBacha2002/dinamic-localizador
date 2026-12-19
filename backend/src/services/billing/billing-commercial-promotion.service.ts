@@ -31,6 +31,7 @@ import {
   resolvePromotionStage,
 } from "../../utils/billing/billing-commercial-promotion-calendar";
 import { derivePromotionAdhesionIdempotencyKey } from "../../utils/billing/billing-commercial-promotion-idempotency";
+import { assertPromotionAdhesionOperator } from "../../utils/billing/billing-commercial-promotion-operator";
 import {
   assessCancellationPenalty,
   resolveCancellationPolicyFromSnapshot,
@@ -717,6 +718,7 @@ export const billingCommercialPromotionService = {
     const referenceNow = input.referenceNow ?? new Date();
     return run(async (transaction) => {
       await requireUser(actor, transaction);
+      await assertPromotionAdhesionOperator({ companyId, actorUserId: actor });
       const adhesion = await loadAdhesionForUpdate(transaction, companyId, adhesionId);
       const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
         companyId,
@@ -827,6 +829,7 @@ export const billingCommercialPromotionService = {
     const referenceNow = input.referenceNow ?? new Date();
     return run(async (transaction) => {
       await requireUser(actor, transaction);
+      await assertPromotionAdhesionOperator({ companyId, actorUserId: actor });
       const adhesion = await loadAdhesionForUpdate(transaction, companyId, adhesionId);
       const requestedKey = assertIdempotencyKey(input.idempotencyKey);
       const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
@@ -1128,10 +1131,13 @@ export const billingCommercialPromotionService = {
   async previewCancellationPenalty(input: {
     companyId: string;
     adhesionId: string;
+    actorUserId: string;
     referenceNow?: Date;
   }): Promise<PromotionCancellationPenaltyAssessment> {
     const companyId = companyIdOf(input.companyId);
     const adhesionId = adhesionIdOf(input.adhesionId);
+    const actor = actorId(input.actorUserId);
+    await assertPromotionAdhesionOperator({ companyId, actorUserId: actor });
     const referenceNow = input.referenceNow ?? new Date();
     const adhesion = await billingCommercialPromotionAdhesionRepository.findById(companyId, adhesionId);
     if (!adhesion) {

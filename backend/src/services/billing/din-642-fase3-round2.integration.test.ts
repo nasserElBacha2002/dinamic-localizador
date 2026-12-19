@@ -1,8 +1,10 @@
 /**
- * DIN-642 Fase 3 — round-2 integration (ephemeral SQL only).
+ * DIN-642 Fase 3 — round-2 integration (ephemeral billing SQL only).
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import sql from "mssql";
 import { getPool } from "../../database/connection";
 import { isDatabaseIntegrationEnabled } from "../../test-helpers/integration-test";
 import {
@@ -15,11 +17,41 @@ import { billingCommercialPromotionService } from "./billing-commercial-promotio
 import { billingCommercialPromotionReconciliationService } from "./billing-commercial-promotion-reconciliation.service";
 import { billingCommercialPromotionFinancialService } from "./billing-commercial-promotion-financial.service";
 import { ARGENTINA_LAUNCH_2027_FIXTURE } from "./billing-commercial-promotion-argentina-2027.fixture";
-import { resolveIntegrationPlatformAdminEmail } from "../../test-helpers/integration-platform-admin";
 
 const ephemeralEnabled =
   isDatabaseIntegrationEnabled() && process.env.INTEGRATION_EPHEMERAL_BILLING_DDL_ALLOWED === "true";
 const describeEphemeral = ephemeralEnabled ? describe : describe.skip;
+
+const seedPromotionFixtures = async (input: {
+  companyId: string;
+  actorUserId: string;
+  billingPlanId: string;
+}): Promise<void> => {
+  const pool = getPool();
+  await pool
+    .request()
+    .input("companyId", sql.UniqueIdentifier, input.companyId)
+    .input("actorUserId", sql.UniqueIdentifier, input.actorUserId)
+    .input("planId", sql.UniqueIdentifier, input.billingPlanId)
+    .input("planCode", sql.NVarChar(40), `AR27_${randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase()}`)
+    .query(`
+      INSERT INTO dbo.users (id, name, email, password_hash, role, active)
+      VALUES (
+        @actorUserId,
+        N'Owner',
+        CONCAT(N'owner-', CONVERT(nvarchar(36), @actorUserId), N'@test.local'),
+        N'x',
+        N'ADMIN',
+        1
+      );
+      INSERT INTO dbo.companies (id, name, default_timezone, status)
+      VALUES (@companyId, N'Promo test', N'America/Argentina/Buenos_Aires', N'ACTIVE');
+      INSERT INTO dbo.user_company_memberships (user_id, company_id, role, status, is_default)
+      VALUES (@actorUserId, @companyId, N'OWNER', N'ACTIVE', 1);
+      INSERT INTO dbo.billing_plans (id, plan_code, display_name, is_active)
+      VALUES (@planId, @planCode, N'Plan AR27', 1);
+    `);
+};
 
 describeEphemeral("DIN-642 fase 3 round-2 integration", () => {
   let handle: EphemeralBillingExemptionHandle;
@@ -30,21 +62,10 @@ describeEphemeral("DIN-642 fase 3 round-2 integration", () => {
   before(async () => {
     handle = await createEphemeralBillingExemptionDatabase();
     await activateEphemeralBillingExemptionDatabase(handle);
-    const pool = getPool();
-    const adminEmail = resolveIntegrationPlatformAdminEmail();
-    const admin = await pool.request().input("email", adminEmail).query(`
-      SELECT TOP 1 u.id AS user_id, c.id AS company_id
-      FROM dbo.users u
-      INNER JOIN dbo.user_company_memberships m ON m.user_id = u.id AND m.status = N'ACTIVE'
-      INNER JOIN dbo.companies c ON c.id = m.company_id AND c.status = N'ACTIVE'
-      WHERE u.email = @email AND u.active = 1
-    `);
-    actorUserId = String(admin.recordset[0]?.user_id).toLowerCase();
-    companyId = String(admin.recordset[0]?.company_id).toLowerCase();
-    const plan = await pool.request().query(`
-      SELECT TOP 1 id FROM dbo.billing_plans WHERE is_active = 1 ORDER BY plan_code
-    `);
-    billingPlanId = String(plan.recordset[0]?.id).toLowerCase();
+    companyId = randomUUID();
+    actorUserId = randomUUID();
+    billingPlanId = randomUUID();
+    await seedPromotionFixtures({ companyId, actorUserId, billingPlanId });
   });
 
   after(async () => {
@@ -53,9 +74,10 @@ describeEphemeral("DIN-642 fase 3 round-2 integration", () => {
     }
   });
 
-  it("blocks TRIAL to bonified without acceptance and reconciles from PENDING after acceptance", async () => {
+  it("blocks bonified entry without acceptance and reconciles paid debt only after paid stage", async () => {
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase();
     const promotion = await billingCommercialPromotionService.createPromotion({
-      promotionCode: `TEST_AR27_${Date.now()}`,
+      promotionCode: `TEST_AR27_${suffix}`,
       displayName: "Test AR 27",
       billingPlanId,
       referenceCurrency: ARGENTINA_LAUNCH_2027_FIXTURE.referenceCurrency,
@@ -76,48 +98,68 @@ describeEphemeral("DIN-642 fase 3 round-2 integration", () => {
       promotionId: promotion.id,
       effectiveStartOn: "2027-02-01",
       actorUserId,
-      idempotencyKey: `adh-${promotion.id.slice(0, 8)}`,
+      idempotencyKey: `adh-${suffix}`,
       referenceNow: new Date("2027-01-20T12:00:00.000Z"),
     });
-    const dryCatchUp = await billingCommercialPromotionReconciliationService.reconcileAdhesion({
+    const adhesionId = adhesion.record.adhesion.id;
+    const conditionsDigest = adhesion.record.adhesion.conditionsDigest;
+
+    const febDryRun = await billingCommercialPromotionReconciliationService.reconcileAdhesion({
       companyId,
-      adhesionId: adhesion.record.adhesion.id,
+      adhesionId,
       actorUserId,
       referenceNow: new Date("2027-02-15T12:00:00.000Z"),
       dryRun: true,
     });
-    assert.equal(dryCatchUp.finalStatus, "TRIAL");
+    assert.equal(febDryRun.appliedTransitions[0]?.to, "TRIAL");
 
-    const blockedCatchUp = await billingCommercialPromotionReconciliationService.reconcileAdhesion({
+    const marchDryRun = await billingCommercialPromotionReconciliationService.reconcileAdhesion({
       companyId,
-      adhesionId: adhesion.record.adhesion.id,
+      adhesionId,
       actorUserId,
       referenceNow: new Date("2027-03-15T12:00:00.000Z"),
       dryRun: true,
     });
-    assert.equal(blockedCatchUp.appliedTransitions[0]?.to, "AWAITING_ACCEPTANCE");
+    assert.equal(marchDryRun.appliedTransitions[0]?.to, "TRIAL");
+    assert.equal(marchDryRun.appliedTransitions[1]?.to, "AWAITING_ACCEPTANCE");
+
+    await billingCommercialPromotionReconciliationService.reconcileAdhesion({
+      companyId,
+      adhesionId,
+      actorUserId,
+      referenceNow: new Date("2027-02-15T12:00:00.000Z"),
+      dryRun: false,
+    });
 
     await billingCommercialPromotionService.recordAcceptance({
       companyId,
-      adhesionId: adhesion.record.adhesion.id,
+      adhesionId,
       acceptedByUserId: actorUserId,
-      idempotencyKey: `acc-${promotion.id.slice(0, 8)}`,
+      idempotencyKey: `acc-${suffix}`,
       termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
+      conditionsDigest,
       referenceNow: new Date("2027-03-01T12:00:00.000Z"),
     });
 
-    const afterAcceptance = await billingCommercialPromotionReconciliationService.reconcileAdhesion({
+    await billingCommercialPromotionReconciliationService.reconcileAdhesion({
       companyId,
-      adhesionId: adhesion.record.adhesion.id,
+      adhesionId,
       actorUserId,
       referenceNow: new Date("2027-03-15T12:00:00.000Z"),
       dryRun: false,
     });
-    assert.ok(afterAcceptance.appliedTransitions.some((row) => row.to === "BONIFIED"));
+
+    await billingCommercialPromotionReconciliationService.reconcileAdhesion({
+      companyId,
+      adhesionId,
+      actorUserId,
+      referenceNow: new Date("2027-05-01T12:00:00.000Z"),
+      dryRun: false,
+    });
 
     const economics = await billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics({
       companyId,
-      adhesionId: adhesion.record.adhesion.id,
+      adhesionId,
       contractPeriodStartOn: "2027-05-01",
     });
     assert.equal(economics.billable, true);

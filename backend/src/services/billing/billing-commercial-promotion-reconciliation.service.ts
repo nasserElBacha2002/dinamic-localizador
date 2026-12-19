@@ -5,10 +5,8 @@ import { randomUUID } from "node:crypto";
 import sql from "mssql";
 import { AppError } from "../../errors/app-error";
 import { getPool } from "../../database/connection";
-import { companyRepository } from "../../repositories/companies/company.repository";
-import { userCompanyMembershipRepository } from "../../repositories/companies/user-company-membership.repository";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
-import { billingCommercialPromotionRepository } from "../../repositories/billing/billing-commercial-promotion.repository";
+import { assertPromotionAdhesionOperator } from "../../utils/billing/billing-commercial-promotion-operator";
 import { calendarDateInTimeZone } from "../../utils/billing/billing-commercial-promotion-calendar";
 import { planAdhesionLifecycleReconciliation } from "../../utils/billing/billing-commercial-promotion-lifecycle";
 import { derivePromotionAdhesionIdempotencyKey } from "../../utils/billing/billing-commercial-promotion-idempotency";
@@ -16,10 +14,7 @@ import {
   canonicalJson,
   parseStoredPromotionSnapshot,
 } from "../../utils/billing/billing-commercial-promotion-snapshot";
-import {
-  normalizeUuid,
-  assertPromotionCompanyOperatorAuthority,
-} from "../../utils/billing/billing-commercial-promotion-policy";
+import { normalizeUuid } from "../../utils/billing/billing-commercial-promotion-policy";
 import type { BillingCommercialPromotionAdhesionStatus } from "../../constants/billing-commercial-promotion";
 import type { PromotionLifecycleReconciliationResult } from "../../types/billing-commercial-promotion-lifecycle";
 import { billingCommercialPromotionService } from "./billing-commercial-promotion.service";
@@ -37,23 +32,6 @@ const reconciliationAuditKey = (
   appliedSignatures: readonly string[],
 ): string =>
   derivePromotionAdhesionIdempotencyKey("lifecyc-audit", [adhesionId, ...appliedSignatures]);
-
-const assertReconciliationActor = async (
-  companyId: string,
-  actorUserId: string,
-): Promise<void> => {
-  const exists = await billingCommercialPromotionRepository.userExists(actorUserId);
-  if (!exists) {
-    throw new AppError(404, "BILLING_PROMOTION_ACTOR_NOT_FOUND", "El usuario responsable no existe.");
-  }
-  const company = await companyRepository.findById(companyId);
-  const membership = await userCompanyMembershipRepository.findMembership(actorUserId, companyId);
-  assertPromotionCompanyOperatorAuthority({
-    companyId,
-    companyStatus: company?.status ?? null,
-    membership,
-  });
-};
 
 export const billingCommercialPromotionReconciliationService = {
   async reconcileAdhesion(input: {
@@ -78,7 +56,7 @@ export const billingCommercialPromotionReconciliationService = {
       "BILLING_PROMOTION_RECONCILIATION_ACTOR_REQUIRED",
       "La reconciliación requiere un usuario autorizado.",
     );
-    await assertReconciliationActor(companyId, actorUserId);
+    await assertPromotionAdhesionOperator({ companyId, actorUserId });
 
     const referenceNow = input.referenceNow ?? new Date();
     const dryRun = input.dryRun === true;
@@ -169,30 +147,42 @@ export const billingCommercialPromotionReconciliationService = {
     if (appliedTransitions.length > 0) {
       const signatures = appliedTransitions.map((row) => `${row.from}->${row.to}`);
       const summaryKey = reconciliationAuditKey(adhesionId, signatures);
-      const pool = await getPool();
-      const transaction = new sql.Transaction(pool);
-      await transaction.begin();
       try {
-        await billingCommercialPromotionAdhesionRepository.insertEvent(transaction, {
-          id: randomUUID(),
+        const existingAudit = await billingCommercialPromotionAdhesionRepository.findEventByKey(
           companyId,
-          adhesionId,
-          eventType: "LIFECYCLE_RECONCILED",
-          fromStatus: initialStatus,
-          toStatus: finalStatus,
-          actorUserId,
-          occurredAt: referenceNow,
-          idempotencyKey: summaryKey,
-          payloadJson: canonicalJson({
-            calendarDate,
-            planned: plan.transitions,
-            applied: appliedTransitions,
-          }),
-        });
-        await transaction.commit();
+          summaryKey,
+        );
+        if (!existingAudit) {
+          const pool = await getPool();
+          const transaction = new sql.Transaction(pool);
+          await transaction.begin();
+          try {
+            await billingCommercialPromotionAdhesionRepository.insertEvent(transaction, {
+              id: randomUUID(),
+              companyId,
+              adhesionId,
+              eventType: "LIFECYCLE_RECONCILED",
+              fromStatus: initialStatus,
+              toStatus: finalStatus,
+              actorUserId,
+              occurredAt: referenceNow,
+              idempotencyKey: summaryKey,
+              payloadJson: canonicalJson({
+                calendarDate,
+                planned: plan.transitions,
+                applied: appliedTransitions,
+              }),
+            });
+            await transaction.commit();
+          } catch (error) {
+            await transaction.rollback();
+            throw error;
+          }
+        }
       } catch (error) {
-        await transaction.rollback();
-        throw error;
+        const message =
+          error instanceof AppError ? error.message : "No se pudo registrar la auditoría de reconciliación.";
+        errors.push(message);
       }
     }
 
@@ -218,7 +208,7 @@ export const billingCommercialPromotionReconciliationService = {
       "BILLING_PROMOTION_INVALID_COMPANY",
       "Empresa inválida.",
     );
-    await assertReconciliationActor(companyId, input.actorUserId);
+    await assertPromotionAdhesionOperator({ companyId, actorUserId: input.actorUserId });
 
     const rows = await billingCommercialPromotionAdhesionRepository.listNonTerminalByCompany(
       companyId,

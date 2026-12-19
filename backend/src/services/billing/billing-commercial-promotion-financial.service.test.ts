@@ -140,6 +140,36 @@ describe("billingCommercialPromotionFinancialService", () => {
     mock.restoreAll();
   });
 
+  it("authorizes debt when acceptance precedes the billing period start", async () => {
+    mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
+      ...baseAdhesion,
+      status: "PAID_COMMITMENT",
+      commitmentStartedOn: "2027-03-01",
+    }));
+    mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () => ({
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      companyId: COMPANY_ID,
+      adhesionId: ADHESION_ID,
+      acceptedByUserId: "00000000-0000-0000-0000-000000000099",
+      acceptedAt: "2027-03-01T08:00:00.000Z",
+      termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
+      conditionsSnapshot: conditions.json,
+      conditionsDigest: conditions.digest,
+      idempotencyKey: "accept-1",
+      createdAt: "2027-03-01T08:00:00.000Z",
+    }));
+    const result = await billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics({
+      companyId: COMPANY_ID,
+      adhesionId: ADHESION_ID,
+      contractPeriodStartOn: "2027-05-01",
+    });
+    assert.equal(result.billable, true);
+    if (result.billable) {
+      assert.equal(result.debtAuthorization.debtAuthorized, true);
+    }
+    mock.restoreAll();
+  });
+
   it("blocks retroactive debt when acceptance is after the billing period start", async () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
       ...baseAdhesion,

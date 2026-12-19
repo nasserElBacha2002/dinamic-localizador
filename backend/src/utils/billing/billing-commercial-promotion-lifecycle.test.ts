@@ -127,6 +127,35 @@ describe("billing-commercial-promotion-lifecycle", () => {
     );
   });
 
+  it("covers temporal commitment boundaries for acceptance timing", () => {
+    const tz = conditions.calendar.timeZone;
+    const planned = "2027-03-01";
+    assert.equal(
+      resolveEffectiveCommitmentStartedOn({
+        plannedCommitmentStartOn: planned,
+        acceptedAt: new Date("2027-02-28T12:00:00.000Z"),
+        timeZone: tz,
+      }),
+      planned,
+    );
+    assert.equal(
+      resolveEffectiveCommitmentStartedOn({
+        plannedCommitmentStartOn: planned,
+        acceptedAt: new Date("2027-03-01T08:00:00.000Z"),
+        timeZone: tz,
+      }),
+      planned,
+    );
+    assert.equal(
+      resolveEffectiveCommitmentStartedOn({
+        plannedCommitmentStartOn: planned,
+        acceptedAt: new Date("2027-04-15T12:00:00.000Z"),
+        timeZone: tz,
+      }),
+      "2027-04-15",
+    );
+  });
+
   it("never backdates effective commitment before acceptance day", () => {
     assert.equal(
       resolveEffectiveCommitmentStartedOn({

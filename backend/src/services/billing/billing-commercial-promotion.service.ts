@@ -12,6 +12,7 @@ import {
   type BillingCommercialPromotionAdhesionStatus,
   type BillingCommercialPromotionStatus,
 } from "../../constants/billing-commercial-promotion";
+import type { PromotionCancellationPenaltyAssessment } from "../../types/billing-commercial-promotion-lifecycle";
 import type {
   BillingCommercialPromotionAcceptanceRecord,
   BillingCommercialPromotionAdhesionEventRecord,
@@ -24,10 +25,19 @@ import type {
   BillingCommercialPromotionStageInput,
 } from "../../types/billing-commercial-promotion";
 import {
+  calendarDateInTimeZone,
   formatCivilDate,
   parseCivilDate,
   resolvePromotionStage,
 } from "../../utils/billing/billing-commercial-promotion-calendar";
+import {
+  assessCancellationPenalty,
+  resolveCancellationPolicyFromSnapshot,
+} from "../../utils/billing/billing-commercial-promotion-cancellation-penalty";
+import {
+  classifyCancellationPhase,
+  firstCommitmentStageStartOn,
+} from "../../utils/billing/billing-commercial-promotion-lifecycle";
 import {
   assertAdhesionCancellation,
   assertAdhesionEventReplay,
@@ -847,6 +857,22 @@ export const billingCommercialPromotionService = {
         idempotencyKey: requestedKey,
         adhesionIdempotencyKey: adhesion.idempotencyKey,
       });
+      const conditions = parseStoredPromotionSnapshot(
+        adhesion.conditionsSnapshot,
+        adhesion.conditionsDigest,
+      );
+      const calendarDate = calendarDateInTimeZone(referenceNow, conditions.calendar.timeZone);
+      const cancellationPhase = classifyCancellationPhase({
+        status: adhesion.status,
+        calendarDate,
+        calendar: conditions.calendar,
+      });
+      const penaltyAssessment = assessCancellationPenalty({
+        phase: cancellationPhase,
+        policy: resolveCancellationPolicyFromSnapshot(conditions),
+        conditions,
+        calendarDate,
+      });
       const cancelled = await billingCommercialPromotionAdhesionRepository.cancel(transaction, {
         companyId,
         adhesionId,
@@ -869,7 +895,23 @@ export const billingCommercialPromotionService = {
         actorUserId: actor,
         occurredAt: referenceNow,
         idempotencyKey: requested.idempotencyKey,
-        payloadJson: canonicalJson({ reason: requested.reason }),
+        payloadJson: canonicalJson({
+          reason: requested.reason,
+          phase: cancellationPhase,
+          penaltyPreview: penaltyAssessment,
+        }),
+      });
+      await billingCommercialPromotionAdhesionRepository.insertEvent(transaction, {
+        id: randomUUID(),
+        companyId,
+        adhesionId,
+        eventType: "CANCELLATION_ASSESSED",
+        fromStatus: adhesion.status,
+        toStatus: "CANCELLED",
+        actorUserId: actor,
+        occurredAt: referenceNow,
+        idempotencyKey: `assess:${requested.idempotencyKey}`,
+        payloadJson: canonicalJson(penaltyAssessment),
       });
       const current = await billingCommercialPromotionAdhesionRepository.findById(
         companyId,
@@ -996,6 +1038,22 @@ export const billingCommercialPromotionService = {
         conditionsDigest: adhesion.conditionsDigest,
         idempotencyKey,
       });
+      const stages = await billingCommercialPromotionAdhesionRepository.listStages(
+        companyId,
+        adhesionId,
+        transaction,
+      );
+      const commitmentStartedOn = firstCommitmentStageStartOn(stages);
+      if (commitmentStartedOn) {
+        await billingCommercialPromotionAdhesionRepository.setCommitmentStartedOnIfEmpty(
+          transaction,
+          {
+            companyId,
+            adhesionId,
+            commitmentStartedOn,
+          },
+        );
+      }
       await billingCommercialPromotionAdhesionRepository.insertEvent(transaction, {
         id: randomUUID(),
         companyId,
@@ -1025,6 +1083,38 @@ export const billingCommercialPromotionService = {
         );
       }
       return { record: created, idempotentReplay: false };
+    });
+  },
+
+  async previewCancellationPenalty(input: {
+    companyId: string;
+    adhesionId: string;
+    referenceNow?: Date;
+  }): Promise<PromotionCancellationPenaltyAssessment> {
+    const companyId = companyIdOf(input.companyId);
+    const adhesionId = adhesionIdOf(input.adhesionId);
+    const referenceNow = input.referenceNow ?? new Date();
+    const adhesion = await billingCommercialPromotionAdhesionRepository.findById(companyId, adhesionId);
+    if (!adhesion) {
+      throw new AppError(404, "BILLING_PROMOTION_ADHESION_NOT_FOUND", "Adhesión no encontrada.");
+    }
+    if (adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED") {
+      throw new AppError(409, "BILLING_PROMOTION_ADHESION_TERMINAL", "La adhesión ya está cerrada.");
+    }
+    const conditions = parseStoredPromotionSnapshot(
+      adhesion.conditionsSnapshot,
+      adhesion.conditionsDigest,
+    );
+    const calendarDate = calendarDateInTimeZone(referenceNow, conditions.calendar.timeZone);
+    return assessCancellationPenalty({
+      phase: classifyCancellationPhase({
+        status: adhesion.status,
+        calendarDate,
+        calendar: conditions.calendar,
+      }),
+      policy: resolveCancellationPolicyFromSnapshot(conditions),
+      conditions,
+      calendarDate,
     });
   },
 };

@@ -90,6 +90,7 @@ export type BillingCommercialPromotionAdhesionRecord = {
   effectiveStartOn: string;
   registeredAt: string;
   commitmentEndsOn: string | null;
+  commitmentStartedOn: string | null;
   paidPeriodStartsOn: string | null;
   calendarEndsOn: string;
   idempotencyKey: string;

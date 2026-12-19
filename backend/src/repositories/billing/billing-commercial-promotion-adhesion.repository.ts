@@ -35,6 +35,7 @@ const mapAdhesion = (row: Record<string, unknown>): BillingCommercialPromotionAd
   effectiveStartOn: String(row.effective_start_on),
   registeredAt: requiredIso(row.registered_at as Date | string),
   commitmentEndsOn: row.commitment_ends_on ? String(row.commitment_ends_on) : null,
+  commitmentStartedOn: row.commitment_started_on ? String(row.commitment_started_on) : null,
   paidPeriodStartsOn: row.paid_period_starts_on ? String(row.paid_period_starts_on) : null,
   calendarEndsOn: String(row.calendar_ends_on),
   idempotencyKey: String(row.idempotency_key),
@@ -98,6 +99,7 @@ const ADHESION_COLUMNS = `
   CONVERT(char(10), a.effective_start_on, 23) AS effective_start_on,
   a.registered_at,
   CONVERT(char(10), a.commitment_ends_on, 23) AS commitment_ends_on,
+  CONVERT(char(10), a.commitment_started_on, 23) AS commitment_started_on,
   CONVERT(char(10), a.paid_period_starts_on, 23) AS paid_period_starts_on,
   CONVERT(char(10), a.calendar_ends_on, 23) AS calendar_ends_on,
   a.idempotency_key,
@@ -470,6 +472,44 @@ export const billingCommercialPromotionAdhesionRepository = {
           @id, @companyId, @adhesionId, @eventType, @fromStatus, @toStatus,
           @actorId, @occurredAt, @idempotencyKey, @payloadJson
         )
+      `);
+  },
+
+  async listNonTerminalByCompany(
+    companyId: string,
+    limit: number,
+  ): Promise<Pick<BillingCommercialPromotionAdhesionRecord, "id" | "status">[]> {
+    const capped = Math.min(Math.max(limit, 1), 500);
+    const result = await requestFor(null)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("limit", sql.Int, capped)
+      .query(`
+        SELECT TOP (@limit) a.id, a.status
+        FROM dbo.billing_commercial_promotion_adhesions a
+        WHERE a.company_id = @companyId
+          AND a.status NOT IN (N'CANCELLED', N'COMPLETED')
+        ORDER BY a.updated_at, a.id
+      `);
+    return result.recordset.map((row) => ({
+      id: String((row as Record<string, unknown>).id).toLowerCase(),
+      status: String((row as Record<string, unknown>).status) as BillingCommercialPromotionAdhesionStatus,
+    }));
+  },
+
+  async setCommitmentStartedOnIfEmpty(
+    transaction: sql.Transaction,
+    input: { companyId: string; adhesionId: string; commitmentStartedOn: string },
+  ): Promise<void> {
+    await requestFor(transaction)
+      .input("companyId", sql.UniqueIdentifier, input.companyId)
+      .input("adhesionId", sql.UniqueIdentifier, input.adhesionId)
+      .input("startedOn", sql.Char(10), input.commitmentStartedOn)
+      .query(`
+        UPDATE dbo.billing_commercial_promotion_adhesions
+        SET commitment_started_on = CAST(@startedOn AS date)
+        WHERE company_id = @companyId
+          AND id = @adhesionId
+          AND commitment_started_on IS NULL
       `);
   },
 

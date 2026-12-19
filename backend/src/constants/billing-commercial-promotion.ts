@@ -62,7 +62,13 @@ export const BILLING_COMMERCIAL_PROMOTION_ADHESION_EVENT_TYPES = [
   "STATUS_CHANGED",
   "ACCEPTANCE_RECORDED",
   "CANCELLED",
+  "LIFECYCLE_RECONCILED",
+  "CANCELLATION_ASSESSED",
 ] as const;
+
+/** Internal reconciliation actor placeholder when no human operator is involved. */
+export const BILLING_PROMOTION_LIFECYCLE_SYSTEM_ACTOR_ID =
+  "00000000-0000-4000-8000-000000000001" as const;
 export type BillingCommercialPromotionAdhesionEventType =
   (typeof BILLING_COMMERCIAL_PROMOTION_ADHESION_EVENT_TYPES)[number];
 

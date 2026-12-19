@@ -145,6 +145,7 @@ describe("billing commercial promotion service", () => {
       effectiveStartOn: "2027-02-01",
       registeredAt: registeredAt.toISOString(),
       commitmentEndsOn: "2028-05-01",
+      commitmentStartedOn: null,
       paidPeriodStartsOn: "2027-05-01",
       calendarEndsOn: "2028-05-01",
       idempotencyKey: "adhesion-key-1",
@@ -203,6 +204,7 @@ describe("billing commercial promotion service", () => {
       effectiveStartOn: "2027-02-01",
       registeredAt: "2027-01-20T15:00:00.000Z",
       commitmentEndsOn: "2028-05-01",
+      commitmentStartedOn: null,
       paidPeriodStartsOn: "2027-05-01",
       calendarEndsOn: "2028-05-01",
       idempotencyKey: "adhesion-key-1",
@@ -291,6 +293,7 @@ describe("billing commercial promotion service", () => {
       effectiveStartOn: "2027-02-01",
       registeredAt: "2027-02-01T15:00:00.000Z",
       commitmentEndsOn: "2028-05-01",
+      commitmentStartedOn: null,
       paidPeriodStartsOn: "2027-05-01",
       calendarEndsOn: "2028-05-01",
       idempotencyKey: "adhesion-key-1",
@@ -308,6 +311,12 @@ describe("billing commercial promotion service", () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () => null);
     mock.method(billingCommercialPromotionAdhesionRepository, "insertAcceptance", async () => undefined);
     mock.method(billingCommercialPromotionAdhesionRepository, "insertEvent", async () => undefined);
+    mock.method(billingCommercialPromotionAdhesionRepository, "listStages", async () => []);
+    mock.method(
+      billingCommercialPromotionAdhesionRepository,
+      "setCommitmentStartedOnIfEmpty",
+      async () => undefined,
+    );
     mock.method(userCompanyMembershipRepository, "findMembership", async () => null);
     await assert.rejects(
       () =>
@@ -405,6 +414,7 @@ describe("billing commercial promotion service", () => {
       effectiveStartOn: "2027-02-01",
       registeredAt: "2027-02-01T15:00:00.000Z",
       commitmentEndsOn: "2028-05-01",
+      commitmentStartedOn: null,
       paidPeriodStartsOn: "2027-05-01",
       calendarEndsOn: "2028-05-01",
       idempotencyKey: "adhesion-key-1",

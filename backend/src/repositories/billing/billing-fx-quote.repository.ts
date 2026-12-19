@@ -55,13 +55,22 @@ export const billingFxQuoteRepository = {
       toCurrency: string;
       referenceAt: Date;
       notOlderThan: Date;
+      allowedSources: readonly string[];
     },
   ): Promise<BillingFxQuote | null> {
+    const allowedSources = [...new Set(input.allowedSources.map((s) => s.trim().toUpperCase()))].filter(
+      Boolean,
+    );
+    if (allowedSources.length === 0) {
+      return null;
+    }
+    const sourcesCsv = allowedSources.join(",");
     const result = await new sql.Request(transaction)
       .input("fromCurrency", sql.Char(3), input.fromCurrency)
       .input("toCurrency", sql.Char(3), input.toCurrency)
       .input("referenceAt", sql.DateTime2, input.referenceAt)
       .input("notOlderThan", sql.DateTime2, input.notOlderThan)
+      .input("sourcesCsv", sql.NVarChar(4000), sourcesCsv)
       .query(`
         SELECT TOP (1)
           id,
@@ -78,6 +87,11 @@ export const billingFxQuoteRepository = {
           AND to_currency = @toCurrency
           AND effective_at <= @referenceAt
           AND effective_at >= @notOlderThan
+          AND UPPER(source) IN (
+            SELECT UPPER(LTRIM(RTRIM(value)))
+            FROM STRING_SPLIT(@sourcesCsv, ',')
+            WHERE LEN(LTRIM(RTRIM(value))) > 0
+          )
         ORDER BY effective_at DESC, created_at DESC, id DESC
       `);
     const row = result.recordset[0] as Record<string, unknown> | undefined;

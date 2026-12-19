@@ -88,6 +88,23 @@ export const obligationMatchesFingerprint = (
   return true;
 };
 
+export const resolveRequestedSettlementCurrencyForReplay = (
+  inputSettlementCurrency: string | undefined,
+  existing: BillingFinancialObligation,
+): string => {
+  const trimmed = inputSettlementCurrency?.trim();
+  if (trimmed) {
+    return trimmed.toUpperCase();
+  }
+  return existing.settlementCurrency.trim().toUpperCase();
+};
+
+export const settlementCurrencyMatchesReplayRequest = (
+  existing: BillingFinancialObligation,
+  requestedSettlementCurrency: string,
+): boolean =>
+  existing.settlementCurrency.trim().toUpperCase() === requestedSettlementCurrency.trim().toUpperCase();
+
 export const obligationFxQuoteRateMatches = (
   obligation: BillingFinancialObligation,
   fingerprintRate: string | null,

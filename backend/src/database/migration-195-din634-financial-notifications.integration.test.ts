@@ -127,12 +127,15 @@ const seedNotificationFixture = async (): Promise<NotificationFixtureIds> => {
       INSERT INTO dbo.billing_financial_obligations (
         id, company_id, billing_subscription_id, billing_subscription_term_id,
         contract_period_start, contract_period_end,
-        snapshot_agreed_amount, snapshot_currency, due_at, created_by_user_id
+        snapshot_agreed_amount, snapshot_currency,
+        settlement_agreed_amount, settlement_currency,
+        due_at, created_by_user_id
       )
       VALUES (
         @obligationId, @companyId, @subscriptionId, @termId,
         '2030-01-01T00:00:00.000Z', '2030-02-01T00:00:00.000Z',
-        100.000000, N'USD', '2030-02-08T00:00:00.000Z', @userId
+        100.000000, N'USD', 100.000000, N'USD',
+        '2030-02-08T00:00:00.000Z', @userId
       );
     `);
 

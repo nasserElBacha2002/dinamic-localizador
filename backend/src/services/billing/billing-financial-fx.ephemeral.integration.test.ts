@@ -28,6 +28,20 @@ const ephemeralEnabled =
 const describeEphemeral = ephemeralEnabled ? describe : describe.skip;
 
 const ACTOR_USER_ID = "00000000-0000-0000-0000-000000000099";
+
+const seedActorUser = async (): Promise<void> => {
+  await getPool()
+    .request()
+    .input("userId", sql.UniqueIdentifier, ACTOR_USER_ID)
+    .query(`
+      IF NOT EXISTS (SELECT 1 FROM dbo.users WHERE id = @userId)
+      BEGIN
+        INSERT INTO dbo.users (id, name, email, password_hash, role, active)
+        VALUES (@userId, N'FX Actor', N'fx-actor@test.local', N'x', N'ADMIN', 1);
+      END
+    `);
+};
+
 const seedCompany = async (name: string): Promise<string> => {
   const companyId = randomUUID();
   await getPool()
@@ -47,6 +61,7 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
   before(async () => {
     handle = await createEphemeralBillingExemptionDatabase();
     await activateEphemeralBillingExemptionDatabase(handle);
+    await seedActorUser();
   });
 
   after(async () => {
@@ -89,11 +104,13 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
     });
 
     const periodStart = effectiveFrom;
-    const periodEnd = addUtcBillingPeriodEnd(periodStart, "MONTHLY");
+    const term = subscription.terms[0];
+    assert.ok(term);
+    const periodEnd = addUtcBillingPeriodEnd("MONTHLY", periodStart);
     const result = await billingFinancialObligationService.generateFinancialObligation({
       companyId,
       billingSubscriptionId: subscription.id,
-      billingSubscriptionTermId: subscription.initialTermId,
+      billingSubscriptionTermId: term.id,
       contractPeriodStart: periodStart,
       contractPeriodEnd: periodEnd,
       dueAt: new Date("2031-05-10T00:00:00.000Z"),
@@ -112,7 +129,7 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
     const replay = await billingFinancialObligationService.generateFinancialObligation({
       companyId,
       billingSubscriptionId: subscription.id,
-      billingSubscriptionTermId: subscription.initialTermId,
+      billingSubscriptionTermId: term.id,
       contractPeriodStart: periodStart,
       contractPeriodEnd: periodEnd,
       dueAt: new Date("2031-05-10T00:00:00.000Z"),
@@ -121,6 +138,44 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
       createdByUserId: ACTOR_USER_ID,
     });
     assert.equal(replay.idempotentReplay, true);
+
+    await billingFxQuoteService.registerAdminQuote({
+      fromCurrency: "USD",
+      toCurrency: "ARS",
+      rate: "2000",
+      effectiveAt: quoteAt,
+      createdByUserId: ACTOR_USER_ID,
+    });
+
+    const replayAfterNewQuote = await billingFinancialObligationService.generateFinancialObligation({
+      companyId,
+      billingSubscriptionId: subscription.id,
+      billingSubscriptionTermId: term.id,
+      contractPeriodStart: periodStart,
+      contractPeriodEnd: periodEnd,
+      dueAt: new Date("2031-05-10T00:00:00.000Z"),
+      settlementCurrency: "ARS",
+      fxQuoteReferenceAt: quoteAt,
+      createdByUserId: ACTOR_USER_ID,
+    });
+    assert.equal(replayAfterNewQuote.idempotentReplay, true);
+    assert.equal(replayAfterNewQuote.obligation.id, result.obligation.id);
+
+    await assert.rejects(
+      () =>
+        billingFinancialObligationService.generateFinancialObligation({
+          companyId,
+          billingSubscriptionId: subscription.id,
+          billingSubscriptionTermId: term.id,
+          contractPeriodStart: periodStart,
+          contractPeriodEnd: periodEnd,
+          dueAt: new Date("2031-05-10T00:00:00.000Z"),
+          settlementCurrency: "USD",
+          createdByUserId: ACTOR_USER_ID,
+        }),
+      (error: unknown) =>
+        error instanceof AppError && error.code === "BILLING_FINANCIAL_OBLIGATION_INCOMPATIBLE_REPLAY",
+    );
     assert.equal(replay.obligation.id, result.obligation.id);
 
     await assert.rejects(
@@ -180,9 +235,9 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
         billingFinancialObligationService.generateFinancialObligation({
           companyId,
           billingSubscriptionId: subscription.id,
-          billingSubscriptionTermId: subscription.initialTermId,
+          billingSubscriptionTermId: subscription.terms[0]!.id,
           contractPeriodStart: effectiveFrom,
-          contractPeriodEnd: addUtcBillingPeriodEnd(effectiveFrom, "MONTHLY"),
+          contractPeriodEnd: addUtcBillingPeriodEnd("MONTHLY", effectiveFrom),
           dueAt: new Date("2032-01-15T00:00:00.000Z"),
           settlementCurrency: "ARS",
           fxQuoteReferenceAt: effectiveFrom,

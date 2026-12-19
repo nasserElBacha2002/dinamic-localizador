@@ -4,7 +4,10 @@
  */
 import { AppError } from "../../errors/app-error";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
-import type { PromotionAdhesionPeriodEconomics } from "../../types/billing-commercial-promotion-financial";
+import type {
+  PromotionAdhesionDebtAuthorization,
+  PromotionAdhesionPeriodEconomics,
+} from "../../types/billing-commercial-promotion-financial";
 import {
   assertSameCompany,
   normalizeUuid,
@@ -12,19 +15,104 @@ import {
 import { resolvePromotionStage } from "../../utils/billing/billing-commercial-promotion-calendar";
 import { parseStoredPromotionSnapshot } from "../../utils/billing/billing-commercial-promotion-snapshot";
 import { parseCivilDate, formatCivilDate } from "../../utils/billing/billing-commercial-promotion-calendar";
-
 import type { BillingCommercialPromotionStageKind } from "../../constants/billing-commercial-promotion";
+
+const unauthorized = (reasonCode: string): PromotionAdhesionDebtAuthorization => ({
+  debtAuthorized: false,
+  debtAuthorizationReasonCode: reasonCode,
+});
+
+const authorized = (): PromotionAdhesionDebtAuthorization => ({
+  debtAuthorized: true,
+  debtAuthorizationReasonCode: null,
+});
 
 const nonBillable = (input: {
   calendarDate: string;
   stageKind: BillingCommercialPromotionStageKind | null;
   reasonCode: string;
+  debtAuthorizationReasonCode?: string;
 }): PromotionAdhesionPeriodEconomics => ({
   billable: false,
   calendarDate: input.calendarDate,
   stageKind: input.stageKind,
   reasonCode: input.reasonCode,
+  debtAuthorization: unauthorized(input.debtAuthorizationReasonCode ?? input.reasonCode),
 });
+
+const paidStageEconomics = (input: {
+  calendarDate: string;
+  stageKind: BillingCommercialPromotionStageKind;
+  contractAmount: string;
+  contractCurrency: string;
+  promotionId: string;
+  adhesionId: string;
+  termsVersion: string;
+  conditionsDigest: string;
+  debtAuthorization: PromotionAdhesionDebtAuthorization;
+}): PromotionAdhesionPeriodEconomics => ({
+  billable: true,
+  calendarDate: input.calendarDate,
+  stageKind: input.stageKind,
+  contractAmount: input.contractAmount,
+  contractCurrency: input.contractCurrency,
+  promotionId: input.promotionId,
+  adhesionId: input.adhesionId,
+  termsVersion: input.termsVersion,
+  conditionsDigest: input.conditionsDigest,
+  debtAuthorization: input.debtAuthorization,
+});
+
+const assertPaidStageDebtAuthorization = async (input: {
+  companyId: string;
+  adhesionId: string;
+  adhesionStatus: string;
+  conditionsDigest: string;
+  calendarDate: string;
+}): Promise<PromotionAdhesionDebtAuthorization> => {
+  if (input.adhesionStatus === "PENDING") {
+    return unauthorized("ADHESION_PENDING");
+  }
+  if (input.adhesionStatus === "AWAITING_ACCEPTANCE") {
+    return unauthorized("ACCEPTANCE_REQUIRED");
+  }
+  if (input.adhesionStatus === "TRIAL" || input.adhesionStatus === "BONIFIED") {
+    return unauthorized("ADHESION_COMMERCIAL_STATUS_MISMATCH");
+  }
+  if (input.adhesionStatus !== "PAID_COMMITMENT") {
+    return unauthorized("ADHESION_COMMERCIAL_STATUS_MISMATCH");
+  }
+
+  const acceptance = await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
+    input.companyId,
+    input.adhesionId,
+  );
+  if (!acceptance) {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+      "No hay aceptación contractual vigente para esta adhesión.",
+    );
+  }
+  if (
+    acceptance.conditionsDigest.trim().toLowerCase() !== input.conditionsDigest.trim().toLowerCase()
+  ) {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+      "La aceptación contractual no coincide con las condiciones vigentes.",
+    );
+  }
+  if (acceptance.termsVersion.trim() === "") {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
+      "La aceptación contractual no es válida.",
+    );
+  }
+
+  return authorized();
+};
 
 export const billingCommercialPromotionFinancialService = {
   async resolveAdhesionPeriodEconomics(input: {
@@ -32,7 +120,6 @@ export const billingCommercialPromotionFinancialService = {
     adhesionId: string;
     /** Civil period anchor (YYYY-MM-DD) in the promotion calendar, usually contract period start. */
     contractPeriodStartOn: string;
-    requireContractualAcceptance?: boolean;
   }): Promise<PromotionAdhesionPeriodEconomics> {
     const companyId = normalizeUuid(
       input.companyId,
@@ -120,31 +207,29 @@ export const billingCommercialPromotionFinancialService = {
       });
     }
 
-    const requireAcceptance = input.requireContractualAcceptance ?? true;
-    if (requireAcceptance && adhesion.status === "AWAITING_ACCEPTANCE") {
-      throw new AppError(
-        409,
-        "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
-        "La adhesión requiere aceptación contractual antes de generar deuda.",
-      );
+    const debtAuthorization = await assertPaidStageDebtAuthorization({
+      companyId,
+      adhesionId,
+      adhesionStatus: adhesion.status,
+      conditionsDigest: adhesion.conditionsDigest,
+      calendarDate: stageResolution.calendarDate,
+    });
+
+    if (!debtAuthorization.debtAuthorized) {
+      return paidStageEconomics({
+        calendarDate: stageResolution.calendarDate,
+        stageKind: stage.stageKind,
+        contractAmount: conditions.referenceMonthlyAmount,
+        contractCurrency: conditions.referenceCurrency,
+        promotionId: adhesion.promotionId,
+        adhesionId: adhesion.id,
+        termsVersion: adhesion.termsVersion,
+        conditionsDigest: adhesion.conditionsDigest,
+        debtAuthorization,
+      });
     }
 
-    if (requireAcceptance) {
-      const acceptance = await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
-        companyId,
-        adhesionId,
-      );
-      if (!acceptance || acceptance.conditionsDigest !== adhesion.conditionsDigest) {
-        throw new AppError(
-          409,
-          "BILLING_PROMOTION_ACCEPTANCE_REQUIRED",
-          "No hay aceptación contractual vigente para esta adhesión.",
-        );
-      }
-    }
-
-    return {
-      billable: true,
+    return paidStageEconomics({
       calendarDate: stageResolution.calendarDate,
       stageKind: stage.stageKind,
       contractAmount: conditions.referenceMonthlyAmount,
@@ -153,6 +238,7 @@ export const billingCommercialPromotionFinancialService = {
       adhesionId: adhesion.id,
       termsVersion: adhesion.termsVersion,
       conditionsDigest: adhesion.conditionsDigest,
-    };
+      debtAuthorization,
+    });
   },
 };

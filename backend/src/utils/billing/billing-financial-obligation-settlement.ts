@@ -126,11 +126,20 @@ export const resolveFinancialObligationSettlementInTransaction = async (
   let quote = input.injectedQuote ?? null;
   if (!quote) {
     const notOlderThan = resolveNotOlderThan(referenceAt);
+    const allowedSources = billingFxConfig.listAuthorizedSettlementSources();
+    if (allowedSources.length === 0) {
+      throw new AppError(
+        409,
+        "BILLING_FX_SOURCE_NOT_ALLOWED",
+        "No hay fuentes de cotización autorizadas para liquidación.",
+      );
+    }
     quote = await billingFxQuoteRepository.findEffectiveInTransaction(transaction, {
       fromCurrency: contractCurrency,
       toCurrency: settlementCurrency,
       referenceAt,
       notOlderThan,
+      allowedSources,
     });
   }
 

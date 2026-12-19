@@ -15,6 +15,8 @@ import type {
 import {
   obligationMatchesFingerprint,
   obligationMatchesReplayIdentity,
+  resolveRequestedSettlementCurrencyForReplay,
+  settlementCurrencyMatchesReplayRequest,
   type FinancialObligationGenerationFingerprint,
   type FinancialObligationReplayIdentity,
 } from "../../utils/billing/billing-financial-obligation-idempotency";
@@ -233,6 +235,19 @@ export const billingFinancialObligationService = {
             409,
             "BILLING_FINANCIAL_OBLIGATION_INCOMPATIBLE_REPLAY",
             "Ya existe una obligación para el período con condiciones distintas.",
+          );
+        }
+        const requestedSettlementCurrency = resolveRequestedSettlementCurrencyForReplay(
+          input.settlementCurrency,
+          existingByPeriod,
+        );
+        if (
+          !settlementCurrencyMatchesReplayRequest(existingByPeriod, requestedSettlementCurrency)
+        ) {
+          throw new AppError(
+            409,
+            "BILLING_FINANCIAL_OBLIGATION_INCOMPATIBLE_REPLAY",
+            "La moneda de liquidación solicitada no coincide con la obligación existente.",
           );
         }
         return returnIdempotentReplay(existingByPeriod, ownsTransaction, transaction);
@@ -514,6 +529,17 @@ export const billingFinancialObligationService = {
             return returnIdempotentReplay(raced, ownsTransaction, transaction);
           }
           if (raced && obligationMatchesReplayIdentity(raced, replayIdentity)) {
+            const requestedSettlementCurrency = resolveRequestedSettlementCurrencyForReplay(
+              input.settlementCurrency,
+              raced,
+            );
+            if (!settlementCurrencyMatchesReplayRequest(raced, requestedSettlementCurrency)) {
+              throw new AppError(
+                409,
+                "BILLING_FINANCIAL_OBLIGATION_INCOMPATIBLE_REPLAY",
+                "La moneda de liquidación solicitada no coincide con la obligación existente.",
+              );
+            }
             return returnIdempotentReplay(raced, ownsTransaction, transaction);
           }
           throw new AppError(

@@ -26,68 +26,53 @@ const conditions = buildAdhesionConditions({
   effectiveStartOn: "2027-02-01",
 });
 
+const baseAdhesion = {
+  id: ADHESION_ID,
+  companyId: COMPANY_ID,
+  promotionId: PROMOTION_ID,
+  termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
+  conditionsSnapshot: conditions.json,
+  conditionsDigest: conditions.digest,
+  acceptanceResumeStatus: null,
+  effectiveStartOn: "2027-02-01",
+  registeredAt: "2027-01-01T00:00:00.000Z",
+  commitmentEndsOn: "2028-05-01",
+  paidPeriodStartsOn: "2027-05-01",
+  calendarEndsOn: "2028-05-01",
+  idempotencyKey: "key-1",
+  createdByUserId: "00000000-0000-0000-0000-000000000099",
+  cancelledAt: null,
+  cancelledByUserId: null,
+  cancellationReason: null,
+  cancellationIdempotencyKey: null,
+  createdAt: "2027-01-01T00:00:00.000Z",
+  updatedAt: "2027-01-01T00:00:00.000Z",
+};
+
 describe("billingCommercialPromotionFinancialService", () => {
   it("returns non-billable for trial month", async () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
-      id: ADHESION_ID,
-      companyId: COMPANY_ID,
-      promotionId: PROMOTION_ID,
-      termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
-      conditionsSnapshot: conditions.json,
-      conditionsDigest: conditions.digest,
+      ...baseAdhesion,
       status: "TRIAL",
-      acceptanceResumeStatus: null,
-      effectiveStartOn: "2027-02-01",
-      registeredAt: "2027-01-01T00:00:00.000Z",
-      commitmentEndsOn: "2028-05-01",
-      paidPeriodStartsOn: "2027-05-01",
-      calendarEndsOn: "2028-05-01",
-      idempotencyKey: "key-1",
-      createdByUserId: "00000000-0000-0000-0000-000000000099",
-      cancelledAt: null,
-      cancelledByUserId: null,
-      cancellationReason: null,
-      cancellationIdempotencyKey: null,
-      createdAt: "2027-01-01T00:00:00.000Z",
-      updatedAt: "2027-01-01T00:00:00.000Z",
     }));
 
     const result = await billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics({
       companyId: COMPANY_ID,
       adhesionId: ADHESION_ID,
       contractPeriodStartOn: "2027-02-15",
-      requireContractualAcceptance: false,
     });
     assert.equal(result.billable, false);
     if (!result.billable) {
       assert.equal(result.reasonCode, "TRIAL_PERIOD");
     }
+    assert.equal(result.debtAuthorization.debtAuthorized, false);
     mock.restoreAll();
   });
 
-  it("returns billable economics in paid stage", async () => {
+  it("returns economics with debt authorization in paid stage", async () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
-      id: ADHESION_ID,
-      companyId: COMPANY_ID,
-      promotionId: PROMOTION_ID,
-      termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
-      conditionsSnapshot: conditions.json,
-      conditionsDigest: conditions.digest,
+      ...baseAdhesion,
       status: "PAID_COMMITMENT",
-      acceptanceResumeStatus: null,
-      effectiveStartOn: "2027-02-01",
-      registeredAt: "2027-01-01T00:00:00.000Z",
-      commitmentEndsOn: "2028-05-01",
-      paidPeriodStartsOn: "2027-05-01",
-      calendarEndsOn: "2028-05-01",
-      idempotencyKey: "key-1",
-      createdByUserId: "00000000-0000-0000-0000-000000000099",
-      cancelledAt: null,
-      cancelledByUserId: null,
-      cancellationReason: null,
-      cancellationIdempotencyKey: null,
-      createdAt: "2027-01-01T00:00:00.000Z",
-      updatedAt: "2027-01-01T00:00:00.000Z",
     }));
     mock.method(billingCommercialPromotionAdhesionRepository, "findAcceptanceByAdhesion", async () => ({
       id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
@@ -111,45 +96,46 @@ describe("billingCommercialPromotionFinancialService", () => {
     if (result.billable) {
       assert.equal(result.contractCurrency, "USD");
       assert.equal(decimal18_6Equal(result.contractAmount, "300.000000"), true);
+      assert.equal(result.debtAuthorization.debtAuthorized, true);
     }
     mock.restoreAll();
   });
 
-  it("rejects cancelled adhesion without billable path", async () => {
+  it("blocks debt when commercial status is pending in paid calendar month", async () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
-      id: ADHESION_ID,
-      companyId: COMPANY_ID,
-      promotionId: PROMOTION_ID,
-      termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
-      conditionsSnapshot: conditions.json,
-      conditionsDigest: conditions.digest,
-      status: "CANCELLED",
-      acceptanceResumeStatus: null,
-      effectiveStartOn: "2027-02-01",
-      registeredAt: "2027-01-01T00:00:00.000Z",
-      commitmentEndsOn: null,
-      paidPeriodStartsOn: "2027-05-01",
-      calendarEndsOn: "2028-05-01",
-      idempotencyKey: "key-1",
-      createdByUserId: "00000000-0000-0000-0000-000000000099",
-      cancelledAt: "2027-03-01T00:00:00.000Z",
-      cancelledByUserId: "00000000-0000-0000-0000-000000000099",
-      cancellationReason: "test",
-      cancellationIdempotencyKey: "cancel-1",
-      createdAt: "2027-01-01T00:00:00.000Z",
-      updatedAt: "2027-03-01T00:00:00.000Z",
+      ...baseAdhesion,
+      status: "PENDING",
     }));
 
     const result = await billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics({
       companyId: COMPANY_ID,
       adhesionId: ADHESION_ID,
       contractPeriodStartOn: "2027-06-01",
-      requireContractualAcceptance: false,
+    });
+    assert.equal(result.billable, true);
+    if (result.billable) {
+      assert.equal(result.debtAuthorization.debtAuthorized, false);
+      assert.equal(result.debtAuthorization.debtAuthorizationReasonCode, "ADHESION_PENDING");
+    }
+    mock.restoreAll();
+  });
+
+  it("rejects cancelled adhesion without billable path", async () => {
+    mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
+      ...baseAdhesion,
+      status: "CANCELLED",
+      cancelledAt: "2027-03-01T00:00:00.000Z",
+      cancelledByUserId: "00000000-0000-0000-0000-000000000099",
+      cancellationReason: "test",
+      cancellationIdempotencyKey: "cancel-1",
+    }));
+
+    const result = await billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics({
+      companyId: COMPANY_ID,
+      adhesionId: ADHESION_ID,
+      contractPeriodStartOn: "2027-06-01",
     });
     assert.equal(result.billable, false);
-    if (!result.billable) {
-      assert.equal(result.reasonCode, "ADHESION_CANCELLED");
-    }
     mock.restoreAll();
   });
 

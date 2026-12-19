@@ -1,4 +1,5 @@
 import { AppError } from "../errors/app-error";
+import { BILLING_FX_SIMULATED_TEST_SOURCE } from "../constants/billing-fx";
 import { env } from "./env";
 
 const parsePositiveInt = (value: number, fallback: number): number =>
@@ -17,15 +18,28 @@ export const billingFxConfig = {
     return env.BILLING_FX_MAX_RATE?.trim() || "99999999.99999999";
   },
 
+  listConfiguredAdminSources(): string[] {
+    const allowedRaw = env.BILLING_FX_ALLOWED_ADMIN_SOURCES?.trim() || "ADMIN_REGISTERED";
+    return [
+      ...new Set(
+        allowedRaw
+          .split(",")
+          .map((entry) => entry.trim().toUpperCase())
+          .filter(Boolean),
+      ),
+    ];
+  },
+
+  /** Sources eligible for real obligation settlement (never simulated test fixtures). */
+  listAuthorizedSettlementSources(): string[] {
+    return this.listConfiguredAdminSources().filter(
+      (source) => source !== BILLING_FX_SIMULATED_TEST_SOURCE,
+    );
+  },
+
   assertAdminSourceAllowed(source: string): void {
     const normalized = source.trim().toUpperCase();
-    const allowedRaw = env.BILLING_FX_ALLOWED_ADMIN_SOURCES?.trim() || "ADMIN_REGISTERED";
-    const allowed = new Set(
-      allowedRaw
-        .split(",")
-        .map((entry) => entry.trim().toUpperCase())
-        .filter(Boolean),
-    );
+    const allowed = new Set(this.listConfiguredAdminSources());
     if (!allowed.has(normalized)) {
       throw new AppError(
         400,

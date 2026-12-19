@@ -4,6 +4,7 @@ import { getPool } from "../../database/connection";
 import { billingFxConfig } from "../../config/billing-fx";
 import { BILLING_FX_ADMIN_SOURCE } from "../../constants/billing-fx";
 import { billingFxQuoteRepository } from "../../repositories/billing/billing-fx-quote.repository";
+import { userRepository } from "../../repositories/identity/user.repository";
 import type {
   BillingFxQuote,
   RegisterBillingFxQuoteInput,
@@ -63,6 +64,12 @@ export const billingFxQuoteService = {
     const rate = assertRateValid(input.rate);
     const effectiveAt = parseContractInstant(input.effectiveAt);
     const createdByUserId = assertUuid(input.createdByUserId, "createdByUserId");
+    if (createdByUserId) {
+      const actor = await userRepository.findById(createdByUserId);
+      if (!actor) {
+        throw new AppError(404, "BILLING_FX_ACTOR_NOT_FOUND", "Usuario responsable no encontrado.");
+      }
+    }
     const adjustmentReason = input.adjustmentReason?.trim() || null;
     if (adjustmentReason && adjustmentReason.length > 500) {
       throw new AppError(400, "BILLING_FX_INVALID_REASON", "El motivo del ajuste es demasiado largo.");
@@ -111,11 +118,13 @@ export const billingFxQuoteService = {
     );
 
     const findOrThrow = async (transaction: sql.Transaction): Promise<BillingFxQuote> => {
+      const allowedSources = billingFxConfig.listAuthorizedSettlementSources();
       const quote = await billingFxQuoteRepository.findEffectiveInTransaction(transaction, {
         fromCurrency,
         toCurrency,
         referenceAt,
         notOlderThan,
+        allowedSources,
       });
       if (!quote) {
         throw new AppError(

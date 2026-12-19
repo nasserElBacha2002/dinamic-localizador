@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import { buildTestFinancialObligation } from "../../test-helpers/billing-financial-obligation-fixture";
 import {
   obligationMatchesFingerprint,
+  resolveRequestedSettlementCurrencyForReplay,
+  settlementCurrencyMatchesReplayRequest,
   type FinancialObligationGenerationFingerprint,
 } from "./billing-financial-obligation-idempotency";
 
@@ -33,6 +35,23 @@ describe("billing-financial-obligation-idempotency FX", () => {
       fxQuoteId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
     };
     assert.equal(obligationMatchesFingerprint(obligation, fingerprint), true);
+  });
+
+  it("defaults replay settlement to persisted obligation when omitted", () => {
+    const obligation = buildTestFinancialObligation({
+      settlementCurrency: "ARS",
+      snapshotCurrency: "USD",
+    });
+    assert.equal(resolveRequestedSettlementCurrencyForReplay(undefined, obligation), "ARS");
+  });
+
+  it("rejects incompatible settlement currency on replay request", () => {
+    const obligation = buildTestFinancialObligation({
+      settlementCurrency: "ARS",
+      snapshotCurrency: "USD",
+    });
+    assert.equal(settlementCurrencyMatchesReplayRequest(obligation, "ARS"), true);
+    assert.equal(settlementCurrencyMatchesReplayRequest(obligation, "USD"), false);
   });
 
   it("rejects fingerprint when settlement differs", () => {

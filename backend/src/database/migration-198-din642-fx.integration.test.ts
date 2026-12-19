@@ -103,23 +103,23 @@ withEphemeralBillingDb("migration 198 backfill with movements", (poolRef) => {
         INSERT INTO dbo.users (id, name, email, password_hash, role, active)
         VALUES (@userId, N'm198', N'm198@test.local', N'x', N'ADMIN', 1);
 
-        INSERT INTO dbo.billing_plans (id, plan_code, display_name, plan_kind, is_active, created_at, updated_at)
-        VALUES (NEWID(), N'M198_PLAN', N'M198', N'CUSTOM', 1, SYSUTCDATETIME(), SYSUTCDATETIME());
+        INSERT INTO dbo.billing_plans (id, plan_code, display_name, plan_kind, is_active)
+        VALUES (NEWID(), N'M198_PLAN', N'M198', N'CUSTOM', 1);
 
         DECLARE @planId UNIQUEIDENTIFIER = (SELECT TOP 1 id FROM dbo.billing_plans WHERE plan_code = N'M198_PLAN');
 
         INSERT INTO dbo.billing_subscriptions (
-          id, company_id, billing_plan_id, subscription_status, effective_from, created_at, updated_at
+          id, company_id, billing_plan_id, subscription_status, effective_from
         )
-        VALUES (@subscriptionId, @companyId, @planId, N'ACTIVE', '2030-01-01', SYSUTCDATETIME(), SYSUTCDATETIME());
+        VALUES (@subscriptionId, @companyId, @planId, N'ACTIVE', '2030-01-01');
 
         INSERT INTO dbo.billing_subscription_terms (
           id, billing_subscription_id, agreed_amount, currency, billing_period,
-          seat_min, seat_max, effective_from, contract_kind, created_at, updated_at
+          price_kind, seat_min, seat_max, effective_from, contract_kind
         )
         VALUES (
-          @termId, @subscriptionId, 250.500000, N'USD', N'MONTHLY',
-          1, 10, '2030-01-01', N'STANDARD_PAID', SYSUTCDATETIME(), SYSUTCDATETIME()
+          @termId, @subscriptionId, 250.500000, N'USD', N'MONTHLY', N'REGULAR',
+          1, 10, '2030-01-01T00:00:00.000Z', N'STANDARD_PAID'
         );
 
         INSERT INTO dbo.billing_financial_obligations (
@@ -267,23 +267,23 @@ withEphemeralBillingDb("migration 198 FX quote and obligation guards", (poolRef)
         INSERT INTO dbo.users (id, name, email, password_hash, role, active)
         VALUES (@userId, N'm198g', N'm198g@test.local', N'x', N'ADMIN', 1);
 
-        INSERT INTO dbo.billing_plans (id, plan_code, display_name, plan_kind, is_active, created_at, updated_at)
-        VALUES (NEWID(), N'M198G_PLAN', N'M198G', N'CUSTOM', 1, SYSUTCDATETIME(), SYSUTCDATETIME());
+        INSERT INTO dbo.billing_plans (id, plan_code, display_name, plan_kind, is_active)
+        VALUES (NEWID(), N'M198G_PLAN', N'M198G', N'CUSTOM', 1);
 
         DECLARE @planId UNIQUEIDENTIFIER = (SELECT TOP 1 id FROM dbo.billing_plans WHERE plan_code = N'M198G_PLAN');
 
         INSERT INTO dbo.billing_subscriptions (
-          id, company_id, billing_plan_id, subscription_status, effective_from, created_at, updated_at
+          id, company_id, billing_plan_id, subscription_status, effective_from
         )
-        VALUES (@subscriptionId, @companyId, @planId, N'ACTIVE', '2030-01-01', SYSUTCDATETIME(), SYSUTCDATETIME());
+        VALUES (@subscriptionId, @companyId, @planId, N'ACTIVE', '2030-01-01');
 
         INSERT INTO dbo.billing_subscription_terms (
           id, billing_subscription_id, agreed_amount, currency, billing_period,
-          seat_min, seat_max, effective_from, contract_kind, created_at, updated_at
+          price_kind, seat_min, seat_max, effective_from, contract_kind
         )
         VALUES (
-          @termId, @subscriptionId, 100.000000, N'USD', N'MONTHLY',
-          1, 10, '2030-01-01', N'STANDARD_PAID', SYSUTCDATETIME(), SYSUTCDATETIME()
+          @termId, @subscriptionId, 100.000000, N'USD', N'MONTHLY', N'REGULAR',
+          1, 10, '2030-01-01T00:00:00.000Z', N'STANDARD_PAID'
         );
       `);
 

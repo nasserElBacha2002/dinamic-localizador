@@ -205,7 +205,11 @@ describeEphemeral("billing financial FX settlement ephemeral", () => {
       idempotencyKey: `pay-ars-${randomUUID()}`,
       recordedByUserId: ACTOR_USER_ID,
     });
-    assert.equal(payment.balance.status, "PAID");
+    const balance = await billingFinancialTransferService.getObligationBalance({
+      companyId,
+      billingFinancialObligationId: result.obligation.id,
+    });
+    assert.equal(balance.status, "PAID");
   });
 
   it("fails without an authorized quote", async () => {

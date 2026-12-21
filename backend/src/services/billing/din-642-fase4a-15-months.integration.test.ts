@@ -26,6 +26,7 @@ import {
 } from "./billing-financial-recurring-obligation.service";
 import { billingFxQuoteService } from "./billing-fx-quote.service";
 import { billingNegotiatedContractService } from "./billing-negotiated-contract.service";
+import { billingSubscriptionRepository } from "../../repositories/billing/billing-subscription.repository";
 import { ARGENTINA_LAUNCH_2027_FIXTURE } from "./billing-commercial-promotion-argentina-2027.fixture";
 import { contractPeriodCivilRange } from "../../utils/billing/billing-commercial-promotion-obligation-period";
 
@@ -491,9 +492,7 @@ describeEphemeral("DIN-642 fase 4A fifteen-month promotion integration", () => {
   });
 
   it("recurring worker generates promotional obligation in ARS for the due period", async () => {
-    const fixture = await bootstrapArgentinaPromotion({
-      subscriptionEffectiveFrom: "2027-02-01",
-    });
+    const fixture = await bootstrapArgentinaPromotion();
     await billingCommercialPromotionService.recordAcceptance({
       companyId: fixture.companyId,
       adhesionId: fixture.adhesionId,
@@ -504,13 +503,15 @@ describeEphemeral("DIN-642 fase 4A fifteen-month promotion integration", () => {
       referenceNow: new Date("2027-04-10T12:00:00.000Z"),
     });
     await reconcileThrough(fixture, new Date("2027-06-01T12:00:00.000Z"));
-    await billingFxQuoteService.registerAdminQuote({
-      fromCurrency: "USD",
-      toCurrency: "ARS",
-      rate: FX_RATE,
-      effectiveAt: new Date("2027-05-01T12:00:00.000Z"),
-      createdByUserId: fixture.actorUserId,
-    });
+    for (const month of ["2027-05", "2027-06"]) {
+      await billingFxQuoteService.registerAdminQuote({
+        fromCurrency: "USD",
+        toCurrency: "ARS",
+        rate: FX_RATE,
+        effectiveAt: baMonthStartUtc(month),
+        createdByUserId: fixture.actorUserId,
+      });
+    }
 
     const before = await billingFinancialObligationService.listFinancialObligations({
       companyId: fixture.companyId,
@@ -523,25 +524,33 @@ describeEphemeral("DIN-642 fase 4A fifteen-month promotion integration", () => {
       0,
     );
 
+    const subscription = await billingSubscriptionRepository.findById(fixture.subscriptionId);
+    assert.ok(subscription);
+
+    const originalList = billingSubscriptionRepository.listActiveSubscriptionsForRecurringBatch;
+    billingSubscriptionRepository.listActiveSubscriptionsForRecurringBatch = async () => [
+      subscription,
+    ];
+
     const originalMaxPeriods = billingFinancialRecurringObligationRuntime.maxPeriodsPerRun;
     billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = () => 8;
-    const referenceNow = new Date("2027-05-12T12:00:00.000Z");
-    let totalGenerated = 0;
-    let mayObligation:
-      | (typeof before.obligations)[number]
-      | undefined;
+    const referenceNow = new Date("2027-06-15T12:00:00.000Z");
+    let generatedForFixture = 0;
+    let mayObligation: (typeof before.obligations)[number] | undefined;
     try {
       for (let attempt = 0; attempt < 6 && !mayObligation; attempt += 1) {
         const counts = await billingFinancialRecurringObligationService.processDueRenewals(
           referenceNow,
         );
         assert.equal(counts.dryRun, 0);
-        totalGenerated += counts.generated;
         const snapshot = await billingFinancialObligationService.listFinancialObligations({
           companyId: fixture.companyId,
           billingSubscriptionId: fixture.subscriptionId,
           limit: 20,
         });
+        if (counts.generated > 0) {
+          generatedForFixture += counts.generated;
+        }
         mayObligation = snapshot.obligations.find(
           (obligation) =>
             obligation.companyId === fixture.companyId &&
@@ -550,8 +559,9 @@ describeEphemeral("DIN-642 fase 4A fifteen-month promotion integration", () => {
       }
     } finally {
       billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = originalMaxPeriods;
+      billingSubscriptionRepository.listActiveSubscriptionsForRecurringBatch = originalList;
     }
-    assert.ok(totalGenerated >= 1, "expected the worker to generate at least one obligation");
+    assert.ok(generatedForFixture >= 1, "expected the worker to generate for the fixture subscription");
     assert.ok(mayObligation, JSON.stringify(before.obligations));
     assert.equal(mayObligation.companyId, fixture.companyId);
     assert.equal(mayObligation.settlementCurrency, "ARS");

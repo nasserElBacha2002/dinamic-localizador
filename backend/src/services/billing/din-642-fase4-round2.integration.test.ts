@@ -110,8 +110,15 @@ describeEphemeral("DIN-642 fase 4 round-2 integration", () => {
       billingPlanId,
       effectiveFrom: "2027-01-01",
     });
+    const otherCompanyId = randomUUID();
+    const otherActorUserId = randomUUID();
+    await seedBase({ companyId: otherCompanyId, actorUserId: otherActorUserId, billingPlanId });
     const otherSubscriptionId = (
-      await seedActiveBillingSubscription({ companyId, billingPlanId, effectiveFrom: "2027-01-01" })
+      await seedActiveBillingSubscription({
+        companyId: otherCompanyId,
+        billingPlanId,
+        effectiveFrom: "2027-01-01",
+      })
     ).subscriptionId;
 
     const promotion = await billingCommercialPromotionService.createPromotion({

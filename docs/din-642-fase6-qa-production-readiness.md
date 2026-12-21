@@ -19,7 +19,9 @@
 | `backend-integration` | **fail** (2 suites DIN-642; ver §14) |
 | `website-quality` | skipped (path filter) |
 
-Corrección **P1 worker (causa raíz):** `computeNextRecurringPeriodCandidates` ya no salta al “piso” del día de `referenceNow` cuando la suscripción aún no tiene obligaciones ni modo recovery; así el worker evalúa períodos desde el aniversario (ene–abr promoción → skip; **mayo 2027** → obligación ARS). Test fase 4A restaurado: assert estricto `obligationCoversCivilMonth(..., "2027-05")`, sin duplicados en el primer run. `reuseBillingPlan: true` en fase 4 round-2. **Commit final:** `bbb31549c4531ab3a2f9e280c356ca28ed5b38ef` (fix worker + fases 5–6: `c7db92d8c87b162aa0252aabfa607d9902c82f4d`).
+Corrección **P1 worker (causa raíz):** `computeNextRecurringPeriodCandidates` ya no salta al “piso” del día de `referenceNow` cuando la suscripción aún no tiene obligaciones ni modo recovery; así el worker evalúa períodos desde el aniversario (ene–abr promoción → skip; **mayo 2027** → obligación ARS). Test fase 4A restaurado: assert estricto `obligationCoversCivilMonth(..., "2027-05")`, sin duplicados en el primer run. `reuseBillingPlan: true` en fase 4 round-2. **Commit final:** `350123e845c7f483ff81c6f789140cf588e363fa` (worker mayo 2027: `c7db92d8c87b162aa0252aabfa607d9902c82f4d`).
+
+**Quality Gate (última ejecución observada):** [run 50884221547](https://github.com/nasserElBacha2002/dinamic-localizador/actions/runs/50884221547) — falló por columna `public_website_enabled` sin migración 202 en efímero billing; corregido en `350123e8`.
 
 **Re-ejecutar Quality Gate** tras push del commit final.
 

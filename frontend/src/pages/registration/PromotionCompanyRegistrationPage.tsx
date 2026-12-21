@@ -89,7 +89,15 @@ export function PromotionCompanyRegistrationPage() {
   }, [promotionCode, verifyToken, requestId]);
 
   useEffect(() => {
-    void bootstrap();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        void bootstrap();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [bootstrap]);
 
   const onSubmitCompany = async () => {

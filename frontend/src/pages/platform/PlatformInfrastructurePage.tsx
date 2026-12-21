@@ -1,5 +1,5 @@
 import { Stack, Tabs } from "@mantine/core";
-import { lazy, Suspense, useCallback } from "react";
+import { lazy, Suspense } from "react";
 import { useSearchParams } from "react-router";
 import { LoadingState, PageHeader } from "../../design-system";
 import { isSystemLogsUiEnabled } from "../../utils/system-logs-config";
@@ -39,13 +39,6 @@ export function PlatformInfrastructurePage() {
   const showWhatsapp = isWhatsappObservabilityUiEnabled();
   const showSystemLogs = isSystemLogsUiEnabled();
 
-  const setTab = useCallback(
-    (nextTab: PlatformInfrastructureTab) => {
-      setSearchParams({ tab: nextTab });
-    },
-    [setSearchParams],
-  );
-
   const availableTabs = (
     ["servers", ...(showWhatsapp ? (["whatsapp", "costs"] as const) : []), ...(showSystemLogs ? (["system-logs"] as const) : [])] as PlatformInfrastructureTab[]
   ).filter((key) => {
@@ -63,7 +56,11 @@ export function PlatformInfrastructurePage() {
         description="Servidores, observabilidad de WhatsApp y costos de mensajería (separados de las finanzas comerciales)."
       />
 
-      <Tabs value={activeTab} keepMounted={false} onChange={(value) => setTab(parsePlatformInfrastructureTab(value))}>
+      <Tabs
+        value={activeTab}
+        keepMounted={false}
+        onChange={(value) => setSearchParams({ tab: parsePlatformInfrastructureTab(value) })}
+      >
         <Tabs.List>
           {availableTabs.map((key) => (
             <Tabs.Tab key={key} value={key}>

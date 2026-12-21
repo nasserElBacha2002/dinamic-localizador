@@ -26,6 +26,8 @@ const MIGRATION_197 = "197_billing_commercial_promotions.sql";
 const MIGRATION_199 = "199_billing_commercial_promotion_lifecycle.sql";
 const MIGRATION_200 = "200_billing_commercial_promotion_cancellation_policy.sql";
 const MIGRATION_201 = "201_billing_commercial_promotion_subscription_link.sql";
+const MIGRATION_202 = "202_billing_commercial_promotion_public_website.sql";
+const MIGRATION_203 = "203_company_registration_commercial_promotion_flow.sql";
 
 /** Rollback/reapply of 197 alone drops later columns while system_migrations still lists 199/200. */
 const ensurePromotionSchemaAfter197Rollback = async (pool: sql.ConnectionPool): Promise<void> => {
@@ -58,6 +60,30 @@ const ensurePromotionSchemaAfter197Rollback = async (pool: sql.ConnectionPool): 
       pool,
       readFileSync(join(migrationsDir, MIGRATION_201), "utf8"),
       applied.has(MIGRATION_201) ? undefined : { registerMigrationName: MIGRATION_201 },
+    );
+  }
+  const publicWebsiteCol = await pool.request().query(`
+    SELECT COL_LENGTH('dbo.billing_commercial_promotions', 'public_website_enabled') AS public_website_col
+  `);
+  if (publicWebsiteCol.recordset[0]?.public_website_col == null) {
+    await applySqlScriptInTransaction(
+      pool,
+      readFileSync(join(migrationsDir, MIGRATION_202), "utf8"),
+      applied.has(MIGRATION_202) ? undefined : { registerMigrationName: MIGRATION_202 },
+    );
+  }
+  const flowConstraint = await pool.request().query(`
+    SELECT cc.definition
+    FROM sys.check_constraints cc
+    WHERE cc.name = N'CK_company_registration_requests_registration_flow'
+      AND cc.parent_object_id = OBJECT_ID(N'dbo.company_registration_requests')
+  `);
+  const flowDefinition = String(flowConstraint.recordset[0]?.definition ?? "");
+  if (!flowDefinition.includes("COMMERCIAL_PROMOTION")) {
+    await applySqlScriptInTransaction(
+      pool,
+      readFileSync(join(migrationsDir, MIGRATION_203), "utf8"),
+      applied.has(MIGRATION_203) ? undefined : { registerMigrationName: MIGRATION_203 },
     );
   }
 };

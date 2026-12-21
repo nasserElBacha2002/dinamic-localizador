@@ -19,7 +19,7 @@
 | `backend-integration` | **fail** (2 suites DIN-642; ver §14) |
 | `website-quality` | skipped (path filter) |
 
-Corrección **P1 worker (causa raíz):** `computeNextRecurringPeriodCandidates` ya no salta al “piso” del día de `referenceNow` cuando la suscripción aún no tiene obligaciones ni modo recovery; así el worker evalúa períodos desde el aniversario (ene–abr promoción → skip; **mayo 2027** → obligación ARS). Test fase 4A restaurado: assert estricto `obligationCoversCivilMonth(..., "2027-05")`, sin duplicados en el primer run. `reuseBillingPlan: true` en fase 4 round-2. **Commit final:** _(actualizar tras push)_.
+Corrección **P1 worker (causa raíz):** `computeNextRecurringPeriodCandidates` ya no salta al “piso” del día de `referenceNow` cuando la suscripción aún no tiene obligaciones ni modo recovery; así el worker evalúa períodos desde el aniversario (ene–abr promoción → skip; **mayo 2027** → obligación ARS). Test fase 4A restaurado: assert estricto `obligationCoversCivilMonth(..., "2027-05")`, sin duplicados en el primer run. `reuseBillingPlan: true` en fase 4 round-2. **Commit final:** `c7db92d8c4c8dde9401a72fc75018775c44d579a` (`feat/din-642-promotion-engine`).
 
 **Re-ejecutar Quality Gate** tras push del commit final.
 

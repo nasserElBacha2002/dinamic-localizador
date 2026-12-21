@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Modal, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Modal, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useEffect, useMemo, useState } from "react";
 import { useCompanyCommercialContracts } from "../../../hooks/useBillingCompanyCommercial";
@@ -18,6 +18,7 @@ import {
   useCompanyPromotionAdhesions,
   useCreateCompanyPromotionAdhesion,
   useReconcileCompanyPromotionAdhesion,
+  useResolveCompanyPromotionCancellation,
 } from "../../../hooks/useBillingCommercialPromotion";
 import type { BillingCommercialPromotionAdhesionListItem } from "../../../types/billing-commercial-promotion";
 import { getApiErrorMessage } from "../../../utils/errors";
@@ -43,6 +44,7 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
   const contractsQuery = useCompanyCommercialContracts(companyId, isPlatformAdmin);
   const createMutation = useCreateCompanyPromotionAdhesion();
   const reconcileMutation = useReconcileCompanyPromotionAdhesion();
+  const resolveCancelMutation = useResolveCompanyPromotionCancellation();
 
   const [selectedAdhesionId, setSelectedAdhesionId] = useState<string | null>(null);
   const [registerOpen, setRegisterOpen] = useState(false);
@@ -57,9 +59,20 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
   }, [companyId]);
   const [effectiveStartOn, setEffectiveStartOn] = useState(() => new Date().toISOString().slice(0, 10));
   const [registerError, setRegisterError] = useState<string | null>(null);
+  const [reconcilePreviewOpen, setReconcilePreviewOpen] = useState(false);
+  const [reconcilePreview, setReconcilePreview] = useState<{
+    calendarDate: string;
+    appliedTransitions: Array<{ from: string; to: string }>;
+    finalStatus: string;
+    errors: string[];
+  } | null>(null);
+  const [resolveCancelOpen, setResolveCancelOpen] = useState(false);
+  const [resolveCancelReason, setResolveCancelReason] = useState("");
+  const [resolveCancelError, setResolveCancelError] = useState<string | null>(null);
 
   const detailQuery = useCompanyPromotionAdhesionDetail(companyId, selectedAdhesionId);
   const eventsQuery = useCompanyPromotionAdhesionEvents(companyId, selectedAdhesionId);
+  const detail = detailQuery.data;
 
   const promotionOptions = useMemo(
     () =>
@@ -129,6 +142,14 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
     [],
   );
 
+  const hasPendingCancellationRequest = useMemo(() => {
+    const events = eventsQuery.data ?? [];
+    const hasRequest = events.some(
+      (event) => (event as { eventType: string }).eventType === "CANCELLATION_REQUESTED",
+    );
+    return hasRequest && detail?.adhesion.status !== "CANCELLED" && detail?.adhesion.status !== "COMPLETED";
+  }, [eventsQuery.data, detail?.adhesion.status]);
+
   const historyRows = useMemo(() => {
     return (eventsQuery.data ?? []).map((event) => {
       const row = event as {
@@ -180,7 +201,6 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
   }
 
   const adhesions = adhesionsQuery.data?.items ?? [];
-  const detail = detailQuery.data;
 
   return (
     <Stack gap="md">
@@ -239,34 +259,33 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
                 onClick={() =>
                   void reconcileMutation
                     .mutateAsync({ companyId, adhesionId: selectedAdhesionId, dryRun: true })
-                    .then(() => notifications.show({ color: "blue", message: "Vista previa de reconciliación generada." }))
+                    .then((result) => {
+                      const preview = result as {
+                        calendarDate: string;
+                        appliedTransitions: Array<{ from: string; to: string }>;
+                        finalStatus: string;
+                        errors?: string[];
+                      };
+                      setReconcilePreview({
+                        calendarDate: preview.calendarDate,
+                        appliedTransitions: preview.appliedTransitions ?? [],
+                        finalStatus: preview.finalStatus,
+                        errors: preview.errors ?? [],
+                      });
+                      setReconcilePreviewOpen(true);
+                    })
+                    .catch((error) => {
+                      notifications.show({ color: "red", message: getApiErrorMessage(error) });
+                    })
                 }
               >
                 Previsualizar reconciliación
               </Button>
-              <Button
-                size="xs"
-                variant="filled"
-                loading={reconcileMutation.isPending}
-                onClick={() =>
-                  void reconcileMutation
-                    .mutateAsync({ companyId, adhesionId: selectedAdhesionId, dryRun: false })
-                    .then((result) => {
-                      const errors = (result as { errors?: string[] }).errors ?? [];
-                      if (errors.length > 0) {
-                        notifications.show({
-                          color: "orange",
-                          title: "Reconciliación con observaciones",
-                          message: errors.join(" "),
-                        });
-                        return;
-                      }
-                      notifications.show({ color: "green", message: "Reconciliación ejecutada." });
-                    })
-                }
-              >
-                Ejecutar reconciliación
-              </Button>
+              {hasPendingCancellationRequest ? (
+                <Button size="xs" variant="light" color="orange" onClick={() => setResolveCancelOpen(true)}>
+                  Resolver solicitud de baja
+                </Button>
+              ) : null}
             </Group>
           </Stack>
         </SectionCard>
@@ -296,6 +315,119 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
           Las empresas sin promoción conservan el flujo comercial estándar. No se agregan menús ni portales nuevos.
         </Alert>
       ) : null}
+
+      <Modal
+        opened={reconcilePreviewOpen}
+        onClose={() => setReconcilePreviewOpen(false)}
+        title="Reconciliación promocional (vista previa)"
+      >
+        <Stack gap="sm">
+          {reconcilePreview ? (
+            <>
+              <Text size="sm">Fecha calendario: {reconcilePreview.calendarDate}</Text>
+              <Text size="sm" fw={600}>
+                Transiciones previstas
+              </Text>
+              {reconcilePreview.appliedTransitions.length === 0 ? (
+                <Text size="sm" c="dimmed">
+                  Sin cambios de estado para esta fecha.
+                </Text>
+              ) : (
+                reconcilePreview.appliedTransitions.map((transition) => (
+                  <Text key={`${transition.from}-${transition.to}`} size="sm">
+                    {formatPromotionStatus(transition.from)} → {formatPromotionStatus(transition.to)}
+                  </Text>
+                ))
+              )}
+              <Text size="sm">
+                Estado final simulado: {formatPromotionStatus(reconcilePreview.finalStatus)}
+              </Text>
+            </>
+          ) : null}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setReconcilePreviewOpen(false)}>
+              Cerrar
+            </Button>
+            <Button
+              loading={reconcileMutation.isPending}
+              onClick={() =>
+                void reconcileMutation
+                  .mutateAsync({ companyId, adhesionId: selectedAdhesionId!, dryRun: false })
+                  .then((result) => {
+                    const errors = (result as { errors?: string[] }).errors ?? [];
+                    setReconcilePreviewOpen(false);
+                    if (errors.length > 0) {
+                      notifications.show({
+                        color: "red",
+                        title: "Reconciliación incompleta",
+                        message: errors.join(" "),
+                      });
+                      return;
+                    }
+                    notifications.show({ color: "green", message: "Reconciliación ejecutada." });
+                  })
+                  .catch((error) => {
+                    notifications.show({ color: "red", message: getApiErrorMessage(error) });
+                  })
+              }
+            >
+              Confirmar ejecución
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal opened={resolveCancelOpen} onClose={() => setResolveCancelOpen(false)} title="Resolver solicitud de baja">
+        <Stack gap="sm">
+          <Text size="sm">
+            Se registrará la baja administrativa conforme a la política vigente. No se emiten penalidades reales desde
+            este panel.
+          </Text>
+          <Textarea
+            label="Motivo de resolución"
+            value={resolveCancelReason}
+            onChange={(e) => setResolveCancelReason(e.currentTarget.value)}
+            minRows={2}
+          />
+          {resolveCancelError ? (
+            <Text size="sm" c="red">
+              {resolveCancelError}
+            </Text>
+          ) : null}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setResolveCancelOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              color="orange"
+              loading={resolveCancelMutation.isPending}
+              onClick={() => {
+                const trimmed = resolveCancelReason.trim();
+                if (!trimmed) {
+                  setResolveCancelError("Indicá el motivo.");
+                  return;
+                }
+                setResolveCancelError(null);
+                void resolveCancelMutation
+                  .mutateAsync({
+                    companyId,
+                    adhesionId: selectedAdhesionId!,
+                    idempotencyKey: `resolve-cancel:${selectedAdhesionId}:${trimmed.slice(0, 32)}`,
+                    reason: trimmed,
+                  })
+                  .then(() => {
+                    setResolveCancelOpen(false);
+                    setResolveCancelReason("");
+                    notifications.show({ color: "green", message: "Baja promocional registrada." });
+                  })
+                  .catch((error) => setResolveCancelError(getApiErrorMessage(error)));
+              }}
+            >
+              Confirmar baja
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
 
       <Modal opened={registerOpen} onClose={() => setRegisterOpen(false)} title="Registrar adhesión">
         <Stack gap="sm">
@@ -343,15 +475,70 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
   );
 }
 
-export function CompanyCommercialPromotionBenefitsHint({ companyId }: Props) {
+export function CompanyCommercialPromotionHistoryPanel({ companyId }: Props) {
   const adhesionsQuery = useCompanyPromotionAdhesions(companyId);
-  if (adhesionsQuery.isPending || !adhesionsQuery.data?.items.length) {
+  const adhesionId = adhesionsQuery.data?.items[0]?.adhesionId ?? null;
+  const eventsQuery = useCompanyPromotionAdhesionEvents(companyId, adhesionId);
+  if (adhesionsQuery.isPending || !adhesionId) {
     return null;
   }
+  const rows = (eventsQuery.data ?? []).map((event) => {
+    const row = event as {
+      id: string;
+      eventType: string;
+      occurredAt: string;
+      toStatus: string | null;
+    };
+    return {
+      id: row.id,
+      occurredAt: row.occurredAt,
+      eventType: row.eventType,
+      status: row.toStatus ?? "—",
+    };
+  });
+  return (
+    <SectionCard title="Eventos promocionales" description="Auditoría de adhesión y solicitudes de baja.">
+      {eventsQuery.isPending ? (
+        <LoadingState />
+      ) : (
+        <DataTable
+          columns={[
+            { key: "when", header: "Fecha", render: (row) => formatDate(row.occurredAt) },
+            { key: "event", header: "Evento", render: (row) => row.eventType },
+            { key: "status", header: "Estado", render: (row) => row.status },
+          ]}
+          rows={rows}
+          getRowKey={(row) => row.id}
+          emptyTitle="Sin eventos promocionales."
+        />
+      )}
+    </SectionCard>
+  );
+}
+
+export function CompanyCommercialPromotionBenefitsHint({ companyId }: Props) {
+  const adhesionsQuery = useCompanyPromotionAdhesions(companyId);
+  const adhesionId = adhesionsQuery.data?.items[0]?.adhesionId ?? null;
+  const detailQuery = useCompanyPromotionAdhesionDetail(companyId, adhesionId);
+  if (adhesionsQuery.isPending || !adhesionId || detailQuery.isPending) {
+    return null;
+  }
+  const bonifiedStages =
+    detailQuery.data?.stages.filter(
+      (stage) => stage.stageKind === "BONIFIED" || stage.stageKind === "TRIAL_NO_COMMITMENT",
+    ) ?? [];
   return (
     <Alert color="blue" title="Bonificaciones promocionales">
-      Esta empresa tiene adhesión promocional. Los beneficios bonificados del motor de promociones no deben
-      duplicarse con beneficios DIN-406 sobre la misma vigencia.
+      Esta empresa tiene adhesión promocional. No dupliques beneficios DIN-406 en las mismas vigencias.
+      {bonifiedStages.length > 0 ? (
+        <Stack gap={2} mt="xs">
+          {bonifiedStages.map((stage) => (
+            <Text key={`${stage.stageOrder}-${stage.startsOn}`} size="sm">
+              {formatPromotionStageKind(stage.stageKind)} · {formatDate(stage.startsOn)} – {formatDate(stage.endsOn)}
+            </Text>
+          ))}
+        </Stack>
+      ) : null}
     </Alert>
   );
 }

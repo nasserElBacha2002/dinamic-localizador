@@ -588,10 +588,19 @@ export const billingCommercialPromotionService = {
           true,
         );
       const decision = resolveAdhesionCreate({
-        existingByKey,
+        existingByKey: existingByKey
+          ? {
+              companyId: existingByKey.companyId,
+              promotionId: existingByKey.promotionId,
+              billingSubscriptionId: existingByKey.billingSubscriptionId,
+              effectiveStartOn: existingByKey.effectiveStartOn,
+              createdByUserId: existingByKey.createdByUserId,
+            }
+          : null,
         existingForPromotion,
         companyId,
         promotionId,
+        billingSubscriptionId: input.billingSubscriptionId,
         effectiveStartOn,
         actorUserId: actor,
       });
@@ -636,6 +645,7 @@ export const billingCommercialPromotionService = {
         promotionBillingPlanId: promotion.billingPlanId,
         calendarStartOn: built.calendar.effectiveStartOn,
         calendarEndsOn: built.calendar.calendarEndsOn,
+        referenceCivilDate: built.calendar.effectiveStartOn,
         transaction,
       });
       const adhesionId = randomUUID();
@@ -724,6 +734,7 @@ export const billingCommercialPromotionService = {
     actorUserId: string;
     idempotencyKey: string;
     referenceNow?: Date;
+    asPlatformAdmin?: boolean;
   }): Promise<BillingCommercialPromotionMutationResult<BillingCommercialPromotionAdhesionView>> {
     const companyId = companyIdOf(input.companyId);
     const adhesionId = adhesionIdOf(input.adhesionId);
@@ -733,7 +744,11 @@ export const billingCommercialPromotionService = {
     const referenceNow = input.referenceNow ?? new Date();
     return run(async (transaction) => {
       await requireUser(actor, transaction);
-      await assertPromotionAdhesionOperator({ companyId, actorUserId: actor });
+      await assertPromotionAdhesionOperator({
+        companyId,
+        actorUserId: actor,
+        asPlatformAdmin: input.asPlatformAdmin,
+      });
       const adhesion = await loadAdhesionForUpdate(transaction, companyId, adhesionId);
       const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
         companyId,
@@ -1298,11 +1313,29 @@ export const billingCommercialPromotionService = {
       if (adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED") {
         throw new AppError(409, "BILLING_PROMOTION_ADHESION_TERMINAL", "La adhesión ya está cerrada.");
       }
+      const pendingRequest =
+        await billingCommercialPromotionAdhesionRepository.findLatestCancellationRequest(
+          companyId,
+          adhesionId,
+          transaction,
+        );
       const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
         companyId,
         requestedKey,
         transaction,
       );
+      if (
+        pendingRequest &&
+        !existingEvent &&
+        pendingRequest.idempotencyKey &&
+        pendingRequest.idempotencyKey !== requestedKey
+      ) {
+        throw new AppError(
+          409,
+          "BILLING_PROMOTION_CANCELLATION_REQUEST_PENDING",
+          "Ya existe una solicitud de baja pendiente de evaluación.",
+        );
+      }
       if (existingEvent) {
         assertAdhesionEventReplay({
           event: existingEvent,

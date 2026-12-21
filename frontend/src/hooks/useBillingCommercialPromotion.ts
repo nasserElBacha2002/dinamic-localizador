@@ -13,6 +13,7 @@ import {
   pauseCommercialPromotion,
   publishCommercialPromotion,
   reconcileCompanyPromotionAdhesion,
+  resolveCompanyPromotionCancellation,
   resumeCommercialPromotion,
 } from "../api/billing-commercial-promotion.api";
 import type { CreatePromotionAdhesionInput, CreatePromotionInput } from "../types/billing-commercial-promotion";
@@ -187,6 +188,31 @@ export function useCreateCompanyPromotionAdhesion() {
   return useMutation({
     mutationFn: (input: { companyId: string; body: CreatePromotionAdhesionInput }) =>
       createCompanyPromotionAdhesion(input.companyId, input.body),
+    onSuccess: async (_data, variables) => {
+      const auth = billingCommercialPromotionAuthScope(
+        user?.id,
+        Boolean(user?.isPlatformAdmin),
+        variables.companyId,
+      );
+      await invalidateBillingCommercialPromotionQueries(queryClient, auth);
+    },
+  });
+}
+
+export function useResolveCompanyPromotionCancellation() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: (input: {
+      companyId: string;
+      adhesionId: string;
+      idempotencyKey: string;
+      reason: string;
+    }) =>
+      resolveCompanyPromotionCancellation(input.companyId, input.adhesionId, {
+        idempotencyKey: input.idempotencyKey,
+        reason: input.reason,
+      }),
     onSuccess: async (_data, variables) => {
       const auth = billingCommercialPromotionAuthScope(
         user?.id,

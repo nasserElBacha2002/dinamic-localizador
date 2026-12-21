@@ -93,6 +93,7 @@ const mapEvent = (row: Record<string, unknown>): BillingCommercialPromotionAdhes
 const ADHESION_COLUMNS = `
   a.id,
   a.company_id,
+  a.billing_subscription_id,
   a.promotion_id,
   a.terms_version,
   a.conditions_snapshot,
@@ -499,29 +500,7 @@ export const billingCommercialPromotionAdhesionRepository = {
       .input("limit", sql.Int, limit)
       .input("offset", sql.Int, offset)
       .query(`
-        SELECT
-          a.id,
-          a.company_id,
-          a.promotion_id,
-          a.terms_version,
-          a.conditions_snapshot,
-          a.conditions_digest,
-          a.status,
-          a.acceptance_resume_status,
-          a.effective_start_on,
-          a.registered_at,
-          a.commitment_ends_on,
-          a.commitment_started_on,
-          a.paid_period_starts_on,
-          a.calendar_ends_on,
-          a.idempotency_key,
-          a.created_by_user_id,
-          a.cancelled_at,
-          a.cancelled_by_user_id,
-          a.cancellation_reason,
-          a.cancellation_idempotency_key,
-          a.created_at,
-          a.updated_at
+        SELECT ${ADHESION_COLUMNS}
         FROM dbo.billing_commercial_promotion_adhesions a
         WHERE a.company_id = @companyId
         ORDER BY a.updated_at DESC, a.id
@@ -539,29 +518,7 @@ export const billingCommercialPromotionAdhesionRepository = {
     const result = await requestFor(null)
       .input("companyId", sql.UniqueIdentifier, companyId)
       .query(`
-        SELECT TOP (1)
-          a.id,
-          a.company_id,
-          a.promotion_id,
-          a.terms_version,
-          a.conditions_snapshot,
-          a.conditions_digest,
-          a.status,
-          a.acceptance_resume_status,
-          a.effective_start_on,
-          a.registered_at,
-          a.commitment_ends_on,
-          a.commitment_started_on,
-          a.paid_period_starts_on,
-          a.calendar_ends_on,
-          a.idempotency_key,
-          a.created_by_user_id,
-          a.cancelled_at,
-          a.cancelled_by_user_id,
-          a.cancellation_reason,
-          a.cancellation_idempotency_key,
-          a.created_at,
-          a.updated_at
+        SELECT TOP (1) ${ADHESION_COLUMNS}
         FROM dbo.billing_commercial_promotion_adhesions a
         WHERE a.company_id = @companyId
         ORDER BY
@@ -573,12 +530,55 @@ export const billingCommercialPromotionAdhesionRepository = {
     return row ? mapAdhesion(row) : null;
   },
 
+  async findOpenBySubscriptionId(
+    companyId: string,
+    billingSubscriptionId: string,
+    transaction?: sql.Transaction | null,
+  ): Promise<BillingCommercialPromotionAdhesionRecord | null> {
+    const result = await requestFor(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("subscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .query(`
+        SELECT TOP (1) ${ADHESION_COLUMNS}
+        FROM dbo.billing_commercial_promotion_adhesions a
+        WHERE a.company_id = @companyId
+          AND a.billing_subscription_id = @subscriptionId
+          AND a.status NOT IN (N'CANCELLED', N'COMPLETED')
+        ORDER BY a.updated_at DESC, a.id DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapAdhesion(row) : null;
+  },
+
+  async findLatestCancellationRequest(
+    companyId: string,
+    adhesionId: string,
+    transaction?: sql.Transaction | null,
+  ): Promise<BillingCommercialPromotionAdhesionEventRecord | null> {
+    const result = await requestFor(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("adhesionId", sql.UniqueIdentifier, adhesionId)
+      .query(`
+        SELECT TOP (1)
+          id, company_id, adhesion_id, event_type, from_status, to_status,
+          actor_user_id, occurred_at, idempotency_key, payload_json
+        FROM dbo.billing_commercial_promotion_adhesion_events
+        WHERE company_id = @companyId
+          AND adhesion_id = @adhesionId
+          AND event_type = N'CANCELLATION_REQUESTED'
+        ORDER BY occurred_at DESC, id
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapEvent(row) : null;
+  },
+
   async listNonTerminalByCompany(
     companyId: string,
     limit: number,
+    transaction?: sql.Transaction | null,
   ): Promise<Pick<BillingCommercialPromotionAdhesionRecord, "id" | "status">[]> {
     const capped = Math.min(Math.max(limit, 1), 500);
-    const result = await requestFor(null)
+    const result = await requestFor(transaction)
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("limit", sql.Int, capped)
       .query(`

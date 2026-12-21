@@ -25,6 +25,7 @@ const PLAN_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const PROMOTION_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const USER_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const OTHER_USER = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+const SUBSCRIPTION_ID = "22222222-2222-4222-8222-222222222222";
 
 const codeOf = (error: unknown): string => (error as AppError).code;
 
@@ -260,12 +261,14 @@ describe("commercial promotion policy", () => {
         existingByKey: {
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
+          billingSubscriptionId: SUBSCRIPTION_ID,
           effectiveStartOn: "2027-02-01",
           createdByUserId: USER_ID,
         },
         existingForPromotion: { id: "1" },
         companyId: COMPANY_A,
         promotionId: PROMOTION_ID,
+        billingSubscriptionId: SUBSCRIPTION_ID,
         effectiveStartOn: "2027-02-01",
         actorUserId: USER_ID,
       }),
@@ -277,12 +280,14 @@ describe("commercial promotion policy", () => {
           existingByKey: {
             companyId: COMPANY_A,
             promotionId: PROMOTION_ID,
+            billingSubscriptionId: SUBSCRIPTION_ID,
             effectiveStartOn: "2027-03-01",
             createdByUserId: USER_ID,
           },
           existingForPromotion: null,
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
+          billingSubscriptionId: SUBSCRIPTION_ID,
           effectiveStartOn: "2027-02-01",
           actorUserId: USER_ID,
         }),
@@ -295,10 +300,30 @@ describe("commercial promotion policy", () => {
           existingForPromotion: { id: "1" },
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
+          billingSubscriptionId: SUBSCRIPTION_ID,
           effectiveStartOn: "2027-02-01",
           actorUserId: USER_ID,
         }),
       (error: unknown) => codeOf(error) === "BILLING_PROMOTION_ADHESION_EXISTS",
+    );
+    assert.throws(
+      () =>
+        resolveAdhesionCreate({
+          existingByKey: {
+            companyId: COMPANY_A,
+            promotionId: PROMOTION_ID,
+            billingSubscriptionId: "33333333-3333-4333-8333-333333333333",
+            effectiveStartOn: "2027-02-01",
+            createdByUserId: USER_ID,
+          },
+          existingForPromotion: null,
+          companyId: COMPANY_A,
+          promotionId: PROMOTION_ID,
+          billingSubscriptionId: SUBSCRIPTION_ID,
+          effectiveStartOn: "2027-02-01",
+          actorUserId: USER_ID,
+        }),
+      (error: unknown) => codeOf(error) === "BILLING_PROMOTION_IDEMPOTENCY_CONFLICT",
     );
   });
 
@@ -595,12 +620,14 @@ describe("commercial promotion policy", () => {
           existingByKey: {
             companyId: COMPANY_A,
             promotionId: PROMOTION_ID,
+            billingSubscriptionId: SUBSCRIPTION_ID,
             effectiveStartOn: "2027-02-01",
             createdByUserId: USER_ID,
           },
           existingForPromotion: null,
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
+          billingSubscriptionId: SUBSCRIPTION_ID,
           effectiveStartOn: "2027-02-01",
           actorUserId: OTHER_USER,
         }),

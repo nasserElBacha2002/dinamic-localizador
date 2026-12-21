@@ -19,4 +19,18 @@ describe("billingCommercialPromotionClientService", () => {
     assert.equal(context.acceptanceRequired, false);
     mock.restoreAll();
   });
+
+  it("rethrows unexpected portal context failures", async () => {
+    mock.method(billingCommercialPromotionHttpService, "getPrimaryCompanyAdhesionView", async () => {
+      throw new Error("connection timeout");
+    });
+    await assert.rejects(
+      () =>
+        billingCommercialPromotionClientService.getPortalContext(
+          "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+        ),
+      (error: unknown) => error instanceof Error && error.message.includes("connection timeout"),
+    );
+    mock.restoreAll();
+  });
 });

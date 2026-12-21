@@ -68,6 +68,7 @@ export type NormalizedPromotionDraft = {
 
 export type AdhesionIdempotencyRow = {
   promotionId: string;
+  billingSubscriptionId: string | null;
   effectiveStartOn: string;
   companyId: string;
   createdByUserId: string;
@@ -538,15 +539,19 @@ export const resolveAdhesionCreate = (input: {
   existingForPromotion: { id: string } | null;
   companyId: string;
   promotionId: string;
+  billingSubscriptionId: string;
   effectiveStartOn: string;
   actorUserId: string;
 }): "replay" | "create" => {
+  const subscriptionId = input.billingSubscriptionId.trim().toLowerCase();
   if (input.existingByKey) {
+    const existingSubscription = input.existingByKey.billingSubscriptionId?.trim().toLowerCase() ?? null;
     if (
       input.existingByKey.companyId.trim().toLowerCase() !== input.companyId ||
       input.existingByKey.promotionId.trim().toLowerCase() !== input.promotionId ||
       input.existingByKey.effectiveStartOn !== input.effectiveStartOn ||
-      input.existingByKey.createdByUserId.trim().toLowerCase() !== input.actorUserId
+      input.existingByKey.createdByUserId.trim().toLowerCase() !== input.actorUserId ||
+      existingSubscription !== subscriptionId
     ) {
       throw new AppError(
         409,

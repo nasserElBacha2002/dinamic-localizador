@@ -38,6 +38,7 @@ import {
   resolveFinancialObligationSnapshotFromTerm,
 } from "../../utils/billing/billing-financial-obligation-snapshot";
 import { resolveFinancialObligationSettlementInTransaction } from "../../utils/billing/billing-financial-obligation-settlement";
+import { assertOrdinaryObligationAllowedForPromotion } from "../../utils/billing/billing-commercial-promotion-obligation-guard";
 import { isDecimalString } from "../../utils/money-decimal";
 import { acquireTransactionAppLock, billingSubscriptionCompanyLockResource } from "../../utils/sql-app-lock";
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
@@ -357,6 +358,13 @@ export const billingFinancialObligationService = {
           "La condición contractual está cancelada.",
         );
       }
+
+      await assertOrdinaryObligationAllowedForPromotion({
+        companyId: input.companyId,
+        billingSubscriptionId: input.billingSubscriptionId,
+        contractPeriodStart: periodStart,
+        transaction,
+      });
 
       assertContractBillingPeriodWindow(
         term.billingPeriod,

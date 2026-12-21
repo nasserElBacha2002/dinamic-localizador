@@ -88,6 +88,7 @@ import {
 import { CompanyFinancialAdminSection } from "./CompanyFinancialAdminSection";
 import {
   CompanyCommercialPromotionBenefitsHint,
+  CompanyCommercialPromotionHistoryPanel,
   CompanyCommercialPromotionSection,
 } from "./CompanyCommercialPromotionSection";
 
@@ -670,12 +671,15 @@ export function CompanyCommercialPage() {
             </Tabs.Panel>
 
             <Tabs.Panel value="history" pt="md">
-              <DataTable
-                columns={termHistoryColumns}
-                rows={contracts.termsHistory}
-                getRowKey={(row) => row.id}
-                emptyTitle="Sin revisiones registradas."
-              />
+              <Stack gap="md">
+                <CompanyCommercialPromotionHistoryPanel companyId={companyId} />
+                <DataTable
+                  columns={termHistoryColumns}
+                  rows={contracts.termsHistory}
+                  getRowKey={(row) => row.id}
+                  emptyTitle="Sin revisiones registradas."
+                />
+              </Stack>
             </Tabs.Panel>
 
             <Tabs.Panel value="benefits" pt="md">

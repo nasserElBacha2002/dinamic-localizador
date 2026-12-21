@@ -139,6 +139,7 @@ export const billingCommercialPromotionReconciliationService = {
           actorUserId,
           idempotencyKey,
           referenceNow,
+          asPlatformAdmin: input.asPlatformAdmin,
         });
         appliedTransitions.push(transition);
         finalStatus = result.record.adhesion.status;

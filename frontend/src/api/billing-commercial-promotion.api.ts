@@ -189,6 +189,37 @@ export async function registerBillingFxQuote(input: {
   return data.data;
 }
 
+export async function requestCompanyPromotionCancellation(
+  companyId: string,
+  adhesionId: string,
+  input: { idempotencyKey: string; reason: string },
+) {
+  const { data } = await apiClient.post<{ data: unknown }>(
+    `companies/${companyId}/promotion-adhesions/${adhesionId}/cancel`,
+    input,
+  );
+  return data.data;
+}
+
+export async function previewClientPromotionCancellation(companyId: string, adhesionId: string) {
+  const { data } = await apiClient.get<{ data: unknown }>(
+    `companies/${companyId}/promotion-adhesions/${adhesionId}/cancellation-penalty-preview`,
+  );
+  return data.data;
+}
+
+export async function resolveCompanyPromotionCancellation(
+  companyId: string,
+  adhesionId: string,
+  input: { idempotencyKey: string; reason: string },
+) {
+  const { data } = await apiClient.post<{ data: unknown }>(
+    `platform/billing/companies/${companyId}/promotion-adhesions/${adhesionId}/cancel`,
+    input,
+  );
+  return data.data;
+}
+
 export async function recordCompanyPromotionAcceptance(
   companyId: string,
   adhesionId: string,

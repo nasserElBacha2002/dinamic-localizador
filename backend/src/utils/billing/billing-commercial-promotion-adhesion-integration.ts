@@ -3,8 +3,10 @@ import { COMMERCIAL_BENEFIT_ROW_MARKER } from "../../constants/billing-commercia
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
 import { billingSubscriptionRepository } from "../../repositories/billing/billing-subscription.repository";
 import { billingSubscriptionTermRepository } from "../../repositories/billing/billing-subscription-term.repository";
+import type { BillingSubscriptionTerm } from "../../types/billing-subscription";
 import type { BillingCommercialPromotionConditionsSnapshot } from "../../types/billing-commercial-promotion";
 import { resolveCancellationPolicyFromSnapshot } from "./billing-commercial-promotion-cancellation-penalty";
+import { parseContractInstant } from "./billing-financial-obligation-period";
 import { normalizeUuid } from "./billing-commercial-promotion-policy";
 
 const civilRangesOverlap = (
@@ -13,6 +15,45 @@ const civilRangesOverlap = (
   bStart: string,
   bEnd: string,
 ): boolean => aStart <= bEnd && bStart <= aEnd;
+
+const civilDateReferenceInstant = (civilDate: string): Date =>
+  new Date(`${civilDate.trim()}T12:00:00.000Z`);
+
+const resolveTermAtInstant = (
+  terms: readonly BillingSubscriptionTerm[],
+  at: Date,
+): BillingSubscriptionTerm | null => {
+  const atMs = at.getTime();
+  const matches = terms
+    .filter((term) => term.cancelledAt == null)
+    .filter((term) => {
+      const fromMs = parseContractInstant(term.effectiveFrom).getTime();
+      const toMs = term.effectiveTo
+        ? parseContractInstant(term.effectiveTo).getTime()
+        : Number.POSITIVE_INFINITY;
+      return fromMs <= atMs && atMs < toMs;
+    })
+    .sort(
+      (left, right) =>
+        parseContractInstant(right.effectiveFrom).getTime() -
+        parseContractInstant(left.effectiveFrom).getTime(),
+    );
+  return matches[0] ?? null;
+};
+
+const assertTermPlanAtCivilDate = (
+  terms: readonly BillingSubscriptionTerm[],
+  civilDate: string,
+  promotionBillingPlanId: string,
+  code: string,
+  message: string,
+): void => {
+  const term = resolveTermAtInstant(terms, civilDateReferenceInstant(civilDate));
+  const planId = term?.billingPlanId?.toLowerCase() ?? null;
+  if (!planId || planId !== promotionBillingPlanId.toLowerCase()) {
+    throw new AppError(409, code, message);
+  }
+};
 
 export const assertPromotionConditionsAcceptable = (
   conditions: BillingCommercialPromotionConditionsSnapshot,
@@ -64,6 +105,7 @@ export const assertPromotionAdhesionSubscriptionLink = async (input: {
   promotionBillingPlanId: string;
   calendarStartOn: string;
   calendarEndsOn: string;
+  referenceCivilDate: string;
   transaction?: import("mssql").Transaction;
 }): Promise<{ subscriptionId: string; billingPlanId: string }> => {
   const companyId = normalizeUuid(
@@ -97,25 +139,61 @@ export const assertPromotionAdhesionSubscriptionLink = async (input: {
       "La suscripción no está abierta para una adhesión promocional.",
     );
   }
+
+  const subscriptionStart = subscription.effectiveFrom.slice(0, 10);
+  const subscriptionEnd = subscription.effectiveTo ? subscription.effectiveTo.slice(0, 10) : null;
+  if (subscriptionStart > input.calendarStartOn) {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_SUBSCRIPTION_NOT_ELIGIBLE",
+      "La suscripción no cubre el inicio del calendario promocional.",
+    );
+  }
+  if (subscriptionEnd && subscriptionEnd < input.calendarEndsOn) {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_SUBSCRIPTION_ENDS_BEFORE_COMMITMENT",
+      "La suscripción finaliza antes del compromiso promocional.",
+    );
+  }
+
+  const referenceAt = civilDateReferenceInstant(input.referenceCivilDate);
   const activeTerm = input.transaction
     ? await billingSubscriptionTermRepository.findActiveAtInTransaction(
         input.transaction,
         subscriptionId,
-        new Date(),
+        referenceAt,
       )
-    : await billingSubscriptionTermRepository.findActiveAt(subscriptionId, new Date());
+    : await billingSubscriptionTermRepository.findActiveAt(subscriptionId, referenceAt);
   const termPlanId = activeTerm?.billingPlanId?.toLowerCase() ?? null;
   if (!termPlanId || termPlanId !== input.promotionBillingPlanId.toLowerCase()) {
     throw new AppError(
       409,
       "BILLING_PROMOTION_PLAN_MISMATCH",
-      "El plan de la promoción no coincide con la suscripción vigente.",
+      "El plan de la promoción no coincide con la suscripción vigente en la fecha de referencia.",
     );
   }
+
+  const benefitTerms = await billingSubscriptionTermRepository.listBySubscriptionId(subscriptionId);
+  assertTermPlanAtCivilDate(
+    benefitTerms,
+    input.calendarStartOn,
+    input.promotionBillingPlanId,
+    "BILLING_PROMOTION_PLAN_MISMATCH",
+    "No hay un término contractual que cubra el inicio del calendario promocional.",
+  );
+  assertTermPlanAtCivilDate(
+    benefitTerms,
+    input.calendarEndsOn,
+    input.promotionBillingPlanId,
+    "BILLING_PROMOTION_PLAN_MISMATCH",
+    "No hay un término contractual que cubra el fin del calendario promocional.",
+  );
 
   const otherActive = await billingCommercialPromotionAdhesionRepository.listNonTerminalByCompany(
     companyId,
     20,
+    input.transaction ?? null,
   );
   if (otherActive.length > 0) {
     throw new AppError(
@@ -125,16 +203,13 @@ export const assertPromotionAdhesionSubscriptionLink = async (input: {
     );
   }
 
-  const benefitTerms = await billingSubscriptionTermRepository.listBySubscriptionId(subscriptionId);
   for (const term of benefitTerms) {
     if (term.commercialReference !== COMMERCIAL_BENEFIT_ROW_MARKER) {
       continue;
     }
     const termStart = term.effectiveFrom.slice(0, 10);
     const termEnd = term.effectiveTo ? term.effectiveTo.slice(0, 10) : input.calendarEndsOn;
-    if (
-      civilRangesOverlap(termStart, termEnd, input.calendarStartOn, input.calendarEndsOn)
-    ) {
+    if (civilRangesOverlap(termStart, termEnd, input.calendarStartOn, input.calendarEndsOn)) {
       throw new AppError(
         409,
         "BILLING_PROMOTION_BENEFIT_OVERLAP",
@@ -144,4 +219,34 @@ export const assertPromotionAdhesionSubscriptionLink = async (input: {
   }
 
   return { subscriptionId, billingPlanId: termPlanId };
+};
+
+export const assertCommercialBenefitCompatibleWithPromotionAdhesion = async (input: {
+  companyId: string;
+  billingSubscriptionId: string;
+  benefitStartCivil: string;
+  benefitEndCivil: string | null;
+}): Promise<void> => {
+  const adhesion = await billingCommercialPromotionAdhesionRepository.findOpenBySubscriptionId(
+    input.companyId,
+    input.billingSubscriptionId,
+  );
+  if (!adhesion) {
+    return;
+  }
+  const benefitEnd = input.benefitEndCivil ?? adhesion.calendarEndsOn;
+  if (
+    civilRangesOverlap(
+      input.benefitStartCivil,
+      benefitEnd,
+      adhesion.effectiveStartOn,
+      adhesion.calendarEndsOn,
+    )
+  ) {
+    throw new AppError(
+      409,
+      "BILLING_PROMOTION_BENEFIT_OVERLAP",
+      "El beneficio comercial se superpone con una adhesión promocional vigente.",
+    );
+  }
 };

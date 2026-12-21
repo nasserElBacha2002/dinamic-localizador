@@ -65,6 +65,8 @@ describe("billing commercial promotion service", () => {
       companyId: COMPANY_A,
       subscriptionStatus: "ACTIVE",
       billingPlanId: PLAN_ID,
+      effectiveFrom: "2027-01-01T00:00:00.000Z",
+      effectiveTo: null,
     }) as never);
     mock.method(billingSubscriptionTermRepository, "findActiveAtInTransaction", async () => ({
       billingPlanId: PLAN_ID,
@@ -78,7 +80,14 @@ describe("billing commercial promotion service", () => {
       effectiveTo: null,
       commercialReference: null,
     }) as never);
-    mock.method(billingSubscriptionTermRepository, "listBySubscriptionId", async () => []);
+    mock.method(billingSubscriptionTermRepository, "listBySubscriptionId", async () => [
+      {
+        billingPlanId: PLAN_ID,
+        effectiveFrom: "2027-01-01",
+        effectiveTo: null,
+        commercialReference: null,
+      },
+    ] as never);
     mock.method(billingCommercialPromotionAdhesionRepository, "listNonTerminalByCompany", async () => []);
   };
 

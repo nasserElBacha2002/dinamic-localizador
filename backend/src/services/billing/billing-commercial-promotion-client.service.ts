@@ -14,6 +14,10 @@ export type CompanyPromotionPortalContext = {
   acceptanceRequired: boolean;
   acceptanceRecorded: boolean;
   acceptanceBlockers: string[];
+  pendingCancellationRequest: {
+    occurredAt: string;
+    reason: string | null;
+  } | null;
 };
 
 const cancellationPolicyLabel = (
@@ -51,7 +55,20 @@ const emptyPortalContext = (): CompanyPromotionPortalContext => ({
   acceptanceRequired: false,
   acceptanceRecorded: false,
   acceptanceBlockers: [],
+  pendingCancellationRequest: null,
 });
+
+const parseCancellationRequestReason = (payloadJson: string | null): string | null => {
+  if (!payloadJson) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(payloadJson) as { reason?: unknown };
+    return typeof parsed.reason === "string" && parsed.reason.trim() ? parsed.reason.trim() : null;
+  } catch {
+    return null;
+  }
+};
 
 export const billingCommercialPromotionClientService = {
   async getPortalContext(companyId: string): Promise<CompanyPromotionPortalContext> {
@@ -77,6 +94,24 @@ export const billingCommercialPromotionClientService = {
         acceptanceEligibleStatuses &&
         acceptance == null &&
         acceptanceBlockers.length === 0;
+      let pendingCancellationRequest: CompanyPromotionPortalContext["pendingCancellationRequest"] = null;
+      if (
+        adhesion &&
+        adhesion.adhesion.status !== "CANCELLED" &&
+        adhesion.adhesion.status !== "COMPLETED"
+      ) {
+        const requestEvent =
+          await billingCommercialPromotionAdhesionRepository.findLatestCancellationRequest(
+            companyId,
+            adhesion.adhesion.id,
+          );
+        if (requestEvent) {
+          pendingCancellationRequest = {
+            occurredAt: new Date(requestEvent.occurredAt).toISOString(),
+            reason: parseCancellationRequestReason(requestEvent.payloadJson),
+          };
+        }
+      }
       return {
         adhesion,
         promotionDisplayName,
@@ -85,15 +120,24 @@ export const billingCommercialPromotionClientService = {
         acceptanceRequired,
         acceptanceRecorded: Boolean(acceptance),
         acceptanceBlockers,
+        pendingCancellationRequest,
       };
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const missingStorage =
+        message.includes("Invalid object name") ||
+        message.includes("billing_commercial_promotion") ||
+        message.includes("50199");
+      if (!missingStorage) {
+        throw error;
+      }
       systemLogger.warn({
         module: "billing-commercial-promotion-client",
         message:
           "No se pudo resolver el contexto promocional del portal financiero; se omite sin bloquear el resumen.",
         event: "financial-portal.promotion-context-failed",
         companyId,
-        error: error instanceof Error ? error.message : String(error),
+        error: message,
       });
       return emptyPortalContext();
     }

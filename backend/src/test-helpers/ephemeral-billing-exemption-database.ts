@@ -212,6 +212,7 @@ export const bootstrapEphemeralBillingSchema = async (
     "198_billing_fx_quotes_and_obligation_settlement.sql",
     "199_billing_commercial_promotion_lifecycle.sql",
     "200_billing_commercial_promotion_cancellation_policy.sql",
+    "201_billing_commercial_promotion_subscription_link.sql",
   ] as const;
 
   for (const migrationFile of billingMigrationFiles) {

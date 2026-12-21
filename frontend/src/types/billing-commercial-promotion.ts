@@ -142,4 +142,8 @@ export type CompanyPromotionPortalContext = {
   acceptanceRequired: boolean;
   acceptanceRecorded: boolean;
   acceptanceBlockers: string[];
+  pendingCancellationRequest: {
+    occurredAt: string;
+    reason: string | null;
+  } | null;
 };

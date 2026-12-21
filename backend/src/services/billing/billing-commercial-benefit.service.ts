@@ -16,6 +16,8 @@ import { billingCommercialAdminService } from "./billing-commercial-admin.servic
 import { billingPolicyService } from "./billing-policy.service";
 import { billingSubscriptionService } from "./billing-subscription.service";
 import { billingNegotiatedContractService } from "./billing-negotiated-contract.service";
+import { assertCommercialBenefitCompatibleWithPromotionAdhesion } from "../../utils/billing/billing-commercial-promotion-adhesion-integration";
+import { formatCivilDate, parseCivilDate } from "../../utils/billing/billing-commercial-promotion-calendar";
 
 export type CommercialBenefitView = {
   termId: string;
@@ -230,6 +232,19 @@ export const billingCommercialBenefitService = {
 
     const seatMax = input.seatMax === undefined ? null : input.seatMax;
     const reason = input.reason.trim();
+
+    const benefitStartCivil = formatCivilDate(
+      parseCivilDate(input.effectiveFrom.toISOString().slice(0, 10)),
+    );
+    const benefitEndCivil = input.effectiveTo
+      ? formatCivilDate(parseCivilDate(input.effectiveTo.toISOString().slice(0, 10)))
+      : null;
+    await assertCommercialBenefitCompatibleWithPromotionAdhesion({
+      companyId: input.companyId,
+      billingSubscriptionId: input.subscriptionId,
+      benefitStartCivil,
+      benefitEndCivil,
+    });
 
     return billingNegotiatedContractService.modifyContractualTerms({
       subscriptionId: input.subscriptionId,

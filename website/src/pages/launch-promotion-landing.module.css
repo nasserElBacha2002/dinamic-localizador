@@ -1,0 +1,21 @@
+.page {
+  min-height: 100vh;
+  background: var(--marketing-bg, #0b1220);
+  color: var(--marketing-fg, #f4f7fb);
+}
+
+.hero {
+  padding: 4rem 1rem 3rem;
+}
+
+.heroInner {
+  max-width: 42rem;
+  margin: 0 auto;
+}
+
+.note {
+  margin-top: 1.5rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  opacity: 0.85;
+}

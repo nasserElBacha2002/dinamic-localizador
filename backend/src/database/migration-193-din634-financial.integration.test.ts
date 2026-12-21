@@ -247,11 +247,15 @@ const insertObligation = async (
       INSERT INTO dbo.billing_financial_obligations (
         id, company_id, billing_subscription_id, billing_subscription_term_id,
         contract_period_start, contract_period_end,
-        snapshot_agreed_amount, snapshot_currency, due_at, created_by_user_id
+        snapshot_agreed_amount, snapshot_currency,
+        settlement_agreed_amount, settlement_currency,
+        due_at, created_by_user_id
       )
       VALUES (
         @id, @companyId, @subId, @termId,
-        @periodStart, @periodEnd, @amount, @currency, @dueAt, @createdByUserId
+        @periodStart, @periodEnd, @amount, @currency,
+        @amount, @currency,
+        @dueAt, @createdByUserId
       );
     `);
 };
@@ -583,11 +587,15 @@ describeEphemeral("migration 193 DIN-634 financial persistence", () => {
             INSERT INTO dbo.billing_financial_obligations (
               id, company_id, billing_subscription_id, billing_subscription_term_id,
               contract_period_start, contract_period_end,
-              snapshot_agreed_amount, snapshot_currency, due_at
+              snapshot_agreed_amount, snapshot_currency,
+              settlement_agreed_amount, settlement_currency,
+              due_at
             )
             VALUES (
               @id, @companyId, @subId, @termId,
-              @periodStart, @periodEnd, 1000.000000, N'USD', @dueAt
+              @periodStart, @periodEnd, 1000.000000, N'USD',
+              1000.000000, N'USD',
+              @dueAt
             );
           `),
       /FK_bfo_subscription_company|FK_bfo_term_subscription|foreign key/i,

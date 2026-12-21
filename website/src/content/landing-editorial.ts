@@ -44,6 +44,7 @@ export const LANDING_INTERNAL_LINKS = {
   solicitarDemo: "/#solicitar-demo",
   faq: "/preguntas-frecuentes/",
   limpieza: "/software-empresas-limpieza/",
+  lanzamientoArgentina2027: "/lanzamiento-argentina-2027/",
   privacidad: "/privacidad/",
   login: "/login",
 } as const;
@@ -94,6 +95,7 @@ export const LANDING_FAQ_IDS = {
   securityPrivate: "security-private",
   beyondAttendance: "beyond-attendance",
   tryBeforeContracting: "try-before-contracting",
+  launchVsStandardTrial: "launch-vs-standard-trial",
 } as const;
 
 export type LandingFaqAnswerLinkSegment = {
@@ -211,6 +213,23 @@ export const LANDING_FAQ = {
       id: LANDING_FAQ_IDS.trialIncludes,
       question: "¿Qué incluye la prueba?",
       answer: trialIncludeLines(FAQ_TRIAL_LIMITS).join(". ") + ".",
+    },
+    {
+      id: LANDING_FAQ_IDS.launchVsStandardTrial,
+      question: "¿En qué se diferencia la prueba estándar de la promoción Argentina 2027?",
+      answer: [
+        {
+          type: "text",
+          value:
+            "La prueba estándar ofrece 15 días sin tarjeta por un flujo dedicado de registro trial. La promoción Argentina 2027 es una adhesión comercial con etapas contractuales (prueba sin compromiso, meses bonificados y período pago) que solo aparece cuando el motor de facturación la publica en el sitio. ",
+        },
+        {
+          type: "link",
+          href: LANDING_INTERNAL_LINKS.lanzamientoArgentina2027,
+          label: "Ver la página de la campaña",
+        },
+        { type: "text", value: "." },
+      ],
     },
     {
       id: LANDING_FAQ_IDS.securityPrivate,

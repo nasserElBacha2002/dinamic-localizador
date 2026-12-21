@@ -12,12 +12,13 @@ import { TwoFactorRecoveryCodesPage } from "../pages/TwoFactorRecoveryCodesPage"
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { CompanyRegistrationPage } from "../pages/registration/CompanyRegistrationPage";
 import { TrialCompanyRegistrationPage } from "../pages/registration/TrialCompanyRegistrationPage";
+import { PromotionCompanyRegistrationPage } from "../pages/registration/PromotionCompanyRegistrationPage";
 import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { AcceptInvitationPage } from "../pages/invitations/AcceptInvitationPage";
 import { PlatformCompaniesPage } from "../pages/platform/PlatformCompaniesPage";
-import { CommercialCatalogPage } from "../pages/platform/billing/CommercialCatalogPage";
-import { CompanyCommercialPage } from "../pages/platform/billing/CompanyCommercialPage";
-import { ServerStatusPage } from "../pages/platform/ServerStatusPage";
+import { PlatformCompanyDetailPage } from "../pages/platform/PlatformCompanyDetailPage";
+import { PlatformInfrastructurePage } from "../pages/platform/PlatformInfrastructurePage";
+import { CommercialManagementPage } from "../pages/platform/billing/CommercialManagementPage";
 import { CompanyUsersPage } from "../pages/settings/CompanyUsersPage";
 import { CompanySettingsPage } from "../pages/settings/CompanySettingsPage";
 import { CompanyFinancialPortalPage } from "../pages/settings/CompanyFinancialPortalPage";
@@ -55,6 +56,11 @@ import {
   workTeamManage,
 } from "./entity-route-access";
 import { LegacyOperationRedirect, LegacyServiceRedirect } from "./legacy-redirects";
+import {
+  LegacyCommercialCatalogRedirect,
+  LegacyCompanyCommercialRedirect,
+  LegacyInfrastructureRedirect,
+} from "./platform-billing-redirects";
 import { HomePage } from "../pages/HomePage";
 
 function lazyNamed<T extends Record<string, ComponentType>>(
@@ -96,10 +102,6 @@ const AttendanceDetailPage = lazyNamed(
   () => import("../pages/attendance/AttendanceDetailPage"),
   "AttendanceDetailPage",
 );
-const WhatsappObservabilityPage = lazyNamed(
-  () => import("../pages/platform/observability/WhatsappObservabilityPage"),
-  "WhatsappObservabilityPage",
-);
 const WhatsappObservabilityErrorsPage = lazyNamed(
   () => import("../pages/platform/observability/WhatsappObservabilityErrorsPage"),
   "WhatsappObservabilityErrorsPage",
@@ -107,14 +109,6 @@ const WhatsappObservabilityErrorsPage = lazyNamed(
 const WhatsappConversationDetailPage = lazyNamed(
   () => import("../pages/platform/observability/WhatsappConversationDetailPage"),
   "WhatsappConversationDetailPage",
-);
-const WhatsappMessageCostsPage = lazyNamed(
-  () => import("../pages/platform/observability/WhatsappMessageCostsPage"),
-  "WhatsappMessageCostsPage",
-);
-const SystemLogsPage = lazyNamed(
-  () => import("../pages/platform/observability/SystemLogsPage"),
-  "SystemLogsPage",
 );
 const MarketingBlogArticlesPage = lazyNamed(
   () => import("../pages/platform/marketing-blog/MarketingBlogArticlesPage"),
@@ -171,6 +165,8 @@ export function AppRoutes() {
       <Route path="/registro" element={<CompanyRegistrationPage />} />
       <Route path="/registro/prueba-gratis" element={<TrialCompanyRegistrationPage />} />
       <Route path="/registro/verificar-prueba" element={<TrialCompanyRegistrationPage />} />
+      <Route path="/registro/promocion" element={<PromotionCompanyRegistrationPage />} />
+      <Route path="/registro/promocion/verificar" element={<PromotionCompanyRegistrationPage />} />
       <Route path="/login/2fa" element={<LoginTwoFactorPage />} />
       <Route path="/login/2fa-recovery" element={<TwoFactorRecoveryCodesPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -447,10 +443,26 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/platform/companies/:companyId"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <PlatformCompanyDetailPage />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/platform/commercial"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <CommercialManagementPage />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
           path="/platform/billing/catalog"
           element={
             <FeatureRouteGuard requirePlatformAdmin>
-              <CommercialCatalogPage />
+              <LegacyCommercialCatalogRedirect />
             </FeatureRouteGuard>
           }
         />
@@ -458,7 +470,15 @@ export function AppRoutes() {
           path="/platform/billing/companies"
           element={
             <FeatureRouteGuard requirePlatformAdmin>
-              <CompanyCommercialPage />
+              <LegacyCompanyCommercialRedirect />
+            </FeatureRouteGuard>
+          }
+        />
+        <Route
+          path="/platform/infrastructure"
+          element={
+            <FeatureRouteGuard requirePlatformAdmin>
+              <PlatformInfrastructurePage />
             </FeatureRouteGuard>
           }
         />
@@ -466,7 +486,7 @@ export function AppRoutes() {
           path="/platform/servers"
           element={
             <FeatureRouteGuard requirePlatformAdmin>
-              <ServerStatusPage />
+              <LegacyInfrastructureRedirect fromPath="/platform/servers" />
             </FeatureRouteGuard>
           }
         />
@@ -474,7 +494,7 @@ export function AppRoutes() {
           path="/platform/observability/whatsapp"
           element={
             <FeatureRouteGuard requirePlatformAdmin>
-              <LazyPage component={WhatsappObservabilityPage} message="Cargando observabilidad..." />
+              <LegacyInfrastructureRedirect fromPath="/platform/observability/whatsapp" />
             </FeatureRouteGuard>
           }
         />
@@ -493,10 +513,7 @@ export function AppRoutes() {
           path="/platform/observability/whatsapp/costs"
           element={
             <FeatureRouteGuard requirePlatformAdmin>
-              <LazyPage
-                component={WhatsappMessageCostsPage}
-                message="Cargando costos de mensajería..."
-              />
+              <LegacyInfrastructureRedirect fromPath="/platform/observability/whatsapp/costs" />
             </FeatureRouteGuard>
           }
         />
@@ -515,7 +532,7 @@ export function AppRoutes() {
           path="/platform/observability/system-logs"
           element={
             <FeatureRouteGuard requirePlatformAdmin>
-              <LazyPage component={SystemLogsPage} message="Cargando logs del sistema..." />
+              <LegacyInfrastructureRedirect fromPath="/platform/observability/system-logs" />
             </FeatureRouteGuard>
           }
         />

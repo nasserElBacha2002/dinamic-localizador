@@ -191,6 +191,21 @@ export const replacementCandidateLockResource = (
   employeeId: string,
 ): string => `replacement-candidate:${companyId}:${employeeId}`.toLowerCase();
 
+/** Serializes promotion publish, pause, and draft edits for one promotion. */
+export const billingCommercialPromotionLockResource = (promotionId: string): string =>
+  `billing-commercial-promotion:${promotionId}`.toLowerCase();
+
+/** Serializes promotion creation for one code. */
+export const billingCommercialPromotionCodeLockResource = (promotionCode: string): string =>
+  `billing-commercial-promotion-code:${promotionCode}`.toLowerCase();
+
+/**
+ * Serializes adhesions of one company.
+ * Acquire billingCommercialPromotionLockResource first when both locks are required.
+ */
+export const billingCommercialPromotionCompanyLockResource = (companyId: string): string =>
+  `billing-commercial-promotion-company:${companyId}`.toLowerCase();
+
 /**
  * Stable charge-assignment lock order (deadlock-safe across assign / end / cancel / revoke / link flows):
  * 1. companyUserEmployeeLinkLockResource

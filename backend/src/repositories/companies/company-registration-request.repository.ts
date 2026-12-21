@@ -306,6 +306,68 @@ export const companyRegistrationRequestRepository = {
     return mapRow(row);
   },
 
+  async createCommercialPromotionPending(
+    input: Omit<CreateCompanyRegistrationRequestInput, "simulationOutcome" | "status"> & {
+      taxIdNormalized: string | null;
+      ownerPasswordHash: string | null;
+      emailVerificationTokenHash: string;
+      verificationTokenExpiresAt: Date;
+    },
+    transaction?: sql.Transaction,
+  ): Promise<CompanyRegistrationRequest> {
+    const id = randomUUID();
+    const request = transaction ? new sql.Request(transaction) : getPool().request();
+    const result = await request
+      .input("id", sql.UniqueIdentifier, id)
+      .input("status", sql.NVarChar(40), "PENDING_EMAIL_VERIFICATION")
+      .input("registrationFlow", sql.NVarChar(30), "COMMERCIAL_PROMOTION")
+      .input("companyName", sql.NVarChar(200), input.companyName)
+      .input("defaultTimezone", sql.NVarChar(80), input.defaultTimezone)
+      .input("ownerName", sql.NVarChar(150), input.ownerName)
+      .input("ownerEmail", sql.NVarChar(255), input.ownerEmailNormalized)
+      .input("billingPlanId", sql.UniqueIdentifier, input.billingPlanId)
+      .input("billingPlanTierId", sql.UniqueIdentifier, input.billingPlanTierId)
+      .input("billingPlanPriceId", sql.UniqueIdentifier, input.billingPlanPriceId)
+      .input("agreedAmountText", sql.NVarChar(40), quantizeToSqlDecimal18_6(input.agreedAmount))
+      .input("currency", sql.Char(3), input.currency)
+      .input("billingPeriod", sql.NVarChar(20), input.billingPeriod)
+      .input("priceKind", sql.NVarChar(20), input.priceKind)
+      .input("seatMin", sql.Int, input.seatMin)
+      .input("seatMax", sql.Int, input.seatMax)
+      .input("commercialSnapshot", sql.NVarChar(sql.MAX), input.commercialSnapshot)
+      .input("idempotencyKey", sql.NVarChar(128), input.idempotencyKey)
+      .input("requestDigest", sql.Char(64), input.requestDigest)
+      .input("taxId", sql.Char(11), input.taxIdNormalized)
+      .input("ownerPasswordHash", sql.NVarChar(255), input.ownerPasswordHash)
+      .input("tokenHash", sql.Char(64), input.emailVerificationTokenHash)
+      .input("tokenExpiresAt", sql.DateTime2, input.verificationTokenExpiresAt)
+      .input("offerValidatedAt", sql.DateTime2, input.offerValidatedAt)
+      .query(`
+        INSERT INTO dbo.company_registration_requests (
+          id, status, registration_flow, company_name, default_timezone, owner_name,
+          owner_email_normalized, billing_plan_id, billing_plan_tier_id, billing_plan_price_id,
+          agreed_amount, currency, billing_period, price_kind, seat_min, seat_max,
+          commercial_snapshot, idempotency_key, request_digest, simulation_outcome,
+          tax_id_normalized, owner_password_hash, email_verification_token_hash,
+          email_verification_token_expires_at, offer_validated_at
+        )
+        OUTPUT
+          ${INSERTED_REGISTRATION_REQUEST_OUTPUT},
+          INSERTED.tax_id_normalized,
+          INSERTED.owner_password_hash,
+          INSERTED.email_verification_token_hash,
+          INSERTED.email_verification_token_expires_at
+        VALUES (
+          @id, @status, @registrationFlow, @companyName, @defaultTimezone, @ownerName,
+          @ownerEmail, @billingPlanId, @billingPlanTierId, @billingPlanPriceId,
+          CAST(@agreedAmountText AS DECIMAL(18, 6)), @currency, @billingPeriod, @priceKind, @seatMin, @seatMax,
+          @commercialSnapshot, @idempotencyKey, @requestDigest, NULL,
+          @taxId, @ownerPasswordHash, @tokenHash, @tokenExpiresAt, @offerValidatedAt
+        )
+      `);
+    return mapRow(result.recordset[0] as Record<string, unknown>);
+  },
+
   async createTrialPending(
     input: Omit<CreateCompanyRegistrationRequestInput, "simulationOutcome" | "status"> & {
       taxIdNormalized: string | null;
@@ -407,6 +469,30 @@ export const companyRegistrationRequestRepository = {
     return row ? mapRow(row) : null;
   },
 
+  async findPendingPromotionByVerificationTokenHash(
+    tokenHash: string,
+    registrationRequestId?: string,
+  ): Promise<CompanyRegistrationRequestWithSecrets | null> {
+    const pool = getPool();
+    const result = await pool
+      .request()
+      .input("tokenHash", sql.Char(64), tokenHash)
+      .input("requestId", sql.UniqueIdentifier, registrationRequestId ?? null)
+      .query(`
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_WITH_SECRETS_SQL}
+        FROM dbo.company_registration_requests
+        WHERE email_verification_token_hash = @tokenHash
+          AND registration_flow = N'COMMERCIAL_PROMOTION'
+          AND status = N'PENDING_EMAIL_VERIFICATION'
+          AND trial_provisioned_at IS NULL
+          AND company_id IS NULL
+          AND (@requestId IS NULL OR id = @requestId)
+        ORDER BY created_at DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRowWithSecrets(row) : null;
+  },
+
   async findPendingByVerificationTokenHash(
     tokenHash: string,
     registrationRequestId?: string,
@@ -478,6 +564,28 @@ export const companyRegistrationRequestRepository = {
     return row ? mapRow(row) : null;
   },
 
+  async findPendingPromotionByOwnerEmail(
+    emailNormalized: string,
+    registrationRequestId?: string,
+  ): Promise<CompanyRegistrationRequestWithSecrets | null> {
+    const result = await getPool()
+      .request()
+      .input("email", sql.NVarChar(255), emailNormalized)
+      .input("requestId", sql.UniqueIdentifier, registrationRequestId ?? null)
+      .query(`
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_WITH_SECRETS_SQL}
+        FROM dbo.company_registration_requests
+        WHERE owner_email_normalized = @email
+          AND registration_flow = N'COMMERCIAL_PROMOTION'
+          AND status = N'PENDING_EMAIL_VERIFICATION'
+          AND trial_provisioned_at IS NULL
+          AND (@requestId IS NULL OR id = @requestId)
+        ORDER BY created_at DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRowWithSecrets(row) : null;
+  },
+
   async findPendingTrialByOwnerEmail(
     emailNormalized: string,
     registrationRequestId?: string,
@@ -522,6 +630,87 @@ export const companyRegistrationRequestRepository = {
           AND status = N'PENDING_EMAIL_VERIFICATION'
           AND trial_provisioned_at IS NULL
       `);
+  },
+
+  async rotatePromotionVerificationToken(
+    requestId: string,
+    input: {
+      emailVerificationTokenHash: string;
+      verificationTokenExpiresAt: Date;
+    },
+  ): Promise<boolean> {
+    const result = await getPool()
+      .request()
+      .input("id", sql.UniqueIdentifier, requestId)
+      .input("tokenHash", sql.Char(64), input.emailVerificationTokenHash)
+      .input("expiresAt", sql.DateTime2, input.verificationTokenExpiresAt)
+      .query(`
+        UPDATE dbo.company_registration_requests
+        SET email_verification_token_hash = @tokenHash,
+            email_verification_token_expires_at = @expiresAt,
+            updated_at = SYSUTCDATETIME()
+        WHERE id = @id
+          AND registration_flow = N'COMMERCIAL_PROMOTION'
+          AND status = N'PENDING_EMAIL_VERIFICATION'
+          AND trial_provisioned_at IS NULL
+      `);
+    return (result.rowsAffected[0] ?? 0) > 0;
+  },
+
+  async findProvisionedPromotionByIdAndTokenHash(
+    requestId: string,
+    tokenHash: string,
+  ): Promise<CompanyRegistrationRequest | null> {
+    const result = await getPool()
+      .request()
+      .input("id", sql.UniqueIdentifier, requestId)
+      .input("tokenHash", sql.Char(64), tokenHash)
+      .query(`
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
+        FROM dbo.company_registration_requests
+        WHERE id = @id
+          AND registration_flow = N'COMMERCIAL_PROMOTION'
+          AND trial_provisioned_at IS NOT NULL
+          AND company_id IS NOT NULL
+          AND email_verification_token_hash = @tokenHash
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
+  async findProvisionedPromotionByTaxIdInTransaction(
+    transaction: sql.Transaction,
+    taxIdNormalized: string,
+    excludeRequestId: string,
+  ) {
+    const result = await new sql.Request(transaction)
+      .input("taxId", sql.Char(11), taxIdNormalized)
+      .input("excludeId", sql.UniqueIdentifier, excludeRequestId)
+      .query(`
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
+        FROM dbo.company_registration_requests
+        WHERE tax_id_normalized = @taxId
+          AND registration_flow = N'COMMERCIAL_PROMOTION'
+          AND trial_provisioned_at IS NOT NULL
+          AND id <> @excludeId
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
+  },
+
+  async findProvisionedPromotionByTaxId(taxIdNormalized: string) {
+    const result = await getPool()
+      .request()
+      .input("taxId", sql.Char(11), taxIdNormalized)
+      .query(`
+        SELECT TOP 1 ${REGISTRATION_REQUEST_ROW_SQL}
+        FROM dbo.company_registration_requests
+        WHERE tax_id_normalized = @taxId
+          AND registration_flow = N'COMMERCIAL_PROMOTION'
+          AND trial_provisioned_at IS NOT NULL
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapRow(row) : null;
   },
 
   async markTrialProvisioned(

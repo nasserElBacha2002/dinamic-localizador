@@ -251,9 +251,10 @@ describe("Company modules permissions", () => {
   it("shows platform companies nav only for platform admin", () => {
     const navFile = readFileSync(join(process.cwd(), "src/utils/company-modules.ts"), "utf8");
     assert.match(navFile, /if \(isPlatformAdmin\)/);
-    assert.match(navFile, /Empresas de plataforma/);
-    assert.match(navFile, /Estado de servidores/);
-    assert.match(navFile, /\/platform\/servers/);
+    assert.match(navFile, /label: "Empresas"/);
+    assert.match(navFile, /Gestión comercial/);
+    assert.match(navFile, /\/platform\/commercial/);
+    assert.match(navFile, /Infraestructura/);
     assert.doesNotMatch(navFile, /Módulos habilitados/);
   });
 });

@@ -102,7 +102,11 @@ function SnapshotView({ data }: { data: PlatformServerStatus }) {
   );
 }
 
-export function ServerStatusPage() {
+type ServerStatusPageProps = {
+  embedded?: boolean;
+};
+
+export function ServerStatusPage({ embedded = false }: ServerStatusPageProps = {}) {
   const { user, isLoading: authLoading } = useAuth();
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
   const statusQuery = usePlatformServerStatus(isPlatformAdmin);
@@ -119,10 +123,12 @@ export function ServerStatusPage() {
 
   return (
     <>
-      <PageHeader
-        title="Estado de servidores"
-        description="Monitoreo de la API, la base de datos y el almacenamiento de la plataforma."
-      />
+      {!embedded ? (
+        <PageHeader
+          title="Estado de servidores"
+          description="Monitoreo de la API, la base de datos y el almacenamiento de la plataforma."
+        />
+      ) : null}
 
       {statusQuery.isPending ? <LoadingState message="Consultando estado de servidores..." /> : null}
 

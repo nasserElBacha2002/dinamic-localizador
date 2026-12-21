@@ -34,6 +34,10 @@ import {
   inferDefaultContractKindForNewTerm,
 } from "../../utils/billing/billing-trial-contract";
 import {
+  assertProjectedTermsCompatibleWithLinkedPromotionAdhesions,
+  projectSubscriptionTermsAfterNewVersion,
+} from "../../utils/billing/billing-commercial-promotion-adhesion-integration";
+import {
   assertExistingSubscriptionCreateMatchesSnapshot,
   assertExistingTermMatchesSnapshot,
   computeAdminContractualTermDigest,
@@ -953,6 +957,30 @@ export const billingSubscriptionService = {
           return { ...existingTerm, idempotentReplay: true };
         }
       }
+
+      const termsBeforeClose = await billingSubscriptionTermRepository.listBySubscriptionId(
+        subscription.id,
+        transaction,
+      );
+      const projectedTerms = projectSubscriptionTermsAfterNewVersion(termsBeforeClose, {
+        billingSubscriptionId: subscription.id,
+        billingPlanId: subscription.billingPlanId,
+        effectiveFrom: input.effectiveFrom,
+        effectiveTo,
+        agreedAmount,
+        currency,
+        billingPeriod,
+        priceKind,
+        seatMin: input.seatMin,
+        seatMax,
+        contractKind: resolvedContractKind,
+      });
+      await assertProjectedTermsCompatibleWithLinkedPromotionAdhesions({
+        companyId: subscription.companyId,
+        billingSubscriptionId: subscription.id,
+        projectedTerms,
+        transaction,
+      });
 
       await billingSubscriptionTermRepository.closeTermsBeforeEffectiveInTransaction(transaction, {
         billingSubscriptionId: subscription.id,

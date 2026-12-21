@@ -122,7 +122,7 @@ describe("PlatformCompaniesPage responsive (real page)", () => {
       { route: "/platform/companies", auth: platformAuth },
     );
 
-    await waitFor(() => assert.ok(view.getByRole("table", { name: "Empresas de plataforma" })));
+    await waitFor(() => assert.ok(view.getByRole("table", { name: "Empresas" })));
     assert.ok(view.getAllByText("Dinamic Demo").length >= 1);
   });
 
@@ -136,6 +136,6 @@ describe("PlatformCompaniesPage responsive (real page)", () => {
     );
 
     await waitFor(() => assert.ok(view.getAllByText("Dinamic Demo").length >= 1));
-    assert.equal(view.queryByRole("table", { name: "Empresas de plataforma" }), null);
+    assert.equal(view.queryByRole("table", { name: "Empresas" }), null);
   });
 });

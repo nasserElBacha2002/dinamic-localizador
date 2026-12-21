@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 import { useAuth } from "../../hooks/useAuth";
 import { useCompanyModules } from "../../hooks/useCompanyModules";
 import { useCompanyPermissions } from "../../hooks/useCompanyUsers";
+import { isAdminNavItemActive } from "../../utils/admin-nav-active";
 import { getAdminNavItems } from "../../utils/company-modules";
 import { groupAdminNavItems } from "../../utils/navigation";
 import { AppNavLink } from "./AppNavLink";
@@ -11,14 +12,6 @@ import classes from "./app-layout.module.css";
 
 interface AppSidebarProps {
   onNavigate?: () => void;
-}
-
-function isNavItemActive(pathname: string, path: string): boolean {
-  if (path === "/") {
-    return pathname === "/";
-  }
-
-  return pathname === path || pathname.startsWith(`${path}/`);
 }
 
 export function AppSidebar({ onNavigate }: AppSidebarProps) {
@@ -59,7 +52,7 @@ export function AppSidebar({ onNavigate }: AppSidebarProps) {
                 <AppNavLink
                   key={item.path}
                   item={item}
-                  active={isNavItemActive(location.pathname, item.path)}
+                  active={isAdminNavItemActive(location.pathname, item)}
                   onNavigate={onNavigate}
                 />
               ))}

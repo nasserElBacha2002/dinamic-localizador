@@ -27,6 +27,8 @@ import { lockCompanyFinancialScopesInOrder } from "../../utils/billing/billing-f
 import { parseContractInstant } from "../../utils/billing/billing-financial-obligation-period";
 import { billingFinancialAdminService } from "./billing-financial-admin.service";
 import { billingPolicyService } from "./billing-policy.service";
+import { billingCommercialPromotionClientService } from "./billing-commercial-promotion-client.service";
+import { systemLogger } from "../../utils/system-logs/logger";
 
 const EXIGIBLE_STATUSES = new Set<BillingFinancialObligationStatus>([
   "PENDING",
@@ -293,10 +295,35 @@ export const billingFinancialClientService = {
       }
       await transaction.commit();
       const contractSummary = await resolveClientContractSummary(input.companyId, referenceNow);
+      let promotionSummary: BillingFinancialClientCompanySummary["promotionSummary"] = null;
+      try {
+        const promotionPortal = await billingCommercialPromotionClientService.getPortalContext(
+          input.companyId,
+        );
+        promotionSummary =
+          promotionPortal.adhesion == null
+            ? null
+            : {
+                promotionDisplayName: promotionPortal.promotionDisplayName,
+                promotionCode: promotionPortal.promotionCode,
+                adhesionStatus: promotionPortal.adhesion.adhesion.status,
+                acceptanceRequired: promotionPortal.acceptanceRequired,
+                acceptanceRecorded: promotionPortal.acceptanceRecorded,
+              };
+      } catch (error) {
+        systemLogger.warn({
+          module: "billing-financial-client",
+          message: "No se pudo adjuntar promotionSummary al resumen financiero.",
+          event: "financial-client.promotion-summary-failed",
+          companyId: input.companyId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
       return {
         companyId: input.companyId,
         byCurrency: [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
         contractSummary,
+        promotionSummary,
       };
     } catch (error) {
       try {

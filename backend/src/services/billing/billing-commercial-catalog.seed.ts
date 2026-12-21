@@ -77,6 +77,9 @@ const loadReferencedPlanIds = async (): Promise<Set<string>> => {
         INNER JOIN dbo.billing_plan_tiers tier ON tier.id = r.billing_plan_tier_id
         WHERE tier.billing_plan_id = p.id
       )
+      OR EXISTS (
+        SELECT 1 FROM dbo.billing_commercial_promotions promo WHERE promo.billing_plan_id = p.id
+      )
   `);
   return new Set((result.recordset as Array<{ plan_id: string }>).map((row) => String(row.plan_id)));
 };
@@ -172,6 +175,9 @@ const deleteUnreferencedPlan = async (planId: string): Promise<"applied" | "bloc
             INNER JOIN dbo.billing_plan_tiers tier ON tier.id = request.billing_plan_tier_id
             WHERE tier.billing_plan_id = @planId
           )
+          OR EXISTS (
+            SELECT 1 FROM dbo.billing_commercial_promotions promo WHERE promo.billing_plan_id = @planId
+          )
       `);
     if (stillReferenced.recordset[0]) {
       await transaction.rollback();
@@ -206,6 +212,9 @@ const deleteUnreferencedPlan = async (planId: string): Promise<"applied" | "bloc
           AND NOT EXISTS (SELECT 1 FROM dbo.billing_subscriptions s WHERE s.billing_plan_id = @planId)
           AND NOT EXISTS (SELECT 1 FROM dbo.billing_subscription_terms t WHERE t.billing_plan_id = @planId)
           AND NOT EXISTS (SELECT 1 FROM dbo.company_registration_requests r WHERE r.billing_plan_id = @planId)
+          AND NOT EXISTS (
+            SELECT 1 FROM dbo.billing_commercial_promotions promo WHERE promo.billing_plan_id = @planId
+          )
       `);
     await transaction.commit();
     return Number(deleted.rowsAffected[0] ?? 0) > 0 ? "applied" : "blocked";

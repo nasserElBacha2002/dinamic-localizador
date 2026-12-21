@@ -1,7 +1,8 @@
-import { Alert, Button, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Stack, Tabs, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
 import { getCompanyFinancialSuspensions } from "../../../api/billing-financial-admin.api";
 import { PlatformCompanyLookupAutocomplete } from "../../../components/lookups/PlatformCompanyLookupAutocomplete";
 import {
@@ -71,7 +72,7 @@ import {
   formatCommercialModality,
   formatOperationalRestriction,
 } from "./company-commercial-modality-labels";
-import { useCatalogMutationIntent } from "./use-catalog-mutation-intent";
+import { useCompanyCommercialMutationIntent } from "./use-company-commercial-mutation-intent";
 import { runCatalogMutation } from "./catalog-mutation-run";
 import {
   companyCommercialResourceId,
@@ -86,6 +87,21 @@ import {
   shouldMountCompanyCommercialDialog,
 } from "./company-commercial-dialog-scope";
 import { CompanyFinancialAdminSection } from "./CompanyFinancialAdminSection";
+import {
+  CompanyCommercialPromotionBenefitsHint,
+  CompanyCommercialPromotionHistoryPanel,
+  CompanyCommercialPromotionSection,
+} from "./CompanyCommercialPromotionSection";
+import { buildPlatformCompanyDetailHref } from "./commercial-management-routes";
+
+export type CompanyCommercialPageProps = {
+  embedded?: boolean;
+  initialCompanyId?: string | null;
+  onCompanyIdChange?: (companyId: string | null) => void;
+  showFinancialTab?: boolean;
+  showPageHeader?: boolean;
+  lockCompanySelection?: boolean;
+};
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
@@ -111,10 +127,30 @@ function resolveTierLabel(
   return tier ? `${tier.displayName} (${tier.tierCode})` : tierId;
 }
 
-export function CompanyCommercialPage() {
+export function CompanyCommercialPage({
+  embedded = false,
+  initialCompanyId = null,
+  onCompanyIdChange,
+  showFinancialTab = true,
+  showPageHeader = true,
+  lockCompanySelection = false,
+}: CompanyCommercialPageProps = {}) {
   const { user } = useAuth();
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
-  const [companyId, setCompanyId] = useState<string | null>(null);
+  const urlControlled = embedded && (onCompanyIdChange != null || lockCompanySelection);
+  const [standaloneCompanyId, setStandaloneCompanyId] = useState<string | null>(null);
+  const companyId = urlControlled ? initialCompanyId : standaloneCompanyId;
+
+  const handleCompanyChange = useCallback(
+    (nextCompanyId: string | null) => {
+      if (urlControlled) {
+        onCompanyIdChange?.(nextCompanyId);
+        return;
+      }
+      setStandaloneCompanyId(nextCompanyId);
+    },
+    [onCompanyIdChange, urlControlled],
+  );
 
   const catalogQuery = useCommercialCatalog(undefined, isPlatformAdmin);
   const contractsQuery = useCompanyCommercialContracts(companyId, isPlatformAdmin);
@@ -139,7 +175,7 @@ export function CompanyCommercialPage() {
   const extendTemporaryMutation = useExtendTemporaryExemption();
   const revokeTemporaryMutation = useRevokeTemporaryExemption();
   const revokePermanentMutation = useRevokePermanentExemption();
-  const mutationIntent = useCatalogMutationIntent();
+  const mutationIntent = useCompanyCommercialMutationIntent();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [reviseOpen, setReviseOpen] = useState(false);
@@ -166,7 +202,29 @@ export function CompanyCommercialPage() {
   const clearReviseError = useCallback(() => setReviseError(null), []);
   const clearBenefitError = useCallback(() => setBenefitError(null), []);
 
-  const companySelectionLocked = mutationIntent.isIntentLocked();
+  const resetCompanyScopedVisualState = useCallback(() => {
+    setCreateOpen(false);
+    setReviseOpen(false);
+    setBenefitOpen(false);
+    setCreateError(null);
+    setReviseError(null);
+    setBenefitError(null);
+    setExtendTrialOpen(false);
+    setConvertTrialOpen(false);
+    setGrantPermanentOpen(false);
+    setGrantTemporaryOpen(false);
+    setExtendTemporaryOpen(false);
+    setRevokeTemporaryOpen(false);
+    setRevokePermanentOpen(false);
+    setModalityError(null);
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- drop stale empresa UI when scope changes via URL or lookup
+    resetCompanyScopedVisualState();
+  }, [companyId, resetCompanyScopedVisualState]);
+
+  const companySelectionLocked = lockCompanySelection || mutationIntent.isIntentLocked();
   const uncertainBound = companyCommercialUncertainBound(companyId, mutationIntent);
 
   const uncertainSubscriptionId = useMemo(() => {
@@ -422,10 +480,12 @@ export function CompanyCommercialPage() {
 
   return (
     <Stack gap="lg">
-      <PageHeader
-        title="Suscripciones y contratos"
-        description="Administración comercial por empresa: suscripciones, revisiones contractuales y beneficios."
-      />
+      {showPageHeader ? (
+        <PageHeader
+          title="Suscripciones y contratos"
+          description="Administración comercial por empresa: suscripciones, revisiones contractuales y beneficios."
+        />
+      ) : null}
       <Alert color="blue">{COMPANY_COMMERCIAL_NOTICE}</Alert>
       {uncertainBound ? (
         <Alert color="yellow" title="Solicitud comercial sin resultado confirmado">
@@ -438,7 +498,7 @@ export function CompanyCommercialPage() {
         <Stack gap="md">
           <PlatformCompanyLookupAutocomplete
             value={companyId}
-            onChange={setCompanyId}
+            onChange={handleCompanyChange}
             disabled={companySelectionLocked}
             helperText={
               companySelectionLocked
@@ -451,6 +511,10 @@ export function CompanyCommercialPage() {
             <Text c="dimmed" size="sm">
               Escribí el nombre de una empresa para consultar su información comercial.
             </Text>
+          ) : embedded ? (
+            <Anchor component={Link} to={buildPlatformCompanyDetailHref(companyId, "contract")} size="sm">
+              Abrir ficha de empresa
+            </Anchor>
           ) : null}
         </Stack>
       </SectionCard>
@@ -650,25 +714,31 @@ export function CompanyCommercialPage() {
               <Tabs.Tab value="subscriptions">Suscripciones</Tabs.Tab>
               <Tabs.Tab value="history">Historial contractual</Tabs.Tab>
               <Tabs.Tab value="benefits">Beneficios</Tabs.Tab>
-              <Tabs.Tab value="financial">Finanzas</Tabs.Tab>
+              {showFinancialTab ? <Tabs.Tab value="financial">Finanzas</Tabs.Tab> : null}
             </Tabs.List>
 
             <Tabs.Panel value="subscriptions" pt="md">
-              <DataTable
-                columns={subscriptionColumns}
-                rows={contracts.subscriptions}
-                getRowKey={(row) => row.id}
-                emptyTitle="Sin suscripciones registradas."
-              />
+              <Stack gap="md">
+                <CompanyCommercialPromotionSection key={companyId} companyId={companyId} />
+                <DataTable
+                  columns={subscriptionColumns}
+                  rows={contracts.subscriptions}
+                  getRowKey={(row) => row.id}
+                  emptyTitle="Sin suscripciones registradas."
+                />
+              </Stack>
             </Tabs.Panel>
 
             <Tabs.Panel value="history" pt="md">
-              <DataTable
-                columns={termHistoryColumns}
-                rows={contracts.termsHistory}
-                getRowKey={(row) => row.id}
-                emptyTitle="Sin revisiones registradas."
-              />
+              <Stack gap="md">
+                <CompanyCommercialPromotionHistoryPanel companyId={companyId} />
+                <DataTable
+                  columns={termHistoryColumns}
+                  rows={contracts.termsHistory}
+                  getRowKey={(row) => row.id}
+                  emptyTitle="Sin revisiones registradas."
+                />
+              </Stack>
             </Tabs.Panel>
 
             <Tabs.Panel value="benefits" pt="md">
@@ -676,6 +746,7 @@ export function CompanyCommercialPage() {
                 <ErrorState title="Error al cargar beneficios" message={getApiErrorMessage(benefitsQuery.error)} />
               ) : (
                 <Stack gap="md">
+                  <CompanyCommercialPromotionBenefitsHint companyId={companyId} />
                   <Group gap="sm">
                     <StatusBadge tone="success" label={`Vigentes: ${benefits?.active.length ?? 0}`} />
                     <StatusBadge tone="warning" label={`Futuros: ${benefits?.future.length ?? 0}`} />
@@ -702,9 +773,11 @@ export function CompanyCommercialPage() {
               )}
             </Tabs.Panel>
 
-            <Tabs.Panel value="financial" pt="md">
-              <CompanyFinancialAdminSection companyId={companyId} />
-            </Tabs.Panel>
+            {showFinancialTab ? (
+              <Tabs.Panel value="financial" pt="md">
+                <CompanyFinancialAdminSection companyId={companyId} />
+              </Tabs.Panel>
+            ) : null}
           </Tabs>
         </Stack>
       ) : null}

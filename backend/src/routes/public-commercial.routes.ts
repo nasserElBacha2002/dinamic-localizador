@@ -15,8 +15,25 @@ import {
   submitPublicTrialRegistrationSchema,
   verifyPublicTrialRegistrationSchema,
 } from "../schemas/public-company-registration-trial.schema";
+import {
+  publicPromotionVerificationContextQuerySchema,
+  resendPublicPromotionVerificationSchema,
+  submitPublicPromotionRegistrationSchema,
+  verifyPublicPromotionRegistrationSchema,
+} from "../schemas/public-company-registration-promotion.schema";
+import { z } from "zod";
 
 export const publicCommercialRouter = Router();
+
+publicCommercialRouter.get(
+  "/launch-promotion",
+  createRateLimiter({
+    scope: "public-launch-promotion-ip",
+    windowMs: 60_000,
+    max: 120,
+  }),
+  asyncHandler(publicCommercialController.getLaunchPromotion),
+);
 
 publicCommercialRouter.get(
   "/catalog",
@@ -90,6 +107,67 @@ publicCommercialRouter.post(
   }),
   validate(verifyPublicTrialRegistrationSchema),
   asyncHandler(publicCommercialController.verifyTrialRegistration),
+);
+
+const promotionRegistrationOfferQuerySchema = z
+  .object({
+    promotionCode: z.string().trim().min(2).max(64),
+  })
+  .strict();
+
+publicCommercialRouter.get(
+  "/promotion-registration/verify-context",
+  createRateLimiter({
+    scope: "public-promotion-registration-verify-context-ip",
+    windowMs: 60_000,
+    max: 60,
+  }),
+  validate(publicPromotionVerificationContextQuerySchema, "query"),
+  asyncHandler(publicCommercialController.getPromotionRegistrationVerificationContext),
+);
+
+publicCommercialRouter.get(
+  "/promotion-registration/offer",
+  createRateLimiter({
+    scope: "public-promotion-registration-offer-ip",
+    windowMs: 60_000,
+    max: 60,
+  }),
+  validate(promotionRegistrationOfferQuerySchema, "query"),
+  asyncHandler(publicCommercialController.getPromotionRegistrationOffer),
+);
+
+publicCommercialRouter.post(
+  "/promotion-registration-requests",
+  createRateLimiter({
+    scope: "public-promotion-registration-submit-ip",
+    windowMs: 15 * 60_000,
+    max: 20,
+  }),
+  validate(submitPublicPromotionRegistrationSchema),
+  asyncHandler(publicCommercialController.submitPromotionRegistration),
+);
+
+publicCommercialRouter.post(
+  "/promotion-registration-requests/verify",
+  createRateLimiter({
+    scope: "public-promotion-registration-verify-ip",
+    windowMs: 15 * 60_000,
+    max: 30,
+  }),
+  validate(verifyPublicPromotionRegistrationSchema),
+  asyncHandler(publicCommercialController.verifyPromotionRegistration),
+);
+
+publicCommercialRouter.post(
+  "/promotion-registration-requests/resend-verification",
+  createRateLimiter({
+    scope: "public-promotion-registration-resend-ip",
+    windowMs: 15 * 60_000,
+    max: 10,
+  }),
+  validate(resendPublicPromotionVerificationSchema),
+  asyncHandler(publicCommercialController.resendPromotionRegistrationVerification),
 );
 
 publicCommercialRouter.post(

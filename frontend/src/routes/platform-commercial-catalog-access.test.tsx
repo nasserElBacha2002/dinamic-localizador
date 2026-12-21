@@ -70,7 +70,8 @@ describe("platform commercial catalog access", () => {
   it("wires route behind FeatureRouteGuard in AppRoutes", () => {
     const routesFile = readFileSync(join(process.cwd(), "src/routes/AppRoutes.tsx"), "utf8");
     assert.match(routesFile, /path="\/platform\/billing\/catalog"/);
-    assert.match(routesFile, /CommercialCatalogPage/);
+    assert.match(routesFile, /LegacyCommercialCatalogRedirect/);
+    assert.match(routesFile, /path="\/platform\/commercial"/);
     assert.match(routesFile, /requirePlatformAdmin/);
   });
 
@@ -99,7 +100,7 @@ describe("platform commercial catalog access", () => {
         permissions: ["company:settings:update"],
         isPlatformAdmin: true,
         modulesLoading: false,
-      }).some((item) => item.path === "/platform/billing/catalog"),
+      }).some((item) => item.path === "/platform/commercial"),
       true,
     );
     assert.equal(
@@ -108,7 +109,7 @@ describe("platform commercial catalog access", () => {
         permissions: ["company:settings:update"],
         isPlatformAdmin: false,
         modulesLoading: false,
-      }).some((item) => item.path === "/platform/billing/catalog"),
+      }).some((item) => item.path === "/platform/commercial"),
       false,
     );
   });

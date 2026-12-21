@@ -24,6 +24,9 @@ const requiredIso = (value: Date | string): string => toIso(value) ?? new Date(v
 const mapAdhesion = (row: Record<string, unknown>): BillingCommercialPromotionAdhesionRecord => ({
   id: String(row.id).toLowerCase(),
   companyId: String(row.company_id).toLowerCase(),
+  billingSubscriptionId: row.billing_subscription_id
+    ? String(row.billing_subscription_id).toLowerCase()
+    : null,
   promotionId: String(row.promotion_id).toLowerCase(),
   termsVersion: String(row.terms_version),
   conditionsSnapshot: String(row.conditions_snapshot),
@@ -205,6 +208,7 @@ export const billingCommercialPromotionAdhesionRepository = {
       adhesion: {
         id: string;
         companyId: string;
+        billingSubscriptionId: string;
         promotionId: string;
         termsVersion: string;
         conditionsSnapshot: string;
@@ -225,6 +229,7 @@ export const billingCommercialPromotionAdhesionRepository = {
     await requestFor(transaction)
       .input("id", sql.UniqueIdentifier, row.id)
       .input("companyId", sql.UniqueIdentifier, row.companyId)
+      .input("subscriptionId", sql.UniqueIdentifier, row.billingSubscriptionId)
       .input("promotionId", sql.UniqueIdentifier, row.promotionId)
       .input("termsVersion", sql.NVarChar(40), row.termsVersion)
       .input("snapshot", sql.NVarChar(sql.MAX), row.conditionsSnapshot)
@@ -239,13 +244,13 @@ export const billingCommercialPromotionAdhesionRepository = {
       .input("occurredAt", sql.DateTime2, row.occurredAt)
       .query(`
         INSERT INTO dbo.billing_commercial_promotion_adhesions (
-          id, company_id, promotion_id, terms_version, conditions_snapshot, conditions_digest,
+          id, company_id, billing_subscription_id, promotion_id, terms_version, conditions_snapshot, conditions_digest,
           status, acceptance_resume_status, effective_start_on, registered_at,
           commitment_ends_on, paid_period_starts_on, calendar_ends_on,
           idempotency_key, created_by_user_id, created_at, updated_at
         )
         VALUES (
-          @id, @companyId, @promotionId, @termsVersion, @snapshot, @digest,
+          @id, @companyId, @subscriptionId, @promotionId, @termsVersion, @snapshot, @digest,
           N'PENDING', NULL, CAST(@effectiveStartOn AS date), @registeredAt,
           CAST(@commitmentEndsOn AS date), CAST(@paidPeriodStartsOn AS date), CAST(@calendarEndsOn AS date),
           @idempotencyKey, @actorId, @occurredAt, @occurredAt
@@ -473,6 +478,99 @@ export const billingCommercialPromotionAdhesionRepository = {
           @actorId, @occurredAt, @idempotencyKey, @payloadJson
         )
       `);
+  },
+
+  async listByCompany(
+    companyId: string,
+    input: { limit: number; offset: number },
+  ): Promise<{ rows: BillingCommercialPromotionAdhesionRecord[]; total: number }> {
+    const limit = Math.min(Math.max(input.limit, 1), 100);
+    const offset = Math.max(input.offset, 0);
+    const countResult = await requestFor(null)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        SELECT COUNT(*) AS total
+        FROM dbo.billing_commercial_promotion_adhesions a
+        WHERE a.company_id = @companyId
+      `);
+    const total = Number(countResult.recordset[0]?.total ?? 0);
+    const listResult = await requestFor(null)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("limit", sql.Int, limit)
+      .input("offset", sql.Int, offset)
+      .query(`
+        SELECT
+          a.id,
+          a.company_id,
+          a.promotion_id,
+          a.terms_version,
+          a.conditions_snapshot,
+          a.conditions_digest,
+          a.status,
+          a.acceptance_resume_status,
+          a.effective_start_on,
+          a.registered_at,
+          a.commitment_ends_on,
+          a.commitment_started_on,
+          a.paid_period_starts_on,
+          a.calendar_ends_on,
+          a.idempotency_key,
+          a.created_by_user_id,
+          a.cancelled_at,
+          a.cancelled_by_user_id,
+          a.cancellation_reason,
+          a.cancellation_idempotency_key,
+          a.created_at,
+          a.updated_at
+        FROM dbo.billing_commercial_promotion_adhesions a
+        WHERE a.company_id = @companyId
+        ORDER BY a.updated_at DESC, a.id
+        OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+      `);
+    return {
+      rows: listResult.recordset.map((row) => mapAdhesion(row as Record<string, unknown>)),
+      total,
+    };
+  },
+
+  async findLatestForCompany(
+    companyId: string,
+  ): Promise<BillingCommercialPromotionAdhesionRecord | null> {
+    const result = await requestFor(null)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .query(`
+        SELECT TOP (1)
+          a.id,
+          a.company_id,
+          a.promotion_id,
+          a.terms_version,
+          a.conditions_snapshot,
+          a.conditions_digest,
+          a.status,
+          a.acceptance_resume_status,
+          a.effective_start_on,
+          a.registered_at,
+          a.commitment_ends_on,
+          a.commitment_started_on,
+          a.paid_period_starts_on,
+          a.calendar_ends_on,
+          a.idempotency_key,
+          a.created_by_user_id,
+          a.cancelled_at,
+          a.cancelled_by_user_id,
+          a.cancellation_reason,
+          a.cancellation_idempotency_key,
+          a.created_at,
+          a.updated_at
+        FROM dbo.billing_commercial_promotion_adhesions a
+        WHERE a.company_id = @companyId
+        ORDER BY
+          CASE WHEN a.status IN (N'CANCELLED', N'COMPLETED') THEN 1 ELSE 0 END,
+          a.updated_at DESC,
+          a.id DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapAdhesion(row) : null;
   },
 
   async listNonTerminalByCompany(

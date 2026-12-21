@@ -40,6 +40,7 @@ export const billingCommercialPromotionReconciliationService = {
     actorUserId: string;
     referenceNow?: Date;
     dryRun?: boolean;
+    asPlatformAdmin?: boolean;
   }): Promise<PromotionLifecycleReconciliationResult> {
     const companyId = normalizeUuid(
       input.companyId,
@@ -56,7 +57,11 @@ export const billingCommercialPromotionReconciliationService = {
       "BILLING_PROMOTION_RECONCILIATION_ACTOR_REQUIRED",
       "La reconciliación requiere un usuario autorizado.",
     );
-    await assertPromotionAdhesionOperator({ companyId, actorUserId });
+    await assertPromotionAdhesionOperator({
+      companyId,
+      actorUserId,
+      asPlatformAdmin: input.asPlatformAdmin,
+    });
 
     const referenceNow = input.referenceNow ?? new Date();
     const dryRun = input.dryRun === true;
@@ -202,13 +207,18 @@ export const billingCommercialPromotionReconciliationService = {
     referenceNow?: Date;
     dryRun?: boolean;
     limit?: number;
+    asPlatformAdmin?: boolean;
   }): Promise<PromotionLifecycleReconciliationResult[]> {
     const companyId = normalizeUuid(
       input.companyId,
       "BILLING_PROMOTION_INVALID_COMPANY",
       "Empresa inválida.",
     );
-    await assertPromotionAdhesionOperator({ companyId, actorUserId: input.actorUserId });
+    await assertPromotionAdhesionOperator({
+      companyId,
+      actorUserId: input.actorUserId,
+      asPlatformAdmin: input.asPlatformAdmin,
+    });
 
     const rows = await billingCommercialPromotionAdhesionRepository.listNonTerminalByCompany(
       companyId,

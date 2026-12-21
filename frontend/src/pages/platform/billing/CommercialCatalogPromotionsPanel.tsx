@@ -1,0 +1,555 @@
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Group,
+  Modal,
+  NumberInput,
+  Pagination,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+  Textarea,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useEffect, useMemo, useState } from "react";
+import {
+  DataTable,
+  ErrorState,
+  LoadingState,
+  SectionCard,
+  StatusBadge,
+  type DataTableColumn,
+} from "../../../design-system";
+import {
+  useCommercialPromotionDetail,
+  useCommercialPromotions,
+  useCreateCommercialPromotion,
+  useArchiveCommercialPromotion,
+  useExpireCommercialPromotion,
+  usePauseCommercialPromotion,
+  usePublishCommercialPromotion,
+  useResumeCommercialPromotion,
+  useUpdateCommercialPromotionDraft,
+} from "../../../hooks/useBillingCommercialPromotion";
+import { useCommercialCatalog } from "../../../hooks/useBillingCommercialCatalog";
+import type {
+  BillingCommercialPromotionDetails,
+  BillingCommercialPromotionStage,
+} from "../../../types/billing-commercial-promotion";
+import { getApiErrorMessage } from "../../../utils/errors";
+import { formatCatalogAmount } from "./commercial-catalog-labels";
+import { formatPromotionStageKind, formatPromotionStatus, promotionStatusTone } from "./commercial-promotion-labels";
+import { ARGENTINA_2027_PROMOTION_TEMPLATE } from "./commercial-promotion-argentina-2027-template";
+
+const STAGE_KIND_OPTIONS = [
+  { value: "TRIAL_NO_COMMITMENT", label: "Prueba sin compromiso" },
+  { value: "BONIFIED", label: "Bonificado" },
+  { value: "PAID_COMMITMENT", label: "Pago con compromiso" },
+];
+
+const CANCELLATION_OPTIONS = [
+  { value: "NONE", label: "Sin penalidad" },
+  { value: "RECOVER_BONIFIED", label: "Recuperar bonificados" },
+  { value: "FIXED_MONTHS", label: "Meses fijos" },
+  { value: "PERCENT_REMAINING", label: "Porcentaje restante" },
+];
+
+function formatDateTime(value: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+}
+
+const emptyStage = (order: number): BillingCommercialPromotionStage => ({
+  stageOrder: order,
+  stageKind: "PAID_COMMITMENT",
+  periodCount: 1,
+  contractualCommitment: true,
+});
+
+export function CommercialCatalogPromotionsPanel() {
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const promotionsQuery = useCommercialPromotions(statusFilter ?? undefined, page - 1);
+  const catalogQuery = useCommercialCatalog();
+  const createMutation = useCreateCommercialPromotion();
+  const updateMutation = useUpdateCommercialPromotionDraft();
+  const publishMutation = usePublishCommercialPromotion();
+  const pauseMutation = usePauseCommercialPromotion();
+  const resumeMutation = useResumeCommercialPromotion();
+  const expireMutation = useExpireCommercialPromotion();
+  const archiveMutation = useArchiveCommercialPromotion();
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detailQuery = useCommercialPromotionDetail(detailId, Boolean(detailId));
+  const [promotionCode, setPromotionCode] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [description, setDescription] = useState("");
+  const [billingPlanId, setBillingPlanId] = useState<string | null>(null);
+  const [referenceCurrency, setReferenceCurrency] = useState("USD");
+  const [referenceAmount, setReferenceAmount] = useState("0");
+  const [termsVersion, setTermsVersion] = useState("v1");
+  const [adhesionOpensAt, setAdhesionOpensAt] = useState("");
+  const [adhesionClosesAt, setAdhesionClosesAt] = useState("");
+  const [stages, setStages] = useState<BillingCommercialPromotionStage[]>([emptyStage(1)]);
+  const [cancellationKind, setCancellationKind] = useState<string | null>("NONE");
+  const [cancellationMonths, setCancellationMonths] = useState<number>(3);
+  const [cancellationPercent, setCancellationPercent] = useState("50");
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const planOptions = useMemo(
+    () =>
+      (catalogQuery.data ?? []).map((plan) => ({
+        value: plan.id,
+        label: `${plan.displayName} (${plan.planCode})`,
+      })),
+    [catalogQuery.data],
+  );
+
+  const applyTemplate = () => {
+    const template = ARGENTINA_2027_PROMOTION_TEMPLATE;
+    setPromotionCode(template.promotionCode);
+    setDisplayName(template.displayName);
+    setDescription(template.description);
+    setReferenceCurrency(template.referenceCurrency);
+    setReferenceAmount(template.referenceMonthlyAmount);
+    setTermsVersion(template.termsVersion);
+    setCancellationKind("NONE");
+    setStages(template.stages.map((stage) => ({ ...stage })));
+  };
+
+  useEffect(() => {
+    if (!detailId || !detailQuery.data || detailQuery.data.status !== "DRAFT") {
+      return;
+    }
+    const promotion = detailQuery.data;
+    setDisplayName(promotion.displayName);
+    setDescription(promotion.description ?? "");
+    setBillingPlanId(promotion.billingPlanId);
+    setReferenceCurrency(promotion.referenceCurrency);
+    setReferenceAmount(promotion.referenceMonthlyAmount);
+    setTermsVersion(promotion.termsVersion);
+    setStages(promotion.stages.map((stage) => ({ ...stage })));
+    setAdhesionOpensAt(promotion.adhesionOpensAt?.slice(0, 16) ?? "");
+    setAdhesionClosesAt(promotion.adhesionClosesAt?.slice(0, 16) ?? "");
+    setCreateOpen(true);
+  }, [detailId, detailQuery.data]);
+
+  const buildCancellationPolicy = () => {
+    if (!cancellationKind || cancellationKind === "UNDEFINED") {
+      return undefined;
+    }
+    if (cancellationKind === "FIXED_MONTHS") {
+      return { kind: "FIXED_MONTHS", months: cancellationMonths };
+    }
+    if (cancellationKind === "PERCENT_REMAINING") {
+      return { kind: "PERCENT_REMAINING", percent: cancellationPercent };
+    }
+    return { kind: cancellationKind };
+  };
+
+  const buildPayload = () => ({
+    displayName: displayName.trim(),
+    description: description.trim() || null,
+    billingPlanId: billingPlanId!,
+    referenceCurrency: referenceCurrency.trim().toUpperCase(),
+    referenceMonthlyAmount: referenceAmount.trim(),
+    termsVersion: termsVersion.trim(),
+    adhesionOpensAt: adhesionOpensAt ? new Date(adhesionOpensAt).toISOString() : null,
+    adhesionClosesAt: adhesionClosesAt ? new Date(adhesionClosesAt).toISOString() : null,
+    stages: stages.map((stage, index) => ({ ...stage, stageOrder: index + 1 })),
+    cancellationPolicy: buildCancellationPolicy(),
+  });
+
+  const columns: DataTableColumn<BillingCommercialPromotionDetails>[] = useMemo(
+    () => [
+      {
+        key: "name",
+        header: "Promoción",
+        render: (row) => (
+          <Stack gap={2}>
+            <Text size="sm" fw={600}>
+              {row.displayName}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {row.promotionCode}
+            </Text>
+          </Stack>
+        ),
+      },
+      {
+        key: "status",
+        header: "Estado",
+        render: (row) => (
+          <StatusBadge label={formatPromotionStatus(row.status)} tone={promotionStatusTone(row.status)} />
+        ),
+      },
+      {
+        key: "window",
+        header: "Adhesión",
+        render: (row) => (
+          <Text size="sm">
+            {formatDateTime(row.adhesionOpensAt)} – {formatDateTime(row.adhesionClosesAt)}
+          </Text>
+        ),
+      },
+      {
+        key: "terms",
+        header: "Precio / términos",
+        render: (row) => (
+          <Text size="sm">
+            {formatCatalogAmount(row.referenceMonthlyAmount, row.referenceCurrency)} · {row.termsVersion}
+          </Text>
+        ),
+      },
+      {
+        key: "stages",
+        header: "Etapas",
+        render: (row) => (
+          <Text size="sm">
+            {row.stages
+              .map((stage) => `${formatPromotionStageKind(stage.stageKind)}×${stage.periodCount}`)
+              .join(" · ")}
+          </Text>
+        ),
+      },
+      {
+        key: "adhesions",
+        header: "Adhesiones",
+        render: (row) => <Text size="sm">{row.adhesionCount ?? 0}</Text>,
+      },
+      {
+        key: "actions",
+        header: "Acciones",
+        render: (row) => (
+          <Group gap="xs" wrap="wrap">
+            {row.status === "DRAFT" ? (
+              <Button size="compact-sm" variant="subtle" onClick={() => setDetailId(row.id)}>
+                Editar
+              </Button>
+            ) : (
+              <Button size="compact-sm" variant="subtle" onClick={() => setDetailId(row.id)}>
+                Ver detalle
+              </Button>
+            )}
+            {row.status === "DRAFT" ? (
+              <Button
+                size="compact-sm"
+                variant="light"
+                loading={publishMutation.isPending}
+                onClick={() =>
+                  void publishMutation
+                    .mutateAsync(row.id)
+                    .then(() => notifications.show({ color: "green", message: "Promoción publicada." }))
+                }
+              >
+                Publicar
+              </Button>
+            ) : null}
+            {row.status === "ACTIVE" ? (
+              <Button size="compact-sm" variant="light" onClick={() => void pauseMutation.mutateAsync(row.id)}>
+                Pausar
+              </Button>
+            ) : null}
+            {row.status === "PAUSED" ? (
+              <Button size="compact-sm" variant="light" onClick={() => void resumeMutation.mutateAsync(row.id)}>
+                Reanudar
+              </Button>
+            ) : null}
+            {row.status === "ACTIVE" || row.status === "PAUSED" ? (
+              <Button size="compact-sm" variant="subtle" color="orange" onClick={() => void expireMutation.mutateAsync(row.id)}>
+                Finalizar
+              </Button>
+            ) : null}
+            {row.status === "EXPIRED" ? (
+              <Button size="compact-sm" variant="subtle" onClick={() => void archiveMutation.mutateAsync(row.id)}>
+                Archivar
+              </Button>
+            ) : null}
+          </Group>
+        ),
+      },
+    ],
+    [archiveMutation, expireMutation, pauseMutation, publishMutation, resumeMutation],
+  );
+
+  const handleSaveDraft = async () => {
+    if (!billingPlanId) {
+      setCreateError("Seleccioná un plan comercial.");
+      return;
+    }
+    setCreateError(null);
+    try {
+      if (detailId && detailQuery.data?.status === "DRAFT") {
+        await updateMutation.mutateAsync({ promotionId: detailId, body: buildPayload() });
+        notifications.show({ color: "green", message: "Borrador actualizado." });
+      } else {
+        await createMutation.mutateAsync({
+          promotionCode: promotionCode.trim().toUpperCase(),
+          ...buildPayload(),
+        });
+        notifications.show({ color: "green", message: "Promoción creada en borrador." });
+      }
+      setCreateOpen(false);
+      setDetailId(null);
+    } catch (error) {
+      setCreateError(getApiErrorMessage(error));
+    }
+  };
+
+  if (promotionsQuery.isPending || catalogQuery.isPending) {
+    return <LoadingState />;
+  }
+  if (promotionsQuery.isError) {
+    return <ErrorState message={getApiErrorMessage(promotionsQuery.error)} />;
+  }
+
+  const rows = promotionsQuery.data?.items ?? [];
+  const total = promotionsQuery.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / 25));
+
+  return (
+    <>
+      <SectionCard
+        title="Promociones comerciales"
+        description="Gestioná campañas con etapas, adhesiones y condiciones contractuales."
+        action={
+          <Button
+            onClick={() => {
+              setCreateError(null);
+              setDetailId(null);
+              setPromotionCode("");
+              setDisplayName("");
+              setDescription("");
+              setStages([emptyStage(1)]);
+              setCreateOpen(true);
+            }}
+          >
+            Crear promoción
+          </Button>
+        }
+      >
+        <Group mb="md" grow>
+          <Select
+            label="Filtrar por estado"
+            data={[
+              { value: "DRAFT", label: "Borrador" },
+              { value: "ACTIVE", label: "Activa" },
+              { value: "PAUSED", label: "Pausada" },
+              { value: "EXPIRED", label: "Finalizada" },
+              { value: "ARCHIVED", label: "Archivada" },
+            ]}
+            value={statusFilter}
+            onChange={(value) => {
+              setStatusFilter(value);
+              setPage(1);
+            }}
+            clearable
+          />
+        </Group>
+        <Alert color="blue" mb="md">
+          Las condiciones publicadas o con adhesiones no se editan desde esta pantalla. No activar campañas reales
+          sin revisión comercial.
+        </Alert>
+        <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} emptyTitle="Sin promociones." />
+        <Group justify="center" mt="md">
+          <Pagination value={page} onChange={setPage} total={totalPages} />
+        </Group>
+      </SectionCard>
+
+      <Modal
+        opened={createOpen}
+        onClose={() => {
+          setCreateOpen(false);
+          setDetailId(null);
+        }}
+        title={detailId ? "Editar borrador" : "Nueva promoción (borrador)"}
+        size="lg"
+      >
+        <Stack gap="sm">
+          <Group justify="flex-end">
+            <Button size="xs" variant="light" onClick={applyTemplate}>
+              Plantilla Argentina 2027 (borrador)
+            </Button>
+          </Group>
+          {!detailId ? (
+            <TextInput
+              label="Código"
+              value={promotionCode}
+              onChange={(e) => setPromotionCode(e.currentTarget.value.toUpperCase())}
+            />
+          ) : null}
+          <TextInput label="Nombre" value={displayName} onChange={(e) => setDisplayName(e.currentTarget.value)} />
+          <Textarea
+            label="Descripción"
+            value={description}
+            onChange={(e) => setDescription(e.currentTarget.value)}
+            autosize
+            minRows={2}
+          />
+          <Select
+            label="Plan asociado"
+            data={planOptions}
+            value={billingPlanId}
+            onChange={(value) => setBillingPlanId(value)}
+            searchable
+          />
+          <Group grow>
+            <TextInput
+              label="Moneda"
+              value={referenceCurrency}
+              onChange={(e) => setReferenceCurrency(e.currentTarget.value.toUpperCase())}
+            />
+            <TextInput
+              label="Precio mensual de referencia"
+              value={referenceAmount}
+              onChange={(e) => setReferenceAmount(e.currentTarget.value)}
+            />
+          </Group>
+          <TextInput label="Versión de términos" value={termsVersion} onChange={(e) => setTermsVersion(e.currentTarget.value)} />
+          <Group grow>
+            <TextInput
+              label="Adhesión desde"
+              type="datetime-local"
+              value={adhesionOpensAt}
+              onChange={(e) => setAdhesionOpensAt(e.currentTarget.value)}
+            />
+            <TextInput
+              label="Adhesión hasta"
+              type="datetime-local"
+              value={adhesionClosesAt}
+              onChange={(e) => setAdhesionClosesAt(e.currentTarget.value)}
+            />
+          </Group>
+          <Select
+            label="Política de cancelación"
+            data={CANCELLATION_OPTIONS}
+            value={cancellationKind}
+            onChange={(value) => setCancellationKind(value)}
+          />
+          {cancellationKind === "FIXED_MONTHS" ? (
+            <NumberInput label="Meses de penalidad" value={cancellationMonths} onChange={(value) => setCancellationMonths(Number(value) || 1)} min={1} />
+          ) : null}
+          {cancellationKind === "PERCENT_REMAINING" ? (
+            <TextInput
+              label="Porcentaje del saldo"
+              value={cancellationPercent}
+              onChange={(e) => setCancellationPercent(e.currentTarget.value)}
+            />
+          ) : null}
+          <Text fw={600} size="sm">
+            Etapas ordenadas
+          </Text>
+          {stages.map((stage, index) => (
+            <Group key={`stage-${index}`} align="flex-end" grow>
+              <Select
+                label={`Etapa ${index + 1}`}
+                data={STAGE_KIND_OPTIONS}
+                value={stage.stageKind}
+                onChange={(value) =>
+                  setStages((current) =>
+                    current.map((row, rowIndex) =>
+                      rowIndex === index
+                        ? { ...row, stageKind: (value ?? row.stageKind) as BillingCommercialPromotionStage["stageKind"] }
+                        : row,
+                    ),
+                  )
+                }
+              />
+              <NumberInput
+                label="Duración (períodos)"
+                value={stage.periodCount}
+                min={1}
+                onChange={(value) =>
+                  setStages((current) =>
+                    current.map((row, rowIndex) =>
+                      rowIndex === index ? { ...row, periodCount: Number(value) || 1 } : row,
+                    ),
+                  )
+                }
+              />
+              <Checkbox
+                label="Compromiso"
+                checked={stage.contractualCommitment}
+                onChange={(event) =>
+                  setStages((current) =>
+                    current.map((row, rowIndex) =>
+                      rowIndex === index ? { ...row, contractualCommitment: event.currentTarget.checked } : row,
+                    ),
+                  )
+                }
+              />
+            </Group>
+          ))}
+          <Group>
+            <Button
+              variant="light"
+              size="xs"
+              onClick={() => setStages((current) => [...current, emptyStage(current.length + 1)])}
+            >
+              Agregar etapa
+            </Button>
+            <Button
+              variant="subtle"
+              size="xs"
+              disabled={stages.length <= 1}
+              onClick={() => setStages((current) => current.slice(0, -1))}
+            >
+              Quitar última
+            </Button>
+          </Group>
+          {createError ? (
+            <Text size="sm" c="red">
+              {createError}
+            </Text>
+          ) : null}
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={() => {
+                setCreateOpen(false);
+                setDetailId(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button loading={createMutation.isPending || updateMutation.isPending} onClick={() => void handleSaveDraft()}>
+              Guardar borrador
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={Boolean(detailId) && !createOpen && detailQuery.data?.status !== "DRAFT"}
+        onClose={() => setDetailId(null)}
+        title="Detalle de promoción"
+        size="lg"
+      >
+        {detailQuery.isPending ? (
+          <LoadingState />
+        ) : detailQuery.data ? (
+          <Stack gap="sm">
+            <Text fw={600}>
+              {detailQuery.data.displayName} ({detailQuery.data.promotionCode})
+            </Text>
+            <Text size="sm">{detailQuery.data.description || "Sin descripción."}</Text>
+            <Text size="sm">
+              {formatCatalogAmount(detailQuery.data.referenceMonthlyAmount, detailQuery.data.referenceCurrency)} ·{" "}
+              {detailQuery.data.termsVersion}
+            </Text>
+            {detailQuery.data.stages.map((stage) => (
+              <Text key={stage.stageOrder} size="sm">
+                {formatPromotionStageKind(stage.stageKind)} × {stage.periodCount}
+              </Text>
+            ))}
+          </Stack>
+        ) : null}
+      </Modal>
+    </>
+  );
+}

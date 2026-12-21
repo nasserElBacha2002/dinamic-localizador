@@ -17,6 +17,7 @@ import { billingCommercialPromotionService } from "./billing-commercial-promotio
 import { billingCommercialPromotionReconciliationService } from "./billing-commercial-promotion-reconciliation.service";
 import { billingCommercialPromotionFinancialService } from "./billing-commercial-promotion-financial.service";
 import { ARGENTINA_LAUNCH_2027_FIXTURE } from "./billing-commercial-promotion-argentina-2027.fixture";
+import { seedActiveBillingSubscription } from "../../test-helpers/billing-subscription-fixture";
 
 const ephemeralEnabled =
   isDatabaseIntegrationEnabled() && process.env.INTEGRATION_EPHEMERAL_BILLING_DDL_ALLOWED === "true";
@@ -58,6 +59,7 @@ describeEphemeral("DIN-642 fase 3 round-2 integration", () => {
   let companyId = "";
   let actorUserId = "";
   let billingPlanId = "";
+  let subscriptionId = "";
 
   before(async () => {
     handle = await createEphemeralBillingExemptionDatabase();
@@ -66,6 +68,12 @@ describeEphemeral("DIN-642 fase 3 round-2 integration", () => {
     actorUserId = randomUUID();
     billingPlanId = randomUUID();
     await seedPromotionFixtures({ companyId, actorUserId, billingPlanId });
+    const seeded = await seedActiveBillingSubscription({
+      companyId,
+      billingPlanId,
+      effectiveFrom: "2027-01-01",
+    });
+    subscriptionId = seeded.subscriptionId;
   });
 
   after(async () => {
@@ -96,6 +104,7 @@ describeEphemeral("DIN-642 fase 3 round-2 integration", () => {
     const adhesion = await billingCommercialPromotionService.createAdhesion({
       companyId,
       promotionId: promotion.id,
+      billingSubscriptionId: subscriptionId,
       effectiveStartOn: "2027-02-01",
       actorUserId,
       idempotencyKey: `adh-${suffix}`,

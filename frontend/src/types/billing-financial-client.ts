@@ -84,10 +84,19 @@ export type BillingFinancialClientContractSummary = {
   commercialBenefitKind: string | null;
 };
 
+export type BillingFinancialClientPromotionPortalSummary = {
+  promotionDisplayName: string | null;
+  promotionCode: string | null;
+  adhesionStatus: string | null;
+  acceptanceRequired: boolean;
+  acceptanceRecorded: boolean;
+};
+
 export type BillingFinancialClientCompanySummary = {
   companyId: string;
   byCurrency: BillingFinancialClientSummaryByCurrency[];
   contractSummary: BillingFinancialClientContractSummary | null;
+  promotionSummary?: BillingFinancialClientPromotionPortalSummary | null;
 };
 
 export type BillingFinancialBankInstructions = {

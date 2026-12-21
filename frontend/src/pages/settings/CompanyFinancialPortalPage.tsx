@@ -28,8 +28,27 @@ import {
   useCompanyFinancialPortalSummary,
 } from "../../hooks/useCompanyFinancialPortal";
 import { useCompanyCommercialWorkspace } from "../../hooks/useCompanyCommercialWorkspace";
+import { useCompany } from "../../hooks/useCompany";
+import { CompanyFinancialPortalPromotionSection } from "./CompanyFinancialPortalPromotionSection";
+import { formatPromotionStatus } from "../platform/billing/commercial-promotion-labels";
+import { getApiErrorMessage } from "../../utils/errors";
 
 const OBLIGATIONS_PAGE_SIZE = 10;
+
+function formatPromotionPortalStatus(
+  summary: NonNullable<
+    import("../../types/billing-financial-client").BillingFinancialClientCompanySummary["promotionSummary"]
+  >,
+): string {
+  const status = summary.adhesionStatus ? formatPromotionStatus(summary.adhesionStatus) : "—";
+  if (summary.acceptanceRequired) {
+    return `${status} · aceptación pendiente`;
+  }
+  if (summary.acceptanceRecorded) {
+    return `${status} · aceptación registrada`;
+  }
+  return status;
+}
 
 export function CompanyFinancialPortalPage() {
   const authScope = useCompanyFinancialPortalAuthScope();
@@ -44,6 +63,8 @@ function CompanyFinancialPortalPageContent() {
   const [page, setPage] = useState(1);
   const [selectedObligationId, setSelectedObligationId] = useState<string | null>(null);
 
+  const { activeCompany } = useCompany();
+  const activeCompanyId = activeCompany?.companyId ?? null;
   const workspaceQuery = useCompanyCommercialWorkspace();
   const summaryQuery = useCompanyFinancialPortalSummary();
   const obligationsQuery = useCompanyFinancialPortalObligations({
@@ -89,9 +110,17 @@ function CompanyFinancialPortalPageContent() {
 
   const error = summaryQuery.error ?? obligationsQuery.error ?? bankQuery.error;
   if (error) {
+    const detail = getApiErrorMessage(error);
     return (
       <Alert color="red" title="No pudimos cargar el portal financiero">
-        Reintentá en unos minutos o contactá a soporte comercial.
+        <Stack gap="xs">
+          <Text size="sm">Reintentá en unos minutos o contactá a soporte comercial.</Text>
+          {import.meta.env.DEV && detail ? (
+            <Text size="xs" c="dimmed" ff="monospace">
+              {detail}
+            </Text>
+          ) : null}
+        </Stack>
       </Alert>
     );
   }
@@ -119,10 +148,19 @@ function CompanyFinancialPortalPageContent() {
         </Button>
       </Group>
 
+      {activeCompanyId ? <CompanyFinancialPortalPromotionSection companyId={activeCompanyId} /> : null}
+
       {contract || policy ? (
         <Paper withBorder p="md" radius="md">
           <Stack gap="xs">
             <Text fw={600}>Plan y condiciones contratadas</Text>
+            {summaryQuery.data?.promotionSummary ? (
+              <Text size="sm" c="dimmed">
+                Promoción: {summaryQuery.data.promotionSummary.promotionDisplayName ?? "—"} (
+                {summaryQuery.data.promotionSummary.promotionCode ?? "—"}) ·{" "}
+                {formatPromotionPortalStatus(summaryQuery.data.promotionSummary)}
+              </Text>
+            ) : null}
             {contract ? (
               <>
                 <Text size="sm">

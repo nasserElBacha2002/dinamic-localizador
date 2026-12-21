@@ -37,6 +37,11 @@ import {
   resolveCancellationPolicyFromSnapshot,
 } from "../../utils/billing/billing-commercial-promotion-cancellation-penalty";
 import {
+  assertPromotionAdhesionSubscriptionLink,
+  assertPromotionConditionsAcceptable,
+} from "../../utils/billing/billing-commercial-promotion-adhesion-integration";
+import { compareDecimal18_6 } from "../../utils/billing/commercial-benefit-decimal";
+import {
   classifyCancellationPhase,
   firstCommitmentStageStartOn,
   resolveEffectiveCommitmentStartedOn,
@@ -543,6 +548,7 @@ export const billingCommercialPromotionService = {
   async createAdhesion(input: {
     companyId: string;
     promotionId: string;
+    billingSubscriptionId: string;
     effectiveStartOn: string;
     registeredAt?: Date;
     actorUserId: string;
@@ -624,11 +630,20 @@ export const billingCommercialPromotionService = {
           ? (JSON.parse(promotion.cancellationPolicyJson) as unknown)
           : undefined,
       });
+      await assertPromotionAdhesionSubscriptionLink({
+        companyId,
+        billingSubscriptionId: input.billingSubscriptionId,
+        promotionBillingPlanId: promotion.billingPlanId,
+        calendarStartOn: built.calendar.effectiveStartOn,
+        calendarEndsOn: built.calendar.calendarEndsOn,
+        transaction,
+      });
       const adhesionId = randomUUID();
       await billingCommercialPromotionAdhesionRepository.insert(transaction, {
         adhesion: {
           id: adhesionId,
           companyId,
+          billingSubscriptionId: input.billingSubscriptionId,
           promotionId,
           termsVersion: promotion.termsVersion,
           conditionsSnapshot: built.json,
@@ -822,6 +837,7 @@ export const billingCommercialPromotionService = {
     idempotencyKey: string;
     reason: string;
     referenceNow?: Date;
+    asPlatformAdmin?: boolean;
   }): Promise<BillingCommercialPromotionMutationResult<BillingCommercialPromotionAdhesionView>> {
     const companyId = companyIdOf(input.companyId);
     const adhesionId = adhesionIdOf(input.adhesionId);
@@ -829,7 +845,11 @@ export const billingCommercialPromotionService = {
     const referenceNow = input.referenceNow ?? new Date();
     return run(async (transaction) => {
       await requireUser(actor, transaction);
-      await assertPromotionAdhesionOperator({ companyId, actorUserId: actor });
+      await assertPromotionAdhesionOperator({
+        companyId,
+        actorUserId: actor,
+        asPlatformAdmin: input.asPlatformAdmin,
+      });
       const adhesion = await loadAdhesionForUpdate(transaction, companyId, adhesionId);
       const requestedKey = assertIdempotencyKey(input.idempotencyKey);
       const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
@@ -863,6 +883,51 @@ export const billingCommercialPromotionService = {
       }
       if (adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED") {
         throw new AppError(409, "BILLING_PROMOTION_ADHESION_TERMINAL", "La adhesión ya está cerrada.");
+      }
+      const acceptanceRecordEarly =
+        await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
+          companyId,
+          adhesionId,
+          transaction,
+        );
+      const conditionsEarly = parseStoredPromotionSnapshot(
+        adhesion.conditionsSnapshot,
+        adhesion.conditionsDigest,
+      );
+      const calendarDateEarly = calendarDateInTimeZone(referenceNow, conditionsEarly.calendar.timeZone);
+      const penaltyPreviewEarly = assessCancellationPenalty({
+        phase: classifyCancellationPhase({
+          status: adhesion.status,
+          calendarDate: calendarDateEarly,
+          calendar: conditionsEarly.calendar,
+          acceptance: acceptanceRecordEarly
+            ? {
+                termsVersion: acceptanceRecordEarly.termsVersion,
+                conditionsDigest: acceptanceRecordEarly.conditionsDigest,
+                acceptedAt: new Date(acceptanceRecordEarly.acceptedAt),
+              }
+            : null,
+          adhesionTermsVersion: adhesion.termsVersion,
+          adhesionConditionsDigest: adhesion.conditionsDigest,
+          commitmentStartedOn: adhesion.commitmentStartedOn,
+          referenceNow,
+        }),
+        policy: resolveCancellationPolicyFromSnapshot(conditionsEarly),
+        conditions: conditionsEarly,
+        calendarDate: calendarDateEarly,
+        commitmentStartedOn: adhesion.commitmentStartedOn,
+      });
+      if (!input.asPlatformAdmin) {
+        const hasPenalty =
+          penaltyPreviewEarly.totalPenaltyAmount !== null &&
+          compareDecimal18_6(penaltyPreviewEarly.totalPenaltyAmount, "0") > 0;
+        if (penaltyPreviewEarly.requiresAdministrativeResolution || hasPenalty) {
+          throw new AppError(
+            409,
+            "BILLING_PROMOTION_CANCELLATION_REQUIRES_ADMIN",
+            "Esta baja requiere evaluación administrativa. Use la solicitud de cancelación.",
+          );
+        }
       }
       const requested = assertAdhesionCancellation({
         from: adhesion.status,
@@ -1048,6 +1113,11 @@ export const billingCommercialPromotionService = {
           "La clave de idempotencia ya se usó para otra operación.",
         );
       }
+      const storedConditions = parseStoredPromotionSnapshot(
+        adhesion.conditionsSnapshot,
+        adhesion.conditionsDigest,
+      );
+      assertPromotionConditionsAcceptable(storedConditions);
       const company = await companyRepository.findById(companyId, transaction);
       const membership = await userCompanyMembershipRepository.findMembership(
         acceptedByUserId,
@@ -1075,10 +1145,6 @@ export const billingCommercialPromotionService = {
         companyId,
         adhesionId,
         transaction,
-      );
-      const storedConditions = parseStoredPromotionSnapshot(
-        adhesion.conditionsSnapshot,
-        adhesion.conditionsDigest,
       );
       const plannedCommitmentStartOn = firstCommitmentStageStartOn(stages);
       if (plannedCommitmentStartOn) {
@@ -1133,11 +1199,16 @@ export const billingCommercialPromotionService = {
     adhesionId: string;
     actorUserId: string;
     referenceNow?: Date;
+    asPlatformAdmin?: boolean;
   }): Promise<PromotionCancellationPenaltyAssessment> {
     const companyId = companyIdOf(input.companyId);
     const adhesionId = adhesionIdOf(input.adhesionId);
     const actor = actorId(input.actorUserId);
-    await assertPromotionAdhesionOperator({ companyId, actorUserId: actor });
+    await assertPromotionAdhesionOperator({
+      companyId,
+      actorUserId: actor,
+      asPlatformAdmin: input.asPlatformAdmin,
+    });
     const referenceNow = input.referenceNow ?? new Date();
     const adhesion = await billingCommercialPromotionAdhesionRepository.findById(companyId, adhesionId);
     if (!adhesion) {
@@ -1176,6 +1247,110 @@ export const billingCommercialPromotionService = {
       conditions,
       calendarDate,
       commitmentStartedOn: adhesion.commitmentStartedOn,
+    });
+  },
+
+  async requestClientCancellation(input: {
+    companyId: string;
+    adhesionId: string;
+    actorUserId: string;
+    idempotencyKey: string;
+    reason: string;
+    referenceNow?: Date;
+  }): Promise<
+    BillingCommercialPromotionMutationResult<BillingCommercialPromotionAdhesionView> & {
+      outcome: "CANCELLED" | "CANCELLATION_REQUESTED";
+      penaltyPreview: PromotionCancellationPenaltyAssessment;
+    }
+  > {
+    const companyId = companyIdOf(input.companyId);
+    const adhesionId = adhesionIdOf(input.adhesionId);
+    const actor = actorId(input.actorUserId);
+    const requestedKey = assertIdempotencyKey(input.idempotencyKey);
+    const referenceNow = input.referenceNow ?? new Date();
+    const penaltyPreview = await billingCommercialPromotionService.previewCancellationPenalty({
+      companyId,
+      adhesionId,
+      actorUserId: actor,
+      referenceNow,
+    });
+  const trialWithoutPenalty =
+      penaltyPreview.phase === "TRIAL_NO_COMMITMENT" &&
+      !penaltyPreview.requiresAdministrativeResolution;
+    const hasPenalty =
+      penaltyPreview.totalPenaltyAmount !== null &&
+      compareDecimal18_6(penaltyPreview.totalPenaltyAmount, "0") > 0;
+    if (trialWithoutPenalty || (!penaltyPreview.requiresAdministrativeResolution && !hasPenalty)) {
+      const cancelled = await billingCommercialPromotionService.cancelAdhesion({
+        companyId,
+        adhesionId,
+        actorUserId: actor,
+        idempotencyKey: requestedKey,
+        reason: input.reason,
+        referenceNow,
+      });
+      return { ...cancelled, outcome: "CANCELLED", penaltyPreview };
+    }
+    return run(async (transaction) => {
+      await requireUser(actor, transaction);
+      await assertPromotionAdhesionOperator({ companyId, actorUserId: actor });
+      const adhesion = await loadAdhesionForUpdate(transaction, companyId, adhesionId);
+      if (adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED") {
+        throw new AppError(409, "BILLING_PROMOTION_ADHESION_TERMINAL", "La adhesión ya está cerrada.");
+      }
+      const existingEvent = await billingCommercialPromotionAdhesionRepository.findEventByKey(
+        companyId,
+        requestedKey,
+        transaction,
+      );
+      if (existingEvent) {
+        assertAdhesionEventReplay({
+          event: existingEvent,
+          adhesionId,
+          actorUserId: actor,
+          eventType: "CANCELLATION_REQUESTED",
+          toStatus: adhesion.status,
+        });
+        return {
+          record: await adhesionView(adhesion, companyId, referenceNow, transaction),
+          idempotentReplay: true,
+          outcome: "CANCELLATION_REQUESTED",
+          penaltyPreview,
+        };
+      }
+      const trimmedReason = input.reason.trim();
+      if (!trimmedReason) {
+        throw new AppError(400, "BILLING_PROMOTION_INVALID_REASON", "Indique el motivo de la baja.");
+      }
+      await billingCommercialPromotionAdhesionRepository.insertEvent(transaction, {
+        id: randomUUID(),
+        companyId,
+        adhesionId,
+        eventType: "CANCELLATION_REQUESTED",
+        fromStatus: adhesion.status,
+        toStatus: adhesion.status,
+        actorUserId: actor,
+        occurredAt: referenceNow,
+        idempotencyKey: requestedKey,
+        payloadJson: canonicalJson({
+          reason: trimmedReason,
+          penaltyPreview,
+        }),
+      });
+      const current = await billingCommercialPromotionAdhesionRepository.findById(
+        companyId,
+        adhesionId,
+        transaction,
+      );
+      if (!current) {
+        throw new AppError(404, "BILLING_PROMOTION_ADHESION_NOT_FOUND", "Adhesión no encontrada.");
+      }
+      return {
+        record: await adhesionView(current, companyId, referenceNow, transaction),
+        idempotentReplay: false,
+        outcome: "CANCELLATION_REQUESTED",
+        penaltyPreview,
+      };
     });
   },
 };

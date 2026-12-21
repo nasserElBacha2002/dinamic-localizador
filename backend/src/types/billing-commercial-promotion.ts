@@ -90,6 +90,7 @@ export type BillingCommercialPromotionEventRecord = {
 export type BillingCommercialPromotionAdhesionRecord = {
   id: string;
   companyId: string;
+  billingSubscriptionId: string | null;
   promotionId: string;
   termsVersion: string;
   conditionsSnapshot: string;

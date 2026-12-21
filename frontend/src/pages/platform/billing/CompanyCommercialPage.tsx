@@ -86,6 +86,10 @@ import {
   shouldMountCompanyCommercialDialog,
 } from "./company-commercial-dialog-scope";
 import { CompanyFinancialAdminSection } from "./CompanyFinancialAdminSection";
+import {
+  CompanyCommercialPromotionBenefitsHint,
+  CompanyCommercialPromotionSection,
+} from "./CompanyCommercialPromotionSection";
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
@@ -654,12 +658,15 @@ export function CompanyCommercialPage() {
             </Tabs.List>
 
             <Tabs.Panel value="subscriptions" pt="md">
-              <DataTable
-                columns={subscriptionColumns}
-                rows={contracts.subscriptions}
-                getRowKey={(row) => row.id}
-                emptyTitle="Sin suscripciones registradas."
-              />
+              <Stack gap="md">
+                <CompanyCommercialPromotionSection companyId={companyId} />
+                <DataTable
+                  columns={subscriptionColumns}
+                  rows={contracts.subscriptions}
+                  getRowKey={(row) => row.id}
+                  emptyTitle="Sin suscripciones registradas."
+                />
+              </Stack>
             </Tabs.Panel>
 
             <Tabs.Panel value="history" pt="md">
@@ -676,6 +683,7 @@ export function CompanyCommercialPage() {
                 <ErrorState title="Error al cargar beneficios" message={getApiErrorMessage(benefitsQuery.error)} />
               ) : (
                 <Stack gap="md">
+                  <CompanyCommercialPromotionBenefitsHint companyId={companyId} />
                   <Group gap="sm">
                     <StatusBadge tone="success" label={`Vigentes: ${benefits?.active.length ?? 0}`} />
                     <StatusBadge tone="warning" label={`Futuros: ${benefits?.future.length ?? 0}`} />

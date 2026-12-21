@@ -184,4 +184,54 @@ export const billingFxQuoteRepository = {
     }
     return mapRow(row);
   },
+
+  async listForAdmin(input: {
+    fromCurrency?: string;
+    toCurrency?: string;
+    limit: number;
+    offset: number;
+  }): Promise<{ rows: BillingFxQuote[]; total: number }> {
+    const limit = Math.min(Math.max(input.limit, 1), 100);
+    const offset = Math.max(input.offset, 0);
+    const fromCurrency = input.fromCurrency?.trim().toUpperCase() ?? null;
+    const toCurrency = input.toCurrency?.trim().toUpperCase() ?? null;
+    const countResult = await getPool()
+      .request()
+      .input("fromCurrency", sql.Char(3), fromCurrency)
+      .input("toCurrency", sql.Char(3), toCurrency)
+      .query(`
+        SELECT COUNT(*) AS total
+        FROM dbo.billing_fx_quotes q
+        WHERE (@fromCurrency IS NULL OR q.from_currency = @fromCurrency)
+          AND (@toCurrency IS NULL OR q.to_currency = @toCurrency)
+      `);
+    const total = Number(countResult.recordset[0]?.total ?? 0);
+    const listResult = await getPool()
+      .request()
+      .input("fromCurrency", sql.Char(3), fromCurrency)
+      .input("toCurrency", sql.Char(3), toCurrency)
+      .input("limit", sql.Int, limit)
+      .input("offset", sql.Int, offset)
+      .query(`
+        SELECT
+          id,
+          from_currency,
+          to_currency,
+          CONVERT(VARCHAR(40), rate) AS rate,
+          source,
+          effective_at,
+          created_by_user_id,
+          adjustment_reason,
+          created_at
+        FROM dbo.billing_fx_quotes q
+        WHERE (@fromCurrency IS NULL OR q.from_currency = @fromCurrency)
+          AND (@toCurrency IS NULL OR q.to_currency = @toCurrency)
+        ORDER BY q.effective_at DESC, q.created_at DESC, q.id DESC
+        OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+      `);
+    return {
+      rows: listResult.recordset.map((row) => mapRow(row as Record<string, unknown>)),
+      total,
+    };
+  },
 };

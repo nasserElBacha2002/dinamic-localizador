@@ -49,6 +49,7 @@ import {
 import { useAuth } from "../../../hooks/useAuth";
 import { useBillingFinancialMutationIntent } from "./use-billing-financial-mutation-intent";
 import type { RegisterFinancialPaymentInput, RegisterFinancialReversalInput } from "../../../types/billing-financial-admin";
+import { CompanyFinancialFxQuotesSection } from "./CompanyFinancialFxQuotesSection";
 
 const STATUS_OPTIONS: Array<{ value: BillingFinancialObligationStatus; label: string }> = [
   { value: "PENDING", label: "Pendiente" },
@@ -624,6 +625,8 @@ export function CompanyFinancialAdminSection({
           ) : null}
         </SectionCard>
       ) : null}
+
+      {user?.isPlatformAdmin ? <CompanyFinancialFxQuotesSection /> : null}
 
       {paymentUncertainBound && !paymentItem ? (
         <Alert color="yellow" title="Pago con resultado incierto">

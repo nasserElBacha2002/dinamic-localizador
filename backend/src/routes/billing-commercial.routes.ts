@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { billingCommercialController } from "../controllers/billing-commercial.controller";
+import { billingCommercialPromotionController } from "../controllers/billing-commercial-promotion.controller";
 import { asyncHandler } from "../middleware/async-handler";
 import { requirePlatformAdmin } from "../middleware/require-platform-admin";
 import { validate } from "../middleware/validate";
@@ -39,6 +40,21 @@ import {
   registerFinancialPaymentSchema,
   registerFinancialReversalSchema,
 } from "../schemas/billing-financial-admin.schema";
+import {
+  cancelPromotionAdhesionSchema,
+  createPromotionAdhesionSchema,
+  createPromotionSchema,
+  listBillingFxQuotesQuerySchema,
+  listCompanyPromotionAdhesionsQuerySchema,
+  listPromotionsQuerySchema,
+  promotionAdhesionParamsSchema,
+  promotionIdParamsSchema,
+  promotionPeriodEconomicsQuerySchema,
+  reconcilePromotionAdhesionQuerySchema,
+  registerBillingFxQuoteSchema,
+  updatePromotionDraftSchema,
+} from "../schemas/billing-commercial-promotion.schema";
+import { companyIdParamsSchema as promotionCompanyIdParamsSchema } from "../schemas/billing-negotiated-contract.schema";
 
 export const billingCommercialRouter = Router();
 
@@ -91,6 +107,79 @@ billingCommercialRouter.post(
 );
 
 billingCommercialRouter.get(
+  "/catalog/promotions",
+  validate(listPromotionsQuerySchema, "query"),
+  asyncHandler(billingCommercialPromotionController.listPromotions),
+);
+
+billingCommercialRouter.post(
+  "/catalog/promotions",
+  validate(createPromotionSchema),
+  asyncHandler(billingCommercialPromotionController.createPromotion),
+);
+
+billingCommercialRouter.get(
+  "/catalog/promotions/:promotionId",
+  validate(promotionIdParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.getPromotion),
+);
+
+billingCommercialRouter.patch(
+  "/catalog/promotions/:promotionId",
+  validate(promotionIdParamsSchema, "params"),
+  validate(updatePromotionDraftSchema),
+  asyncHandler(billingCommercialPromotionController.updatePromotionDraft),
+);
+
+billingCommercialRouter.get(
+  "/catalog/promotions/:promotionId/events",
+  validate(promotionIdParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.listPromotionEvents),
+);
+
+billingCommercialRouter.post(
+  "/catalog/promotions/:promotionId/publish",
+  validate(promotionIdParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.publishPromotion),
+);
+
+billingCommercialRouter.post(
+  "/catalog/promotions/:promotionId/pause",
+  validate(promotionIdParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.pausePromotion),
+);
+
+billingCommercialRouter.post(
+  "/catalog/promotions/:promotionId/resume",
+  validate(promotionIdParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.resumePromotion),
+);
+
+billingCommercialRouter.post(
+  "/catalog/promotions/:promotionId/expire",
+  validate(promotionIdParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.expirePromotion),
+);
+
+billingCommercialRouter.post(
+  "/catalog/promotions/:promotionId/archive",
+  validate(promotionIdParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.archivePromotion),
+);
+
+billingCommercialRouter.get(
+  "/fx-quotes",
+  validate(listBillingFxQuotesQuerySchema, "query"),
+  asyncHandler(billingCommercialPromotionController.listFxQuotes),
+);
+
+billingCommercialRouter.post(
+  "/fx-quotes",
+  validate(registerBillingFxQuoteSchema),
+  asyncHandler(billingCommercialPromotionController.registerFxQuote),
+);
+
+billingCommercialRouter.get(
   "/companies/:companyId/contracts",
   validate(companyIdParamsSchema, "params"),
   asyncHandler(billingCommercialController.getCompanyCommercialContracts),
@@ -114,6 +203,59 @@ billingCommercialRouter.get(
   "/companies/:companyId/commercial-benefits",
   validate(companyIdParamsSchema, "params"),
   asyncHandler(billingCommercialController.listCompanyCommercialBenefits),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/promotion-adhesions",
+  validate(promotionCompanyIdParamsSchema, "params"),
+  validate(listCompanyPromotionAdhesionsQuerySchema, "query"),
+  asyncHandler(billingCommercialPromotionController.listCompanyPromotionAdhesions),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/promotion-adhesions",
+  validate(promotionCompanyIdParamsSchema, "params"),
+  validate(createPromotionAdhesionSchema),
+  asyncHandler(billingCommercialPromotionController.createCompanyPromotionAdhesion),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/promotion-adhesions/:adhesionId",
+  validate(promotionAdhesionParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.getCompanyPromotionAdhesion),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/promotion-adhesions/:adhesionId/events",
+  validate(promotionAdhesionParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.listCompanyPromotionAdhesionEvents),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/promotion-adhesions/:adhesionId/reconcile",
+  validate(promotionAdhesionParamsSchema, "params"),
+  validate(reconcilePromotionAdhesionQuerySchema, "query"),
+  asyncHandler(billingCommercialPromotionController.reconcileCompanyPromotionAdhesion),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/promotion-adhesions/:adhesionId/cancellation-penalty-preview",
+  validate(promotionAdhesionParamsSchema, "params"),
+  asyncHandler(billingCommercialPromotionController.previewCompanyPromotionPenalty),
+);
+
+billingCommercialRouter.post(
+  "/companies/:companyId/promotion-adhesions/:adhesionId/cancel",
+  validate(promotionAdhesionParamsSchema, "params"),
+  validate(cancelPromotionAdhesionSchema),
+  asyncHandler(billingCommercialPromotionController.cancelCompanyPromotionAdhesion),
+);
+
+billingCommercialRouter.get(
+  "/companies/:companyId/promotion-adhesions/:adhesionId/period-economics",
+  validate(promotionAdhesionParamsSchema, "params"),
+  validate(promotionPeriodEconomicsQuerySchema, "query"),
+  asyncHandler(billingCommercialPromotionController.getCompanyPromotionPeriodEconomics),
 );
 
 billingCommercialRouter.post(

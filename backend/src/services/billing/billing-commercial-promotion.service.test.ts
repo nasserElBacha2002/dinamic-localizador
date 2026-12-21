@@ -7,6 +7,8 @@ import { userCompanyMembershipRepository } from "../../repositories/companies/us
 import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
 import { billingCommercialPromotionRepository } from "../../repositories/billing/billing-commercial-promotion.repository";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
+import { billingSubscriptionRepository } from "../../repositories/billing/billing-subscription.repository";
+import { billingSubscriptionTermRepository } from "../../repositories/billing/billing-subscription-term.repository";
 import { ARGENTINA_LAUNCH_2027_FIXTURE } from "./billing-commercial-promotion-argentina-2027.fixture";
 import {
   billingCommercialPromotionRuntime,
@@ -20,6 +22,7 @@ const USER_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const PLAN_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const PROMOTION_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const ADHESION_ID = "11111111-1111-4111-8111-111111111111";
+const SUBSCRIPTION_ID = "22222222-2222-4222-8222-222222222222";
 
 const codeOf = (error: unknown): string => (error as AppError).code;
 
@@ -57,6 +60,26 @@ describe("billing commercial promotion service", () => {
       status: "ACTIVE",
       role: "OWNER",
     }) as never);
+    mock.method(billingSubscriptionRepository, "findById", async () => ({
+      id: SUBSCRIPTION_ID,
+      companyId: COMPANY_A,
+      subscriptionStatus: "ACTIVE",
+      billingPlanId: PLAN_ID,
+    }) as never);
+    mock.method(billingSubscriptionTermRepository, "findActiveAtInTransaction", async () => ({
+      billingPlanId: PLAN_ID,
+      effectiveFrom: "2027-01-01",
+      effectiveTo: null,
+      commercialReference: null,
+    }) as never);
+    mock.method(billingSubscriptionTermRepository, "findActiveAt", async () => ({
+      billingPlanId: PLAN_ID,
+      effectiveFrom: "2027-01-01",
+      effectiveTo: null,
+      commercialReference: null,
+    }) as never);
+    mock.method(billingSubscriptionTermRepository, "listBySubscriptionId", async () => []);
+    mock.method(billingCommercialPromotionAdhesionRepository, "listNonTerminalByCompany", async () => []);
   };
 
   it("rejects an invalid promotion before opening a transaction", async () => {
@@ -98,6 +121,7 @@ describe("billing commercial promotion service", () => {
         billingCommercialPromotionService.createAdhesion({
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
+          billingSubscriptionId: SUBSCRIPTION_ID,
           effectiveStartOn: "2027-02-01",
           actorUserId: USER_ID,
           idempotencyKey: "adhesion-key-1",
@@ -141,6 +165,7 @@ describe("billing commercial promotion service", () => {
     mock.method(billingCommercialPromotionAdhesionRepository, "findById", async () => ({
       id: ADHESION_ID,
       companyId: COMPANY_A,
+      billingSubscriptionId: SUBSCRIPTION_ID,
       promotionId: PROMOTION_ID,
       termsVersion: ARGENTINA_LAUNCH_2027_FIXTURE.termsVersion,
       conditionsSnapshot: inserted?.adhesion ? built.json : built.json,
@@ -168,6 +193,7 @@ describe("billing commercial promotion service", () => {
     const result = await billingCommercialPromotionService.createAdhesion({
       companyId: COMPANY_A,
       promotionId: PROMOTION_ID,
+      billingSubscriptionId: SUBSCRIPTION_ID,
       effectiveStartOn: "2027-02-01",
       registeredAt,
       actorUserId: USER_ID,
@@ -295,11 +321,13 @@ describe("billing commercial promotion service", () => {
       referenceMonthlyAmount: "300",
       stages: ARGENTINA_LAUNCH_2027_FIXTURE.stages,
       effectiveStartOn: "2027-02-01",
+      cancellationPolicy: { kind: "NONE" },
     });
     const digest = built.digest;
     const adhesion = {
       id: ADHESION_ID,
       companyId: COMPANY_A,
+      billingSubscriptionId: SUBSCRIPTION_ID,
       promotionId: PROMOTION_ID,
       termsVersion: "AR-2027-v1",
       conditionsSnapshot: built.json,
@@ -504,6 +532,7 @@ describe("billing commercial promotion service", () => {
         billingCommercialPromotionService.createAdhesion({
           companyId: COMPANY_A,
           promotionId: PROMOTION_ID,
+          billingSubscriptionId: SUBSCRIPTION_ID,
           effectiveStartOn: "2027-02-01",
           actorUserId: USER_ID,
           idempotencyKey: "adhesion-inactive-plan",

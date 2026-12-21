@@ -18,12 +18,14 @@ import {
 import { assertIntegrationDdlAllowed } from "../test-helpers/integration-test-sql-guard";
 import { isAnyEphemeralTestDatabaseName } from "../test-helpers/ephemeral-database-names";
 import { applySqlScriptInTransaction, getAppliedMigrations } from "./run-migrations";
+import { seedActiveBillingSubscription } from "../test-helpers/billing-subscription-fixture";
 
 const integrationDbEnabled = process.env.DINAMIC_TEST_SQL_ACTIVE === "true";
 const ephemeralBillingDdlAllowed = process.env.INTEGRATION_EPHEMERAL_BILLING_DDL_ALLOWED === "true";
 const MIGRATION_197 = "197_billing_commercial_promotions.sql";
 const MIGRATION_199 = "199_billing_commercial_promotion_lifecycle.sql";
 const MIGRATION_200 = "200_billing_commercial_promotion_cancellation_policy.sql";
+const MIGRATION_201 = "201_billing_commercial_promotion_subscription_link.sql";
 
 /** Rollback/reapply of 197 alone drops later columns while system_migrations still lists 199/200. */
 const ensurePromotionSchemaAfter197Rollback = async (pool: sql.ConnectionPool): Promise<void> => {
@@ -44,6 +46,14 @@ const ensurePromotionSchemaAfter197Rollback = async (pool: sql.ConnectionPool): 
       pool,
       readFileSync(join(migrationsDir, MIGRATION_200), "utf8"),
     );
+  }
+  const subscriptionCol = await pool.request().query(`
+    SELECT COL_LENGTH('dbo.billing_commercial_promotion_adhesions', 'billing_subscription_id') AS subscription_col
+  `);
+  if (subscriptionCol.recordset[0]?.subscription_col == null) {
+    await applySqlScriptInTransaction(pool, readFileSync(join(migrationsDir, MIGRATION_201), "utf8"), {
+      registerMigrationName: MIGRATION_201,
+    });
   }
 };
 
@@ -153,6 +163,9 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
     const companyB = randomUUID();
     const companyC = randomUUID();
     const planId = randomUUID();
+    const subscriptionA = randomUUID();
+    const subscriptionB = randomUUID();
+    const subscriptionC = randomUUID();
     const suffix = randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase();
 
     await pool
@@ -189,6 +202,25 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
         VALUES (@planId, @planCode, N'Plan de prueba', 1);
       `);
 
+    await seedActiveBillingSubscription({
+      subscriptionId: subscriptionA,
+      companyId: companyA,
+      billingPlanId: planId,
+      effectiveFrom: "2027-01-01",
+    });
+    await seedActiveBillingSubscription({
+      subscriptionId: subscriptionB,
+      companyId: companyB,
+      billingPlanId: planId,
+      effectiveFrom: "2027-01-01",
+    });
+    await seedActiveBillingSubscription({
+      subscriptionId: subscriptionC,
+      companyId: companyC,
+      billingPlanId: planId,
+      effectiveFrom: "2027-01-01",
+    });
+
     const promotion = await billingCommercialPromotionService.createPromotion({
       promotionCode: `FIX_${suffix}`,
       displayName: "Promoción de revisión",
@@ -204,6 +236,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
           contractualCommitment: false,
         },
       ],
+      cancellationPolicy: { kind: "NONE" },
       actorUserId: otherActorId,
       referenceNow: new Date("2027-02-15T15:00:00.000Z"),
     });
@@ -216,6 +249,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
     const created = await billingCommercialPromotionService.createAdhesion({
       companyId: companyA,
       promotionId: promotion.id,
+      billingSubscriptionId: subscriptionA,
       effectiveStartOn: "2027-02-01",
       actorUserId: otherActorId,
       idempotencyKey: `create-${suffix}`,
@@ -227,6 +261,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
     const replay = await billingCommercialPromotionService.createAdhesion({
       companyId: companyA,
       promotionId: promotion.id,
+      billingSubscriptionId: subscriptionA,
       effectiveStartOn: "2027-02-01",
       actorUserId: otherActorId,
       idempotencyKey: `create-${suffix}`,
@@ -238,6 +273,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
         billingCommercialPromotionService.createAdhesion({
           companyId: companyA,
           promotionId: promotion.id,
+          billingSubscriptionId: subscriptionA,
           effectiveStartOn: "2027-02-01",
           actorUserId: ownerId,
           idempotencyKey: `create-${suffix}`,
@@ -424,6 +460,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
         billingCommercialPromotionService.createAdhesion({
           companyId: companyB,
           promotionId: promotion.id,
+          billingSubscriptionId: subscriptionB,
           effectiveStartOn: "2027-02-01",
           actorUserId: otherActorId,
           idempotencyKey: `inactive-${suffix}`,
@@ -440,6 +477,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
       billingCommercialPromotionService.createAdhesion({
         companyId: companyC,
         promotionId: promotion.id,
+        billingSubscriptionId: subscriptionC,
         effectiveStartOn: "2027-02-01",
         actorUserId: otherActorId,
         idempotencyKey: `race-a-${suffix}`,
@@ -448,6 +486,7 @@ describeMigration197("migration 197 DIN-642 commercial promotions", () => {
       billingCommercialPromotionService.createAdhesion({
         companyId: companyC,
         promotionId: promotion.id,
+        billingSubscriptionId: subscriptionC,
         effectiveStartOn: "2027-02-01",
         actorUserId: otherActorId,
         idempotencyKey: `race-b-${suffix}`,

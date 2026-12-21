@@ -165,6 +165,52 @@ export const billingCommercialPromotionRepository = {
     return Number(result.recordset[0]?.adhesion_count ?? 0);
   },
 
+  async countAdhesionsReadOnly(
+    promotionId: string,
+    transaction?: sql.Transaction | null,
+  ): Promise<number> {
+    const result = await requestFor(transaction)
+      .input("promotionId", sql.UniqueIdentifier, promotionId)
+      .query(`
+        SELECT COUNT(*) AS adhesion_count
+        FROM dbo.billing_commercial_promotion_adhesions
+        WHERE promotion_id = @promotionId
+      `);
+    return Number(result.recordset[0]?.adhesion_count ?? 0);
+  },
+
+  async listForAdmin(input: {
+    status?: BillingCommercialPromotionStatus;
+    limit: number;
+    offset: number;
+  }): Promise<{ rows: BillingCommercialPromotionRecord[]; total: number }> {
+    const limit = Math.min(Math.max(input.limit, 1), 100);
+    const offset = Math.max(input.offset, 0);
+    const countResult = await requestFor(null)
+      .input("status", sql.NVarChar(20), input.status ?? null)
+      .query(`
+        SELECT COUNT(*) AS total
+        FROM dbo.billing_commercial_promotions p
+        WHERE (@status IS NULL OR p.status = @status)
+      `);
+    const total = Number(countResult.recordset[0]?.total ?? 0);
+    const listResult = await requestFor(null)
+      .input("status", sql.NVarChar(20), input.status ?? null)
+      .input("limit", sql.Int, limit)
+      .input("offset", sql.Int, offset)
+      .query(`
+        SELECT ${PROMOTION_COLUMNS}
+        FROM dbo.billing_commercial_promotions p
+        WHERE (@status IS NULL OR p.status = @status)
+        ORDER BY p.updated_at DESC, p.promotion_code
+        OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+      `);
+    return {
+      rows: listResult.recordset.map((row) => mapPromotion(row as Record<string, unknown>)),
+      total,
+    };
+  },
+
   async insert(
     transaction: sql.Transaction,
     input: {

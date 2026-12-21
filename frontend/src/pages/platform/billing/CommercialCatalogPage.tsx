@@ -1,4 +1,4 @@
-import { Accordion, Alert, Button, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Accordion, Alert, Button, Group, SegmentedControl, Stack, Tabs, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -62,6 +62,7 @@ import {
   filterCommercialCatalogPlans,
   type CommercialCatalogPlanFilter,
 } from "./commercial-catalog-plan-filter";
+import { CommercialCatalogPromotionsPanel } from "./CommercialCatalogPromotionsPanel";
 
 export function CommercialCatalogPage() {
   const { user } = useAuth();
@@ -296,6 +297,17 @@ export function CommercialCatalogPage() {
       {catalogQuery.isError ? <ErrorState message={getApiErrorMessage(catalogQuery.error)} /> : null}
 
       {!catalogQuery.isPending && !catalogQuery.isError ? (
+        <Tabs defaultValue="plans">
+          <Tabs.List mb="md">
+            <Tabs.Tab value="plans">Planes</Tabs.Tab>
+            <Tabs.Tab value="promotions">Promociones</Tabs.Tab>
+          </Tabs.List>
+
+          <Tabs.Panel value="promotions">
+            <CommercialCatalogPromotionsPanel />
+          </Tabs.Panel>
+
+          <Tabs.Panel value="plans">
         <Stack gap="md">
           <SectionCard title="Filtro de planes" description="Acotá el listado por estado o publicación en la landing.">
             <Stack gap="xs">
@@ -401,6 +413,8 @@ export function CommercialCatalogPage() {
             ))
           )}
         </Stack>
+          </Tabs.Panel>
+        </Tabs>
       ) : null}
 
       <CreateBillingPlanDialog

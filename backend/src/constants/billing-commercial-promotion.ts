@@ -64,6 +64,7 @@ export const BILLING_COMMERCIAL_PROMOTION_ADHESION_EVENT_TYPES = [
   "CANCELLED",
   "LIFECYCLE_RECONCILED",
   "CANCELLATION_ASSESSED",
+  "CANCELLATION_REQUESTED",
 ] as const;
 
 export type BillingCommercialPromotionAdhesionEventType =

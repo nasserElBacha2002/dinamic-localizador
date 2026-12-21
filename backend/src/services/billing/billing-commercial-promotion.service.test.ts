@@ -15,6 +15,7 @@ import {
   billingCommercialPromotionService,
 } from "./billing-commercial-promotion.service";
 import { buildAdhesionConditions } from "../../utils/billing/billing-commercial-promotion-policy";
+import { billingCommercialMutationLocksRuntime } from "../../utils/billing/billing-commercial-mutation-locks";
 
 const COMPANY_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COMPANY_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -53,6 +54,7 @@ describe("billing commercial promotion service", () => {
       work({} as sql.Transaction),
     );
     mock.method(billingCommercialPromotionRuntime, "lock", async () => undefined);
+    mock.method(billingCommercialMutationLocksRuntime, "acquire", async () => undefined);
     mock.method(billingCommercialPromotionRepository, "userExists", async () => true);
     mock.method(companyRepository, "findById", async () => ({ id: COMPANY_A, status: "ACTIVE" }) as never);
     mock.method(userCompanyMembershipRepository, "findMembership", async () => ({

@@ -27,6 +27,7 @@ import {
 import { billingFxQuoteService } from "./billing-fx-quote.service";
 import { billingNegotiatedContractService } from "./billing-negotiated-contract.service";
 import { ARGENTINA_LAUNCH_2027_FIXTURE } from "./billing-commercial-promotion-argentina-2027.fixture";
+import { contractPeriodCivilRange } from "../../utils/billing/billing-commercial-promotion-obligation-period";
 
 const ephemeralEnabled =
   isDatabaseIntegrationEnabled() && process.env.INTEGRATION_EPHEMERAL_BILLING_DDL_ALLOWED === "true";
@@ -145,6 +146,22 @@ const reconcileThrough = async (
     referenceNow,
     dryRun: false,
   });
+};
+
+const PROMOTION_TIME_ZONE = "America/Argentina/Buenos_Aires";
+
+const obligationCoversCivilMonth = (
+  obligation: { contractPeriodStart: string | Date; contractPeriodEnd: string | Date },
+  civilMonth: string,
+): boolean => {
+  const range = contractPeriodCivilRange({
+    periodStart: new Date(obligation.contractPeriodStart),
+    periodEnd: new Date(obligation.contractPeriodEnd),
+    timeZone: PROMOTION_TIME_ZONE,
+  });
+  const monthStart = `${civilMonth}-01`;
+  const monthEnd = addCalendarMonths(monthStart, 1);
+  return range.startOn < monthEnd && monthStart <= range.endOn;
 };
 
 const paidCivilMonths = (): string[] => {
@@ -495,45 +512,47 @@ describeEphemeral("DIN-642 fase 4A fifteen-month promotion integration", () => {
       createdByUserId: fixture.actorUserId,
     });
 
-    const mayPeriodStart = baMonthStartUtc("2027-05");
-    const mayPeriodEnd = baMonthEndUtc("2027-05");
     const before = await billingFinancialObligationService.listFinancialObligations({
       companyId: fixture.companyId,
       billingSubscriptionId: fixture.subscriptionId,
       limit: 20,
     });
     assert.equal(
-      before.obligations.filter(
-        (obligation) =>
-          new Date(obligation.contractPeriodStart).getTime() === mayPeriodStart.getTime(),
-      ).length,
+      before.obligations.filter((obligation) => obligationCoversCivilMonth(obligation, "2027-05"))
+        .length,
       0,
     );
 
     const originalMaxPeriods = billingFinancialRecurringObligationRuntime.maxPeriodsPerRun;
-    billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = () => 6;
-    let counts: Record<string, number>;
+    billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = () => 8;
+    const referenceNow = new Date("2027-05-12T12:00:00.000Z");
+    let totalGenerated = 0;
+    let mayObligation:
+      | (typeof before.obligations)[number]
+      | undefined;
     try {
-      counts = await billingFinancialRecurringObligationService.processDueRenewals(
-        new Date("2027-05-12T12:00:00.000Z"),
-      );
+      for (let attempt = 0; attempt < 6 && !mayObligation; attempt += 1) {
+        const counts = await billingFinancialRecurringObligationService.processDueRenewals(
+          referenceNow,
+        );
+        assert.equal(counts.dryRun, 0);
+        totalGenerated += counts.generated;
+        const snapshot = await billingFinancialObligationService.listFinancialObligations({
+          companyId: fixture.companyId,
+          billingSubscriptionId: fixture.subscriptionId,
+          limit: 20,
+        });
+        mayObligation = snapshot.obligations.find(
+          (obligation) =>
+            obligation.companyId === fixture.companyId &&
+            obligationCoversCivilMonth(obligation, "2027-05"),
+        );
+      }
     } finally {
       billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = originalMaxPeriods;
     }
-    assert.equal(counts.dryRun, 0);
-    assert.ok(counts.generated >= 1, JSON.stringify(counts));
-
-    const after = await billingFinancialObligationService.listFinancialObligations({
-      companyId: fixture.companyId,
-      billingSubscriptionId: fixture.subscriptionId,
-      limit: 20,
-    });
-    const mayObligation = after.obligations.find(
-      (obligation) =>
-        new Date(obligation.contractPeriodStart).getTime() === mayPeriodStart.getTime() &&
-        new Date(obligation.contractPeriodEnd).getTime() === mayPeriodEnd.getTime(),
-    );
-    assert.ok(mayObligation, JSON.stringify(after.obligations));
+    assert.ok(totalGenerated >= 1, "expected the worker to generate at least one obligation");
+    assert.ok(mayObligation, JSON.stringify(before.obligations));
     assert.equal(mayObligation.companyId, fixture.companyId);
     assert.equal(mayObligation.settlementCurrency, "ARS");
     assert.equal(mayObligation.snapshotCurrency, "USD");

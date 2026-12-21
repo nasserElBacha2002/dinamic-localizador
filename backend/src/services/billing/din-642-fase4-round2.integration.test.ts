@@ -32,6 +32,12 @@ const seedBase = async (input: {
   platformAdminId?: string;
 }) => {
   const pool = getPool();
+  await pool.request().query(`
+    IF COL_LENGTH(N'dbo.users', N'is_platform_admin') IS NULL
+    BEGIN
+      ALTER TABLE dbo.users ADD is_platform_admin BIT NOT NULL CONSTRAINT DF_users_is_platform_admin DEFAULT(0);
+    END
+  `);
   await pool
     .request()
     .input("companyId", sql.UniqueIdentifier, input.companyId)

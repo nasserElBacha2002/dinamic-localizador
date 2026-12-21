@@ -13,6 +13,30 @@ import {
  * 2. Company promotion scope
  * 3. Promotion catalog row (when mutating a specific promotion)
  */
+export const billingCommercialMutationLocksRuntime = {
+  async acquire(
+    transaction: sql.Transaction,
+    input: {
+      companyId: string;
+      promotionId?: string | null;
+      timeoutError: AppError;
+    },
+  ): Promise<void> {
+    await acquireCompanyFinancialLock(transaction, input.companyId, input.timeoutError);
+    await acquireTransactionAppLock(transaction, {
+      resource: billingCommercialPromotionCompanyLockResource(input.companyId),
+      timeoutError: input.timeoutError,
+    });
+    const promotionId = input.promotionId?.trim();
+    if (promotionId) {
+      await acquireTransactionAppLock(transaction, {
+        resource: billingCommercialPromotionLockResource(promotionId),
+        timeoutError: input.timeoutError,
+      });
+    }
+  },
+};
+
 export const acquireCompanyBillingAndPromotionLocks = async (
   transaction: sql.Transaction,
   input: {
@@ -20,17 +44,4 @@ export const acquireCompanyBillingAndPromotionLocks = async (
     promotionId?: string | null;
     timeoutError: AppError;
   },
-): Promise<void> => {
-  await acquireCompanyFinancialLock(transaction, input.companyId, input.timeoutError);
-  await acquireTransactionAppLock(transaction, {
-    resource: billingCommercialPromotionCompanyLockResource(input.companyId),
-    timeoutError: input.timeoutError,
-  });
-  const promotionId = input.promotionId?.trim();
-  if (promotionId) {
-    await acquireTransactionAppLock(transaction, {
-      resource: billingCommercialPromotionLockResource(promotionId),
-      timeoutError: input.timeoutError,
-    });
-  }
-};
+): Promise<void> => billingCommercialMutationLocksRuntime.acquire(transaction, input);

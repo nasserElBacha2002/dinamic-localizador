@@ -34,26 +34,31 @@ const ensurePromotionSchemaAfter197Rollback = async (pool: sql.ConnectionPool): 
       COL_LENGTH('dbo.billing_commercial_promotion_adhesions', 'commitment_started_on') AS lifecycle_col,
       COL_LENGTH('dbo.billing_commercial_promotions', 'cancellation_policy_json') AS cancellation_col;
   `);
+  const applied = await getAppliedMigrations(pool);
   const row = cols.recordset[0] ?? {};
   if (row.lifecycle_col == null) {
     await applySqlScriptInTransaction(
       pool,
       readFileSync(join(migrationsDir, MIGRATION_199), "utf8"),
+      applied.has(MIGRATION_199) ? undefined : { registerMigrationName: MIGRATION_199 },
     );
   }
   if (row.cancellation_col == null) {
     await applySqlScriptInTransaction(
       pool,
       readFileSync(join(migrationsDir, MIGRATION_200), "utf8"),
+      applied.has(MIGRATION_200) ? undefined : { registerMigrationName: MIGRATION_200 },
     );
   }
   const subscriptionCol = await pool.request().query(`
     SELECT COL_LENGTH('dbo.billing_commercial_promotion_adhesions', 'billing_subscription_id') AS subscription_col
   `);
   if (subscriptionCol.recordset[0]?.subscription_col == null) {
-    await applySqlScriptInTransaction(pool, readFileSync(join(migrationsDir, MIGRATION_201), "utf8"), {
-      registerMigrationName: MIGRATION_201,
-    });
+    await applySqlScriptInTransaction(
+      pool,
+      readFileSync(join(migrationsDir, MIGRATION_201), "utf8"),
+      applied.has(MIGRATION_201) ? undefined : { registerMigrationName: MIGRATION_201 },
+    );
   }
 };
 

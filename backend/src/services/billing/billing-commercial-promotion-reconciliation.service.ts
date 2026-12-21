@@ -235,6 +235,7 @@ export const billingCommercialPromotionReconciliationService = {
             actorUserId: input.actorUserId,
             referenceNow: input.referenceNow,
             dryRun: input.dryRun,
+            asPlatformAdmin: input.asPlatformAdmin,
           }),
         );
       } catch (error) {

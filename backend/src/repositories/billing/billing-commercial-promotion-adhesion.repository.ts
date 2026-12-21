@@ -530,6 +530,43 @@ export const billingCommercialPromotionAdhesionRepository = {
     return row ? mapAdhesion(row) : null;
   },
 
+  async listLinkedBySubscriptionId(
+    companyId: string,
+    billingSubscriptionId: string,
+    transaction?: sql.Transaction | null,
+  ): Promise<BillingCommercialPromotionAdhesionRecord[]> {
+    const result = await requestFor(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("subscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .query(`
+        SELECT ${ADHESION_COLUMNS}
+        FROM dbo.billing_commercial_promotion_adhesions a
+        WHERE a.company_id = @companyId
+          AND a.billing_subscription_id = @subscriptionId
+        ORDER BY a.registered_at DESC, a.id DESC
+      `);
+    return result.recordset.map((row) => mapAdhesion(row as Record<string, unknown>));
+  },
+
+  async findLatestLinkedBySubscriptionId(
+    companyId: string,
+    billingSubscriptionId: string,
+    transaction?: sql.Transaction | null,
+  ): Promise<BillingCommercialPromotionAdhesionRecord | null> {
+    const result = await requestFor(transaction)
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("subscriptionId", sql.UniqueIdentifier, billingSubscriptionId)
+      .query(`
+        SELECT TOP (1) ${ADHESION_COLUMNS}
+        FROM dbo.billing_commercial_promotion_adhesions a
+        WHERE a.company_id = @companyId
+          AND a.billing_subscription_id = @subscriptionId
+        ORDER BY a.registered_at DESC, a.id DESC
+      `);
+    const row = result.recordset[0] as Record<string, unknown> | undefined;
+    return row ? mapAdhesion(row) : null;
+  },
+
   async findOpenBySubscriptionId(
     companyId: string,
     billingSubscriptionId: string,

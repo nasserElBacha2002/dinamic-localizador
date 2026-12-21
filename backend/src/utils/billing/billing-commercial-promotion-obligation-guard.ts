@@ -1,122 +1,251 @@
 import type sql from "mssql";
+import type { BillingPeriod } from "../../constants/billing-catalog";
 import { AppError } from "../../errors/app-error";
+import { billingCommercialPromotionFinancialService } from "../../services/billing/billing-commercial-promotion-financial.service";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
-import {
-  formatCivilDate,
-  parseCivilDate,
-  resolvePromotionStage,
-} from "./billing-commercial-promotion-calendar";
 import { parseStoredPromotionSnapshot } from "./billing-commercial-promotion-snapshot";
-import { calendarDateInTimeZone } from "./billing-commercial-promotion-calendar";
+import { compareDecimal18_6 } from "./commercial-benefit-decimal";
+import {
+  adhesionGoverningCalendarEnd,
+  contractPeriodOverlapsPromotionCalendar,
+  contractPeriodCivilRange,
+  stagesOverlappingCivilRange,
+} from "./billing-commercial-promotion-obligation-period";
+
+const ARGENTINA_PROMOTION_CALENDAR_TIMEZONE = "America/Argentina/Buenos_Aires";
+
+export type PromotionFinancialObligationSettlementHint = {
+  settlementCurrency: string;
+  contractCurrency: string;
+  referenceAmount: string;
+};
+
+export const resolvePromotionContractSettlementCurrency = (input: {
+  contractCurrency: string;
+  calendarTimeZone: string;
+}): string => {
+  const contract = input.contractCurrency.trim().toUpperCase();
+  if (
+    contract === "USD" &&
+    input.calendarTimeZone.trim() === ARGENTINA_PROMOTION_CALENDAR_TIMEZONE
+  ) {
+    return "ARS";
+  }
+  return contract;
+};
 
 /**
- * Blocks ordinary financial obligation generation when a linked promotion adhesion governs the period.
+ * Allows or blocks ordinary financial obligation generation when promotion adhesions govern the period.
+ * When the period is an authorized paid promotion month, returns settlement hints (USD reference, ARS in Argentina).
  */
 export const assertOrdinaryObligationAllowedForPromotion = async (input: {
   companyId: string;
   billingSubscriptionId: string;
   contractPeriodStart: Date;
+  contractPeriodEnd: Date;
+  termAgreedAmount?: string;
+  termCurrency?: string;
+  termBillingPeriod?: BillingPeriod;
+  settlementCurrency?: string;
   transaction?: sql.Transaction;
-}): Promise<void> => {
-  const adhesion = await billingCommercialPromotionAdhesionRepository.findOpenBySubscriptionId(
+}): Promise<PromotionFinancialObligationSettlementHint | null> => {
+  const adhesions = await billingCommercialPromotionAdhesionRepository.listLinkedBySubscriptionId(
     input.companyId,
     input.billingSubscriptionId,
     input.transaction ?? null,
   );
-  if (!adhesion) {
-    return;
+  if (adhesions.length === 0) {
+    return null;
   }
 
-  const contractPeriodStartOn = formatCivilDate(
-    parseCivilDate(input.contractPeriodStart.toISOString().slice(0, 10)),
-  );
-  if (adhesion.status === "CANCELLED" || adhesion.cancelledAt) {
-    return;
-  }
-
-  const conditions = parseStoredPromotionSnapshot(
-    adhesion.conditionsSnapshot,
-    adhesion.conditionsDigest,
-  );
-  const stageResolution = resolvePromotionStage({
-    calendar: conditions.calendar,
-    calendarDate: contractPeriodStartOn,
+  const governingAdhesions = adhesions.filter((adhesion) => {
+    const conditions = parseStoredPromotionSnapshot(
+      adhesion.conditionsSnapshot,
+      adhesion.conditionsDigest,
+    );
+    const periodRange = contractPeriodCivilRange({
+      periodStart: input.contractPeriodStart,
+      periodEnd: input.contractPeriodEnd,
+      timeZone: conditions.calendar.timeZone,
+    });
+    const governingEnd = adhesionGoverningCalendarEnd({
+      calendarEndsOn: adhesion.calendarEndsOn,
+      cancelledAt: adhesion.cancelledAt,
+      timeZone: conditions.calendar.timeZone,
+      status: adhesion.status,
+    });
+    const terminal =
+      adhesion.status === "CANCELLED" || adhesion.status === "COMPLETED";
+    const governingInclusiveLastDay =
+      terminal && adhesion.cancelledAt && governingEnd < adhesion.calendarEndsOn
+        ? governingEnd
+        : null;
+    return contractPeriodOverlapsPromotionCalendar({
+      periodStartOn: periodRange.startOn,
+      periodEndOn: periodRange.endOn,
+      calendarStartOn: adhesion.effectiveStartOn,
+      calendarExclusiveEndOn: adhesion.calendarEndsOn,
+      governingInclusiveLastDay,
+    });
   });
 
-  if (stageResolution.position === "BEFORE_START" || stageResolution.position === "AFTER_END") {
-    return;
+  if (governingAdhesions.length === 0) {
+    return null;
   }
 
-  const stage = stageResolution.stage;
-  if (!stage) {
+  let paidAuthorizedForPeriod: Extract<
+    Awaited<
+      ReturnType<typeof billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics>
+    >,
+    { billable: true }
+  > | null = null;
+  let paidCalendarTimeZone: string | null = null;
+
+  for (const adhesion of governingAdhesions) {
+    const conditions = parseStoredPromotionSnapshot(
+      adhesion.conditionsSnapshot,
+      adhesion.conditionsDigest,
+    );
+    const periodRange = contractPeriodCivilRange({
+      periodStart: input.contractPeriodStart,
+      periodEnd: input.contractPeriodEnd,
+      timeZone: conditions.calendar.timeZone,
+    });
+    const stages = await billingCommercialPromotionAdhesionRepository.listStages(
+      input.companyId,
+      adhesion.id,
+      input.transaction ?? null,
+    );
+    const overlapping = stagesOverlappingCivilRange(
+      stages,
+      periodRange.startOn,
+      periodRange.endOn,
+    );
+    if (overlapping.length === 0) {
+      throw new AppError(
+        500,
+        "BILLING_PROMOTION_CALENDAR_GAP",
+        "El calendario promocional tiene un hueco en el período solicitado.",
+      );
+    }
+    if (
+      overlapping.some(
+        (stage) => stage.stageKind === "TRIAL_NO_COMMITMENT" || stage.stageKind === "BONIFIED",
+      )
+    ) {
+      throw new AppError(
+        409,
+        "BILLING_FINANCIAL_PROMOTION_PERIOD_NOT_BILLABLE",
+        "El período está cubierto por la promoción y no genera obligación ordinaria.",
+      );
+    }
+
+    const economics = await billingCommercialPromotionFinancialService.resolveAdhesionPeriodEconomics(
+      {
+        companyId: input.companyId,
+        adhesionId: adhesion.id,
+        contractPeriodStartOn: periodRange.startOn,
+        transaction: input.transaction ?? null,
+      },
+    );
+
+    if (!economics.billable) {
+      if (overlapping.some((stage) => stage.stageKind === "PAID_COMMITMENT")) {
+        throw new AppError(
+          409,
+          "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
+          "La deuda promocional requiere aceptación contractual válida.",
+        );
+      }
+      throw new AppError(
+        409,
+        "BILLING_FINANCIAL_PROMOTION_PERIOD_NOT_BILLABLE",
+        "El período está cubierto por la promoción y no genera obligación ordinaria.",
+      );
+    }
+
+    if (!economics.debtAuthorization.debtAuthorized) {
+      throw new AppError(
+        409,
+        "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
+        "La deuda promocional requiere aceptación contractual válida.",
+      );
+    }
+
+    if (economics.billable && economics.debtAuthorization.debtAuthorized) {
+      if (paidAuthorizedForPeriod && paidAuthorizedForPeriod.adhesionId !== economics.adhesionId) {
+        throw new AppError(
+          409,
+          "BILLING_PROMOTION_ADHESION_CONFLICT",
+          "Más de una adhesión promocional gobierna el mismo período.",
+        );
+      }
+      paidAuthorizedForPeriod = economics;
+      paidCalendarTimeZone = conditions.calendar.timeZone;
+    }
+  }
+
+  if (!paidAuthorizedForPeriod || !paidCalendarTimeZone) {
+    return null;
+  }
+
+  const contractCurrency = paidAuthorizedForPeriod.contractCurrency?.trim().toUpperCase() ?? "";
+  const referenceAmount = paidAuthorizedForPeriod.contractAmount ?? "";
+  const settlementCurrency = resolvePromotionContractSettlementCurrency({
+    contractCurrency,
+    calendarTimeZone: paidCalendarTimeZone,
+  });
+
+  if (input.settlementCurrency != null) {
+    const requested = input.settlementCurrency.trim().toUpperCase();
+    if (requested !== settlementCurrency) {
+      throw new AppError(
+        409,
+        "BILLING_FINANCIAL_PROMOTION_SETTLEMENT_MISMATCH",
+        "La moneda de liquidación no coincide con la promoción vigente.",
+      );
+    }
+  }
+
+  if (
+    contractCurrency === "USD" &&
+    settlementCurrency === "ARS" &&
+    input.settlementCurrency?.trim().toUpperCase() === "USD"
+  ) {
     throw new AppError(
-      500,
-      "BILLING_PROMOTION_CALENDAR_GAP",
-      "El calendario promocional tiene un hueco en el período solicitado.",
+      409,
+      "BILLING_FINANCIAL_PROMOTION_SETTLEMENT_ARS_REQUIRED",
+      "Las obligaciones de la promoción Argentina se liquidan en ARS según cotización autorizada.",
     );
   }
 
-  if (stage.stageKind === "TRIAL_NO_COMMITMENT" || stage.stageKind === "BONIFIED") {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_PERIOD_NOT_BILLABLE",
-      "El período está cubierto por la promoción y no genera obligación ordinaria.",
-    );
-  }
-  if (stage.stageKind !== "PAID_COMMITMENT") {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_PERIOD_NOT_BILLABLE",
-      "El período está cubierto por la promoción y no genera obligación ordinaria.",
-    );
+  if (input.termAgreedAmount != null && input.termCurrency != null && referenceAmount) {
+    if (input.termCurrency.toUpperCase() !== contractCurrency) {
+      throw new AppError(
+        409,
+        "BILLING_FINANCIAL_PROMOTION_CONTRACT_MISMATCH",
+        "La moneda del término no coincide con el snapshot promocional aceptado.",
+      );
+    }
+    if (compareDecimal18_6(input.termAgreedAmount, referenceAmount) !== 0) {
+      throw new AppError(
+        409,
+        "BILLING_FINANCIAL_PROMOTION_CONTRACT_MISMATCH",
+        "El importe del término no coincide con el snapshot promocional aceptado.",
+      );
+    }
+    if (input.termBillingPeriod != null && input.termBillingPeriod !== "MONTHLY") {
+      throw new AppError(
+        409,
+        "BILLING_FINANCIAL_PROMOTION_CONTRACT_MISMATCH",
+        "La periodicidad del término no coincide con el compromiso promocional mensual.",
+      );
+    }
   }
 
-  const acceptance = await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
-    input.companyId,
-    adhesion.id,
-    input.transaction ?? null,
-  );
-  if (!acceptance) {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
-      "La deuda promocional requiere aceptación contractual válida.",
-    );
-  }
-  if (acceptance.conditionsDigest.trim().toLowerCase() !== adhesion.conditionsDigest) {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
-      "La aceptación contractual no coincide con las condiciones vigentes.",
-    );
-  }
-  if (adhesion.status !== "PAID_COMMITMENT") {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
-      "La adhesión promocional no está en etapa de pago facturable.",
-    );
-  }
-  if (!adhesion.commitmentStartedOn) {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
-      "El compromiso promocional aún no inició.",
-    );
-  }
-  if (contractPeriodStartOn < adhesion.commitmentStartedOn) {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
-      "El período es anterior al inicio del compromiso aceptado.",
-    );
-  }
-  const acceptanceOn = calendarDateInTimeZone(new Date(acceptance.acceptedAt), conditions.calendar.timeZone);
-  if (acceptanceOn >= contractPeriodStartOn) {
-    throw new AppError(
-      409,
-      "BILLING_FINANCIAL_PROMOTION_DEBT_NOT_AUTHORIZED",
-      "La aceptación tardía requiere resolución administrativa antes de facturar.",
-    );
-  }
+  return {
+    settlementCurrency,
+    contractCurrency,
+    referenceAmount,
+  };
 };

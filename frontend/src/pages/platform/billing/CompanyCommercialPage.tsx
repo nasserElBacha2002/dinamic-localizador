@@ -660,7 +660,7 @@ export function CompanyCommercialPage() {
 
             <Tabs.Panel value="subscriptions" pt="md">
               <Stack gap="md">
-                <CompanyCommercialPromotionSection companyId={companyId} />
+                <CompanyCommercialPromotionSection key={companyId} companyId={companyId} />
                 <DataTable
                   columns={subscriptionColumns}
                   rows={contracts.subscriptions}

@@ -13,7 +13,7 @@ import {
   Textarea,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   DataTable,
   ErrorState,
@@ -122,11 +122,8 @@ export function CommercialCatalogPromotionsPanel() {
     setStages(template.stages.map((stage) => ({ ...stage })));
   };
 
-  useEffect(() => {
-    if (!detailId || !detailQuery.data || detailQuery.data.status !== "DRAFT") {
-      return;
-    }
-    const promotion = detailQuery.data;
+  const openDraftEditor = (promotion: BillingCommercialPromotionDetails) => {
+    setDetailId(promotion.id);
     setDisplayName(promotion.displayName);
     setDescription(promotion.description ?? "");
     setBillingPlanId(promotion.billingPlanId);
@@ -137,7 +134,7 @@ export function CommercialCatalogPromotionsPanel() {
     setAdhesionOpensAt(promotion.adhesionOpensAt?.slice(0, 16) ?? "");
     setAdhesionClosesAt(promotion.adhesionClosesAt?.slice(0, 16) ?? "");
     setCreateOpen(true);
-  }, [detailId, detailQuery.data]);
+  };
 
   const buildCancellationPolicy = () => {
     if (!cancellationKind || cancellationKind === "UNDEFINED") {
@@ -228,7 +225,7 @@ export function CommercialCatalogPromotionsPanel() {
         render: (row) => (
           <Group gap="xs" wrap="wrap">
             {row.status === "DRAFT" ? (
-              <Button size="compact-sm" variant="subtle" onClick={() => setDetailId(row.id)}>
+              <Button size="compact-sm" variant="subtle" onClick={() => openDraftEditor(row)}>
                 Editar
               </Button>
             ) : (

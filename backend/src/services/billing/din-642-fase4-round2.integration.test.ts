@@ -180,20 +180,60 @@ describeEphemeral("DIN-642 fase 4 round-2 integration", () => {
       dryRun: false,
     });
 
+    const obligationDuringTrial = {
+      companyId,
+      billingSubscriptionId: subscriptionId,
+      billingSubscriptionTermId: termId,
+      contractPeriodStart: new Date("2027-02-01T03:00:00.000Z"),
+      contractPeriodEnd: new Date("2027-03-01T03:00:00.000Z"),
+      dueAt: new Date("2027-02-10T03:00:00.000Z"),
+      createdByUserId: actorUserId,
+    };
+    await assert.rejects(
+      () => billingFinancialObligationService.generateFinancialObligation(obligationDuringTrial),
+      (error: unknown) =>
+        (error as AppError).code === "BILLING_FINANCIAL_PROMOTION_PERIOD_NOT_BILLABLE",
+    );
     await assert.rejects(
       () =>
         billingFinancialObligationService.generateFinancialObligation({
-          companyId,
-          billingSubscriptionId: subscriptionId,
-          billingSubscriptionTermId: termId,
-          contractPeriodStart: new Date("2027-02-01T03:00:00.000Z"),
-          contractPeriodEnd: new Date("2027-03-01T03:00:00.000Z"),
-          dueAt: new Date("2027-02-10T03:00:00.000Z"),
-          createdByUserId: actorUserId,
+          ...obligationDuringTrial,
+          contractPeriodStart: new Date("2027-03-01T03:00:00.000Z"),
+          contractPeriodEnd: new Date("2027-04-01T03:00:00.000Z"),
+          dueAt: new Date("2027-03-10T03:00:00.000Z"),
         }),
       (error: unknown) =>
         (error as AppError).code === "BILLING_FINANCIAL_PROMOTION_PERIOD_NOT_BILLABLE",
     );
 
+    const companyResults = await billingCommercialPromotionReconciliationService.reconcileCompany({
+      companyId,
+      actorUserId: platformAdminId,
+      asPlatformAdmin: true,
+      referenceNow: new Date("2027-02-15T12:00:00.000Z"),
+      dryRun: true,
+    });
+    assert.equal(companyResults.length, 1);
+    assert.equal(companyResults[0]?.errors.length ?? 0, 0);
+
+    const trialCancelKey = `f4-trial-cancel-${suffix}`;
+    const cancelled = await billingCommercialPromotionService.requestClientCancellation({
+      companyId,
+      adhesionId,
+      actorUserId,
+      idempotencyKey: trialCancelKey,
+      reason: "Prueba sin penalidad",
+      referenceNow: new Date("2027-02-20T12:00:00.000Z"),
+    });
+    assert.equal(cancelled.outcome, "CANCELLED");
+    const replayCancel = await billingCommercialPromotionService.requestClientCancellation({
+      companyId,
+      adhesionId,
+      actorUserId,
+      idempotencyKey: trialCancelKey,
+      reason: "Prueba sin penalidad",
+      referenceNow: new Date("2027-02-20T12:00:00.000Z"),
+    });
+    assert.equal(replayCancel.idempotentReplay, true);
   });
 });

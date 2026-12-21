@@ -1,4 +1,5 @@
 import type { BillingPeriod, BillingPriceKind } from "../../constants/billing-catalog";
+import type sql from "mssql";
 import { AppError } from "../../errors/app-error";
 import { billingPlanPriceRepository } from "../../repositories/billing/billing-plan-price.repository";
 import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
@@ -260,6 +261,8 @@ export const billingNegotiatedContractService = {
     commercialBenefit?: AdminCommercialBenefitIdentity | null;
     actorUserId: string;
     adminRequestKey?: string | null;
+    enlistedTransaction?: sql.Transaction;
+    assumeCompanyLockHeld?: boolean;
   }): Promise<BillingSubscriptionTerm> {
     const subscription = await billingSubscriptionService.getSubscriptionWithTerms(
       input.subscriptionId,
@@ -297,6 +300,8 @@ export const billingNegotiatedContractService = {
       commercialBenefit: input.commercialBenefit ?? null,
       createdByUserId: input.actorUserId,
       adminRequestKey: input.adminRequestKey,
+      enlistedTransaction: input.enlistedTransaction,
+      assumeCompanyLockHeld: input.assumeCompanyLockHeld,
       transactionAudit: {
         companyId: input.companyId,
         entityType: "billing_subscription_term",

@@ -5,6 +5,7 @@ import { resolveCancellationPolicyFromSnapshot } from "../../utils/billing/billi
 import { listPromotionAcceptanceBlockers } from "../../utils/billing/billing-commercial-promotion-adhesion-integration";
 import { systemLogger } from "../../utils/system-logs/logger";
 import { billingCommercialPromotionHttpService } from "./billing-commercial-promotion-http.service";
+import { isPromotionPortalStorageUnavailable } from "../../utils/billing/billing-commercial-promotion-portal-storage";
 
 export type CompanyPromotionPortalContext = {
   adhesion: BillingCommercialPromotionAdhesionView | null;
@@ -123,14 +124,10 @@ export const billingCommercialPromotionClientService = {
         pendingCancellationRequest,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const missingStorage =
-        message.includes("Invalid object name") ||
-        message.includes("billing_commercial_promotion") ||
-        message.includes("50199");
-      if (!missingStorage) {
+      if (!isPromotionPortalStorageUnavailable(error)) {
         throw error;
       }
+      const message = error instanceof Error ? error.message : String(error);
       systemLogger.warn({
         module: "billing-commercial-promotion-client",
         message:

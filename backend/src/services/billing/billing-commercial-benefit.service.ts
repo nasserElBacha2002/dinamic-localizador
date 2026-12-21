@@ -18,6 +18,9 @@ import { billingSubscriptionService } from "./billing-subscription.service";
 import { billingNegotiatedContractService } from "./billing-negotiated-contract.service";
 import { assertCommercialBenefitCompatibleWithPromotionAdhesion } from "../../utils/billing/billing-commercial-promotion-adhesion-integration";
 import { formatCivilDate, parseCivilDate } from "../../utils/billing/billing-commercial-promotion-calendar";
+import sql from "mssql";
+import { getPool } from "../../database/connection";
+import { acquireCompanyBillingAndPromotionLocks } from "../../utils/billing/billing-commercial-mutation-locks";
 
 export type CommercialBenefitView = {
   termId: string;
@@ -239,34 +242,55 @@ export const billingCommercialBenefitService = {
     const benefitEndCivil = input.effectiveTo
       ? formatCivilDate(parseCivilDate(input.effectiveTo.toISOString().slice(0, 10)))
       : null;
-    await assertCommercialBenefitCompatibleWithPromotionAdhesion({
-      companyId: input.companyId,
-      billingSubscriptionId: input.subscriptionId,
-      benefitStartCivil,
-      benefitEndCivil,
-    });
-
-    return billingNegotiatedContractService.modifyContractualTerms({
-      subscriptionId: input.subscriptionId,
-      companyId: input.companyId,
-      agreedAmount: finalAmount,
-      currency: input.currency,
-      billingPeriod: input.billingPeriod,
-      priceKind: "PROMOTIONAL",
-      seatMin: input.seatMin,
-      seatMax,
-      effectiveFrom: input.effectiveFrom,
-      effectiveTo: input.effectiveTo ?? null,
-      commercialReference: COMMERCIAL_BENEFIT_ROW_MARKER,
-      commercialBenefit: {
-        kind: input.benefitKind,
-        baseAmount: referenceBase,
-        discountPercent: input.discountPercent ?? null,
-        discountAmount: input.discountAmount ?? null,
-        reason,
-      },
-      actorUserId: input.actorUserId,
-      adminRequestKey: input.adminRequestKey,
-    });
+    const pool = getPool();
+    const transaction = new sql.Transaction(pool);
+    const lockTimeout = new AppError(
+      409,
+      "BILLING_COMMERCIAL_BENEFIT_LOCK_TIMEOUT",
+      "No se pudo registrar el beneficio comercial. Reintentá.",
+    );
+    await transaction.begin();
+    try {
+      await acquireCompanyBillingAndPromotionLocks(transaction, {
+        companyId: input.companyId,
+        timeoutError: lockTimeout,
+      });
+      await assertCommercialBenefitCompatibleWithPromotionAdhesion({
+        companyId: input.companyId,
+        billingSubscriptionId: input.subscriptionId,
+        benefitStartCivil,
+        benefitEndCivil,
+        transaction,
+      });
+      const term = await billingNegotiatedContractService.modifyContractualTerms({
+        subscriptionId: input.subscriptionId,
+        companyId: input.companyId,
+        agreedAmount: finalAmount,
+        currency: input.currency,
+        billingPeriod: input.billingPeriod,
+        priceKind: "PROMOTIONAL",
+        seatMin: input.seatMin,
+        seatMax,
+        effectiveFrom: input.effectiveFrom,
+        effectiveTo: input.effectiveTo ?? null,
+        commercialReference: COMMERCIAL_BENEFIT_ROW_MARKER,
+        commercialBenefit: {
+          kind: input.benefitKind,
+          baseAmount: referenceBase,
+          discountPercent: input.discountPercent ?? null,
+          discountAmount: input.discountAmount ?? null,
+          reason,
+        },
+        actorUserId: input.actorUserId,
+        adminRequestKey: input.adminRequestKey,
+        enlistedTransaction: transaction,
+        assumeCompanyLockHeld: true,
+      });
+      await transaction.commit();
+      return term;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
   },
 };

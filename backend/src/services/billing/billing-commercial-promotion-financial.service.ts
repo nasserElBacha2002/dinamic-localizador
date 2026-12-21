@@ -1,10 +1,7 @@
 /**
  * DIN-642 Fase 2 — internal bridge from promotion adhesions to billable economics.
- * Not wired to recurring billing cron (Phase 3).
- *
- * Phase 3 will emit financial debt only when {@link PromotionAdhesionDebtAuthorization.debtAuthorized}
- * is true; Fase 2 may return billable economics without effective debt authorization.
  */
+import type sql from "mssql";
 import { AppError } from "../../errors/app-error";
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
 import type {
@@ -23,6 +20,7 @@ import {
 } from "../../utils/billing/billing-commercial-promotion-calendar";
 import { parseStoredPromotionSnapshot } from "../../utils/billing/billing-commercial-promotion-snapshot";
 import type { BillingCommercialPromotionStageKind } from "../../constants/billing-commercial-promotion";
+import { adhesionGoverningCalendarEnd, civilRangesOverlap } from "../../utils/billing/billing-commercial-promotion-obligation-period";
 
 const unauthorized = (reasonCode: string): PromotionAdhesionDebtAuthorization => ({
   debtAuthorized: false,
@@ -79,6 +77,7 @@ const assertPaidStageDebtAuthorization = async (input: {
   contractPeriodStartOn: string;
   commitmentStartedOn: string | null;
   timeZone: string;
+  transaction?: sql.Transaction | null;
 }): Promise<PromotionAdhesionDebtAuthorization> => {
   if (input.adhesionStatus === "PENDING") {
     return unauthorized("ADHESION_PENDING");
@@ -86,16 +85,21 @@ const assertPaidStageDebtAuthorization = async (input: {
   if (input.adhesionStatus === "AWAITING_ACCEPTANCE") {
     return unauthorized("ACCEPTANCE_REQUIRED");
   }
-  if (input.adhesionStatus === "TRIAL" || input.adhesionStatus === "BONIFIED") {
-    return unauthorized("ADHESION_COMMERCIAL_STATUS_MISMATCH");
-  }
-  if (input.adhesionStatus !== "PAID_COMMITMENT") {
-    return unauthorized("ADHESION_COMMERCIAL_STATUS_MISMATCH");
+  const terminal =
+    input.adhesionStatus === "CANCELLED" || input.adhesionStatus === "COMPLETED";
+  if (!terminal) {
+    if (input.adhesionStatus === "TRIAL" || input.adhesionStatus === "BONIFIED") {
+      return unauthorized("ADHESION_COMMERCIAL_STATUS_MISMATCH");
+    }
+    if (input.adhesionStatus !== "PAID_COMMITMENT") {
+      return unauthorized("ADHESION_COMMERCIAL_STATUS_MISMATCH");
+    }
   }
 
   const acceptance = await billingCommercialPromotionAdhesionRepository.findAcceptanceByAdhesion(
     input.companyId,
     input.adhesionId,
+    input.transaction ?? null,
   );
   if (!acceptance) {
     throw new AppError(
@@ -148,6 +152,7 @@ export const billingCommercialPromotionFinancialService = {
     adhesionId: string;
     /** Civil period anchor (YYYY-MM-DD) in the promotion calendar, usually contract period start. */
     contractPeriodStartOn: string;
+    transaction?: sql.Transaction | null;
   }): Promise<PromotionAdhesionPeriodEconomics> {
     const companyId = normalizeUuid(
       input.companyId,
@@ -164,24 +169,31 @@ export const billingCommercialPromotionFinancialService = {
     const adhesion = await billingCommercialPromotionAdhesionRepository.findById(
       companyId,
       adhesionId,
+      input.transaction ?? null,
     );
     if (!adhesion) {
       throw new AppError(404, "BILLING_PROMOTION_ADHESION_NOT_FOUND", "Adhesión no encontrada.");
     }
     assertSameCompany(adhesion.companyId, companyId);
 
-    if (adhesion.status === "CANCELLED" || adhesion.cancelledAt) {
-      return nonBillable({
-        calendarDate: contractPeriodStartOn,
-        stageKind: null,
-        reasonCode: "ADHESION_CANCELLED",
-      });
-    }
-
     const conditions = parseStoredPromotionSnapshot(
       adhesion.conditionsSnapshot,
       adhesion.conditionsDigest,
     );
+    const governingEnd = adhesionGoverningCalendarEnd({
+      calendarEndsOn: adhesion.calendarEndsOn,
+      cancelledAt: adhesion.cancelledAt,
+      timeZone: conditions.calendar.timeZone,
+      status: adhesion.status,
+    });
+    if (contractPeriodStartOn < adhesion.effectiveStartOn || contractPeriodStartOn > governingEnd) {
+      return nonBillable({
+        calendarDate: contractPeriodStartOn,
+        stageKind: null,
+        reasonCode: adhesion.status === "CANCELLED" ? "ADHESION_CANCELLED" : "AFTER_ADHESION_CALENDAR",
+      });
+    }
+
     const stageResolution = resolvePromotionStage({
       calendar: conditions.calendar,
       calendarDate: contractPeriodStartOn,
@@ -244,6 +256,7 @@ export const billingCommercialPromotionFinancialService = {
       contractPeriodStartOn,
       commitmentStartedOn: adhesion.commitmentStartedOn,
       timeZone: conditions.calendar.timeZone,
+      transaction: input.transaction ?? null,
     });
 
     if (!debtAuthorization.debtAuthorized) {

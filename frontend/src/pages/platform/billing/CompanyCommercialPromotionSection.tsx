@@ -1,6 +1,6 @@
 import { Alert, Button, Group, Modal, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useCompanyCommercialContracts } from "../../../hooks/useBillingCompanyCommercial";
 import { useAuth } from "../../../hooks/useAuth";
 import {
@@ -51,16 +51,11 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
   const [promotionId, setPromotionId] = useState<string | null>(null);
   const [billingSubscriptionId, setBillingSubscriptionId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setSelectedAdhesionId(null);
-    setRegisterOpen(false);
-    setPromotionId(null);
-    setBillingSubscriptionId(null);
-  }, [companyId]);
   const [effectiveStartOn, setEffectiveStartOn] = useState(() => new Date().toISOString().slice(0, 10));
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [reconcilePreviewOpen, setReconcilePreviewOpen] = useState(false);
   const [reconcilePreview, setReconcilePreview] = useState<{
+    adhesionId: string;
     calendarDate: string;
     appliedTransitions: Array<{ from: string; to: string }>;
     finalStatus: string;
@@ -142,13 +137,23 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
     [],
   );
 
-  const hasPendingCancellationRequest = useMemo(() => {
+  const pendingCancellationRequestEvent = useMemo(() => {
     const events = eventsQuery.data ?? [];
-    const hasRequest = events.some(
-      (event) => (event as { eventType: string }).eventType === "CANCELLATION_REQUESTED",
+    const latest = [...events]
+      .reverse()
+      .find((event) => (event as { eventType: string }).eventType === "CANCELLATION_REQUESTED") as
+      | { idempotencyKey?: string }
+      | undefined;
+    return latest;
+  }, [eventsQuery.data]);
+
+  const hasPendingCancellationRequest = useMemo(() => {
+    return (
+      Boolean(pendingCancellationRequestEvent) &&
+      detail?.adhesion.status !== "CANCELLED" &&
+      detail?.adhesion.status !== "COMPLETED"
     );
-    return hasRequest && detail?.adhesion.status !== "CANCELLED" && detail?.adhesion.status !== "COMPLETED";
-  }, [eventsQuery.data, detail?.adhesion.status]);
+  }, [pendingCancellationRequestEvent, detail?.adhesion.status]);
 
   const historyRows = useMemo(() => {
     return (eventsQuery.data ?? []).map((event) => {
@@ -267,6 +272,7 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
                         errors?: string[];
                       };
                       setReconcilePreview({
+                        adhesionId: selectedAdhesionId,
                         calendarDate: preview.calendarDate,
                         appliedTransitions: preview.appliedTransitions ?? [],
                         finalStatus: preview.finalStatus,
@@ -342,6 +348,15 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
               <Text size="sm">
                 Estado final simulado: {formatPromotionStatus(reconcilePreview.finalStatus)}
               </Text>
+              {reconcilePreview.errors.length > 0 ? (
+                <Alert color="red" title="La simulación reportó errores">
+                  {reconcilePreview.errors.map((line) => (
+                    <Text key={line} size="sm">
+                      {line}
+                    </Text>
+                  ))}
+                </Alert>
+              ) : null}
             </>
           ) : null}
           <Group justify="flex-end">
@@ -349,6 +364,11 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
               Cerrar
             </Button>
             <Button
+              disabled={
+                !reconcilePreview ||
+                reconcilePreview.errors.length > 0 ||
+                reconcilePreview.adhesionId !== selectedAdhesionId
+              }
               loading={reconcileMutation.isPending}
               onClick={() =>
                 void reconcileMutation
@@ -412,7 +432,9 @@ export function CompanyCommercialPromotionSection({ companyId }: Props) {
                   .mutateAsync({
                     companyId,
                     adhesionId: selectedAdhesionId!,
-                    idempotencyKey: `resolve-cancel:${selectedAdhesionId}:${trimmed.slice(0, 32)}`,
+                    idempotencyKey:
+                      pendingCancellationRequestEvent?.idempotencyKey ??
+                      `resolve-cancel:${selectedAdhesionId}:${trimmed.slice(0, 32)}`,
                     reason: trimmed,
                   })
                   .then(() => {

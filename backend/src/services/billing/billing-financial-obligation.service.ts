@@ -40,7 +40,7 @@ import {
 import { resolveFinancialObligationSettlementInTransaction } from "../../utils/billing/billing-financial-obligation-settlement";
 import { assertOrdinaryObligationAllowedForPromotion } from "../../utils/billing/billing-commercial-promotion-obligation-guard";
 import { isDecimalString } from "../../utils/money-decimal";
-import { acquireTransactionAppLock, billingSubscriptionCompanyLockResource } from "../../utils/sql-app-lock";
+import { acquireCompanyBillingAndPromotionLocks } from "../../utils/billing/billing-commercial-mutation-locks";
 import { getDuplicateKeyConstraint, isDuplicateKeyError } from "../../utils/sql-server-errors";
 import { resolveRecurringRecoveryAuthorizedFrom } from "../../utils/billing/billing-financial-recurring-recovery-config";
 import { resolveContractAnniversaryInstant } from "../../utils/billing/billing-financial-recurring-obligation-schedule";
@@ -202,8 +202,8 @@ export const billingFinancialObligationService = {
     }
 
     try {
-      await acquireTransactionAppLock(transaction, {
-        resource: billingSubscriptionCompanyLockResource(input.companyId),
+      await acquireCompanyBillingAndPromotionLocks(transaction, {
+        companyId: input.companyId,
         timeoutError: new AppError(
           409,
           "BILLING_FINANCIAL_OBLIGATION_LOCK_TIMEOUT",
@@ -359,10 +359,15 @@ export const billingFinancialObligationService = {
         );
       }
 
-      await assertOrdinaryObligationAllowedForPromotion({
+      const promotionSettlementHint = await assertOrdinaryObligationAllowedForPromotion({
         companyId: input.companyId,
         billingSubscriptionId: input.billingSubscriptionId,
         contractPeriodStart: periodStart,
+        contractPeriodEnd: periodEnd,
+        termAgreedAmount: term.agreedAmount,
+        termCurrency: term.currency,
+        termBillingPeriod: term.billingPeriod,
+        settlementCurrency: input.settlementCurrency,
         transaction,
       });
 
@@ -454,6 +459,10 @@ export const billingFinancialObligationService = {
       }
 
       const fxQuoteReferenceAt = input.fxQuoteReferenceAt ?? periodStart;
+      const resolvedSettlementCurrency =
+        input.settlementCurrency ??
+        promotionSettlementHint?.settlementCurrency ??
+        commercialSnapshot.snapshotCurrency;
       let settlementSnapshot: Awaited<
         ReturnType<typeof resolveFinancialObligationSettlementInTransaction>
       >;
@@ -461,7 +470,7 @@ export const billingFinancialObligationService = {
         settlementSnapshot = await resolveFinancialObligationSettlementInTransaction(transaction, {
           contractAmount: commercialSnapshot.snapshotAgreedAmount,
           contractCurrency: commercialSnapshot.snapshotCurrency,
-          settlementCurrency: input.settlementCurrency,
+          settlementCurrency: resolvedSettlementCurrency,
           fxQuoteReferenceAt,
         });
       } catch (error) {

@@ -54,7 +54,8 @@ BEGIN
     CREATE UNIQUE INDEX UQ_bcpa_open_subscription
         ON dbo.billing_commercial_promotion_adhesions (billing_subscription_id)
         WHERE billing_subscription_id IS NOT NULL
-          AND status NOT IN (N'CANCELLED', N'COMPLETED');
+          AND status <> N'CANCELLED'
+          AND status <> N'COMPLETED';
 END;
 GO
 

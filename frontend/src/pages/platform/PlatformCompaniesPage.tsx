@@ -1,6 +1,7 @@
-import { Alert, Button, Group, Text } from "@mantine/core";
+import { Alert, Anchor, Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useCallback, useMemo, useState } from "react";
+import { Link } from "react-router";
 import {
   DataTable,
   EntityIdentity,
@@ -27,7 +28,6 @@ import type { CreatePlatformCompanyInput, PlatformCompany } from "../../types/pl
 import { getApiErrorMessage } from "../../utils/errors";
 import { CreatePlatformCompanyDialog } from "./CreatePlatformCompanyDialog";
 import { DeactivatePlatformCompanyDialog } from "./DeactivatePlatformCompanyDialog";
-import { CompanyFinancialAdminSection } from "./billing/CompanyFinancialAdminSection";
 
 const STATUS_TONE: Record<string, "success" | "warning" | "danger" | "neutral"> = {
   ACTIVE: "success",
@@ -156,7 +156,11 @@ export function PlatformCompaniesPage() {
       {
         key: "name",
         header: "Empresa",
-        render: (row) => <EntityIdentity name={row.name} entityType="company" />,
+        render: (row) => (
+          <Anchor component={Link} to={`/platform/companies/${row.id}`} underline="hover">
+            <EntityIdentity name={row.name} entityType="company" />
+          </Anchor>
+        ),
       },
       {
         key: "owner",
@@ -265,18 +269,13 @@ export function PlatformCompaniesPage() {
     [handleReactivate, reactivateMutation.isPending],
   );
 
-  const companyFilterOptions = useMemo(
-    () =>
-      (companiesQuery.data ?? []).map((company) => ({
-        value: company.id,
-        label: company.name,
-      })),
-    [companiesQuery.data],
-  );
-
   const mobileCard = useMemo<DataTableMobileCardConfig<PlatformCompany>>(
     () => ({
-      title: (row) => row.name,
+      title: (row) => (
+        <Anchor component={Link} to={`/platform/companies/${row.id}`} underline="hover">
+          {row.name}
+        </Anchor>
+      ),
       status: (row) => (
         <StatusBadge
           label={STATUS_LABEL[row.status] ?? row.status}
@@ -324,7 +323,7 @@ export function PlatformCompaniesPage() {
   return (
     <>
       <PageHeader
-        title="Empresas de plataforma"
+        title="Empresas"
         description="Creá empresas, desactiválas con período de gracia y reactiválas antes de la eliminación."
         action={
           <Group>
@@ -369,18 +368,11 @@ export function PlatformCompaniesPage() {
           error={companiesQuery.isError ? getApiErrorMessage(companiesQuery.error) : undefined}
           emptyTitle="No hay empresas"
           emptyDescription="Creá la primera empresa de la plataforma."
-          aria-label="Empresas de plataforma"
+          aria-label="Empresas"
           mobileView="cards"
           mobileCard={mobileCard}
         />
         </SectionCard>
-      ) : null}
-
-      {!companiesQuery.isPending ? (
-        <CompanyFinancialAdminSection
-          showCompanyColumn
-          companyFilterOptions={companyFilterOptions}
-        />
       ) : null}
 
       <CreatePlatformCompanyDialog

@@ -17,6 +17,7 @@ import {
   type CleaningFaqItem,
 } from "../content/cleaning-landing-content";
 import { useDocumentMeta } from "../hooks/useDocumentMeta";
+import { PublicLaunchOfferSlot } from "../sections/PublicLaunchOfferSlot";
 import shared from "../styles/landing-shared.module.css";
 import classes from "./cleaning-landing.module.css";
 
@@ -59,6 +60,7 @@ export function CleaningCompaniesLandingPage() {
             </h1>
             <p className={shared.lead}>{CLEANING_LANDING_HERO.audience}</p>
             <p className={shared.lead}>{CLEANING_LANDING_HERO.lead}</p>
+            <PublicLaunchOfferSlot ctaLocation="cleaning_hero" />
             <p className={classes.heroActions}>
               <a
                 className={shared.btnPrimary}

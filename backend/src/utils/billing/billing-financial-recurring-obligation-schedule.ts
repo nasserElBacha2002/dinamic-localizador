@@ -143,7 +143,11 @@ export const computeNextRecurringPeriodCandidates = (input: {
     });
   }
 
-  if (!input.hasAnyObligation && periodStart.getTime() < generationFloorMs) {
+  if (
+    !input.hasAnyObligation &&
+    recoveryCutoff &&
+    periodStart.getTime() < generationFloorMs
+  ) {
     periodStart = findAnniversaryPeriodStartAtOrBefore({
       anniversaryAnchor,
       billingPeriod: defaultBillingPeriod,
@@ -165,7 +169,9 @@ export const computeNextRecurringPeriodCandidates = (input: {
     if (!periodStart || periodStart.getTime() > input.referenceNow.getTime()) {
       break;
     }
-    if (periodStart.getTime() < generationFloorMs) {
+    const skipPeriodsBeforeGenerationFloor =
+      input.hasAnyObligation || recoveryCutoff != null;
+    if (skipPeriodsBeforeGenerationFloor && periodStart.getTime() < generationFloorMs) {
       const skipPeriod = input.resolveTermAt(periodStart)?.billingPeriod ?? defaultBillingPeriod;
       const previewEnd = addUtcBillingPeriodEnd(skipPeriod, periodStart, anchorDay);
       if (previewEnd.getTime() <= todayStart.getTime()) {

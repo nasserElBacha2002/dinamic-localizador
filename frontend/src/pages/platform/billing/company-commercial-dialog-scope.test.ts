@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createBillingAdminRequestIntent } from "../../../utils/billing-commercial-admin-request-key";
 import { companyCommercialResourceId } from "./company-commercial-bound-mutation";
-import { shouldMountCompanyCommercialDialog } from "./company-commercial-dialog-scope";
+import {
+  companyCommercialUncertainBound,
+  shouldMountCompanyCommercialDialog,
+} from "./company-commercial-dialog-scope";
 import type { CatalogMutationIntentHandle } from "./use-catalog-mutation-intent";
 
 function intentHandleForBound(
@@ -34,6 +37,16 @@ function intentHandleForBound(
 }
 
 describe("company commercial dialog scope", () => {
+  it("scopes uncertain commercial bound to the active company", () => {
+    const companyA = "11111111-1111-1111-1111-111111111111";
+    const companyB = "33333333-3333-3333-3333-333333333333";
+    const subscriptionId = "22222222-2222-2222-2222-222222222222";
+    const handle = intentHandleForBound("MODIFY_CONTRACTUAL_TERMS", companyA, subscriptionId);
+    assert.ok(companyCommercialUncertainBound(companyA, handle));
+    assert.equal(companyCommercialUncertainBound(companyB, handle), null);
+    assert.equal(companyCommercialUncertainBound(null, handle), null);
+  });
+
   it("mounts revision dialog while uncertain even if closed", () => {
     const companyId = "11111111-1111-1111-1111-111111111111";
     const subscriptionId = "22222222-2222-2222-2222-222222222222";

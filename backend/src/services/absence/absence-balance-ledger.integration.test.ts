@@ -29,6 +29,9 @@ const uniquePhone = (): string => `+54911${Date.now().toString().slice(-8)}`;
 const futureAbsenceDateIso = (minDaysAhead = 14): string =>
   addDaysToDateIso(getTodayAbsenceDateIso(COMPANY_TZ), minDaysAhead);
 
+const absenceBalanceYear = (startDateIso: string): number =>
+  Number.parseInt(startDateIso.slice(0, 4), 10);
+
 describeDatabaseIntegration("absence balance ledger phase 3", () => {
   const createdCompanyIds: string[] = [];
   let actorUserId = "";
@@ -92,24 +95,26 @@ describeDatabaseIntegration("absence balance ledger phase 3", () => {
       categoryId: null,
     });
 
+    const startDate = futureAbsenceDateIso(14);
+    const balanceYear = absenceBalanceYear(startDate);
+
     await getPool()
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("employeeId", sql.UniqueIdentifier, employee.id)
       .input("typeId", sql.UniqueIdentifier, vacation.id)
+      .input("balanceYear", sql.Int, balanceYear)
       .query(`
         MERGE employee_absence_balances AS t
-        USING (SELECT @companyId AS company_id, @employeeId AS employee_id, @typeId AS absence_type_id, 2026 AS year) AS s
+        USING (SELECT @companyId AS company_id, @employeeId AS employee_id, @typeId AS absence_type_id, @balanceYear AS year) AS s
         ON t.company_id = s.company_id AND t.employee_id = s.employee_id AND t.absence_type_id = s.absence_type_id AND t.year = s.year
         WHEN MATCHED THEN UPDATE SET
           total_days = 10, granted_days = 10, reserved_days = 0, consumed_days = 0, available_days = 10, version = 1
         WHEN NOT MATCHED THEN INSERT (
           company_id, employee_id, absence_type_id, year, total_days, notes,
           granted_days, reserved_days, consumed_days, available_days, version
-        ) VALUES (@companyId, @employeeId, @typeId, 2026, 10, NULL, 10, 0, 0, 10, 1);
+        ) VALUES (@companyId, @employeeId, @typeId, @balanceYear, 10, NULL, 10, 0, 0, 10, 1);
       `);
-
-    const startDate = futureAbsenceDateIso(14);
     const endDate = addDaysToDateIso(startDate, 2);
     const created = await absenceRequestService.createFromAdmin(
       companyId,
@@ -131,10 +136,11 @@ describeDatabaseIntegration("absence balance ledger phase 3", () => {
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("employeeId", sql.UniqueIdentifier, employee.id)
       .input("typeId", sql.UniqueIdentifier, vacation.id)
+      .input("balanceYear", sql.Int, balanceYear)
       .query(`
         SELECT reserved_days, available_days, consumed_days
         FROM employee_absence_balances
-        WHERE company_id = @companyId AND employee_id = @employeeId AND absence_type_id = @typeId AND year = 2026
+        WHERE company_id = @companyId AND employee_id = @employeeId AND absence_type_id = @typeId AND year = @balanceYear
       `);
     assert.equal(Number(reserved.recordset[0].reserved_days), created.totalDays);
     assert.equal(Number(reserved.recordset[0].available_days), 10 - created.totalDays);
@@ -146,10 +152,11 @@ describeDatabaseIntegration("absence balance ledger phase 3", () => {
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("employeeId", sql.UniqueIdentifier, employee.id)
       .input("typeId", sql.UniqueIdentifier, vacation.id)
+      .input("balanceYear", sql.Int, balanceYear)
       .query(`
         SELECT reserved_days, available_days, consumed_days
         FROM employee_absence_balances
-        WHERE company_id = @companyId AND employee_id = @employeeId AND absence_type_id = @typeId AND year = 2026
+        WHERE company_id = @companyId AND employee_id = @employeeId AND absence_type_id = @typeId AND year = @balanceYear
       `);
     assert.equal(Number(after.recordset[0].reserved_days), 0);
     assert.equal(Number(after.recordset[0].consumed_days), created.totalDays);
@@ -160,7 +167,7 @@ describeDatabaseIntegration("absence balance ledger phase 3", () => {
       companyId,
       employee.id,
       vacation.id,
-      { year: 2026, page: 1, limit: 50 },
+      { year: balanceYear, page: 1, limit: 50 },
     );
     const consumes = movements.data.filter((row) => row.movementType === "CONSUME");
     assert.equal(consumes.length, 1);
@@ -187,21 +194,25 @@ describeDatabaseIntegration("absence balance ledger phase 3", () => {
       categoryId: null,
     });
 
+    const tightStartDate = futureAbsenceDateIso(14);
+    const tightBalanceYear = absenceBalanceYear(tightStartDate);
+
     await getPool()
       .request()
       .input("companyId", sql.UniqueIdentifier, companyId)
       .input("employeeId", sql.UniqueIdentifier, employee.id)
       .input("typeId", sql.UniqueIdentifier, vacation.id)
+      .input("balanceYear", sql.Int, tightBalanceYear)
       .query(`
         MERGE employee_absence_balances AS t
-        USING (SELECT @companyId AS company_id, @employeeId AS employee_id, @typeId AS absence_type_id, 2026 AS year) AS s
+        USING (SELECT @companyId AS company_id, @employeeId AS employee_id, @typeId AS absence_type_id, @balanceYear AS year) AS s
         ON t.company_id = s.company_id AND t.employee_id = s.employee_id AND t.absence_type_id = s.absence_type_id AND t.year = s.year
         WHEN MATCHED THEN UPDATE SET
           total_days = 2, granted_days = 2, reserved_days = 0, consumed_days = 0, available_days = 2, version = 1
         WHEN NOT MATCHED THEN INSERT (
           company_id, employee_id, absence_type_id, year, total_days, notes,
           granted_days, reserved_days, consumed_days, available_days, version
-        ) VALUES (@companyId, @employeeId, @typeId, 2026, 2, NULL, 2, 0, 0, 2, 1);
+        ) VALUES (@companyId, @employeeId, @typeId, @balanceYear, 2, NULL, 2, 0, 0, 2, 1);
       `);
 
     await absenceRequestService.createFromAdmin(
@@ -209,8 +220,8 @@ describeDatabaseIntegration("absence balance ledger phase 3", () => {
       {
         employeeId: employee.id,
         absenceTypeId: vacation.id,
-        startDate: futureAbsenceDateIso(14),
-        endDate: addDaysToDateIso(futureAbsenceDateIso(14), 1),
+        startDate: tightStartDate,
+        endDate: addDaysToDateIso(tightStartDate, 1),
         startPeriod: "FULL_DAY",
         endPeriod: "FULL_DAY",
         reason: "First claim",

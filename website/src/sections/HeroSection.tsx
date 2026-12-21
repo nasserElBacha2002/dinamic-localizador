@@ -4,6 +4,7 @@ import { SectionGuideCurve } from "../components/SectionGuideCurve";
 import { HERO_CONTENT } from "../content/landing-content";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
+import { PublicLaunchOfferSlot } from "./PublicLaunchOfferSlot";
 import shared from "../styles/landing-shared.module.css";
 import { ProblemChaosRoadmap } from "./problem/ProblemChaosRoadmap";
 import classes from "./sections.module.css";
@@ -31,8 +32,7 @@ export function HeroSection() {
               <p className={`${shared.lead} ${classes.heroLeadShort} ${classes.heroLeadAlign}`}>
                 {HERO_CONTENT.lead}
               </p>
-              {/* DIN-642 fase F: espacio reservado para la oferta de lanzamiento. No completar en DIN-669. */}
-              <div data-slot="launch-offer-hero" hidden aria-hidden="true" />
+              <PublicLaunchOfferSlot ctaLocation="hero" />
               <div className={classes.heroActions}>
                 <a
                   className={shared.btnPrimary}

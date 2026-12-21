@@ -68,6 +68,20 @@ describe("trackMarketingEvent", () => {
     }
   });
 
+  it("envía cta_launch_promotion_click con origen y código de campaña", () => {
+    installGtagSnippet();
+    trackMarketingEvent("cta_launch_promotion_click", {
+      location: "launch_campaign",
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+    });
+    assert.equal(events("cta_launch_promotion_click").length, 1);
+    assert.deepEqual(events("cta_launch_promotion_click")[0]?.[2], {
+      page_path: "/",
+      cta_origin: "launch_campaign",
+      promotion_code: "ARGENTINA_LAUNCH_2027",
+    });
+  });
+
   it("un rango libre o un origen libre no viajan en el payload", () => {
     installGtagSnippet();
     trackMarketingEvent("demo_form_submitted", {

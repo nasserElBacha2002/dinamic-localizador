@@ -11,10 +11,20 @@ import type {
   VerifyPublicTrialRegistrationInput,
 } from "../schemas/public-company-registration-trial.schema";
 import { publicCommercialOfferValidator } from "../utils/billing/public-commercial-offer";
+import { publicCommercialPromotionService } from "../services/billing/public-commercial-promotion.service";
+import { publicCompanyRegistrationPromotionService } from "../services/companies/public-company-registration-promotion.service";
+import type { SubmitPublicPromotionRegistrationInput } from "../schemas/public-company-registration-promotion.schema";
 
 export const publicCommercialController = {
   async getPublicCatalog(_req: Request, res: Response) {
     const data = await publicCommercialCatalogService.getPublicCatalog();
+    res.status(200).json({ data });
+  },
+
+  async getLaunchPromotion(req: Request, res: Response) {
+    const promotionCode =
+      typeof req.query.promotionCode === "string" ? req.query.promotionCode : undefined;
+    const data = await publicCommercialPromotionService.getLaunchPromotion({ promotionCode });
     res.status(200).json({ data });
   },
 
@@ -120,6 +130,43 @@ export const publicCommercialController = {
       registrationRequestId?: string;
     };
     const data = await publicCompanyRegistrationAccessService.completeAccessSetup(body);
+    res.status(200).json({ data });
+  },
+
+  async getPromotionRegistrationVerificationContext(req: Request, res: Response) {
+    const token = typeof req.query.token === "string" ? req.query.token : "";
+    const registrationRequestId =
+      typeof req.query.registrationRequestId === "string" ? req.query.registrationRequestId : undefined;
+    const data = await publicCompanyRegistrationPromotionService.getVerificationContext({
+      verificationToken: token,
+      registrationRequestId,
+    });
+    res.status(200).json({ data });
+  },
+
+  async getPromotionRegistrationOffer(req: Request, res: Response) {
+    const promotionCode =
+      typeof req.query.promotionCode === "string" ? req.query.promotionCode : "";
+    const data = await publicCompanyRegistrationPromotionService.getOffer(promotionCode);
+    res.status(200).json({ data });
+  },
+
+  async submitPromotionRegistration(req: Request, res: Response) {
+    const body = req.body as SubmitPublicPromotionRegistrationInput;
+    const data = await publicCompanyRegistrationPromotionService.submitRegistration(body);
+    const httpStatus = data.status === "ACTIVATED" ? 201 : 200;
+    res.status(httpStatus).json({ data });
+  },
+
+  async verifyPromotionRegistration(req: Request, res: Response) {
+    const body = req.body as VerifyPublicTrialRegistrationInput;
+    const data = await publicCompanyRegistrationPromotionService.verifyAndProvision(body);
+    res.status(data.status === "ACTIVATED" ? 201 : 200).json({ data });
+  },
+
+  async resendPromotionRegistrationVerification(req: Request, res: Response) {
+    const body = req.body as { email: string; registrationRequestId?: string };
+    const data = await publicCompanyRegistrationPromotionService.resendVerification(body);
     res.status(200).json({ data });
   },
 };

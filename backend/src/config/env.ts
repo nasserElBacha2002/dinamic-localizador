@@ -184,6 +184,20 @@ const envSchema = z
         .min(1)
         .optional(),
     ),
+    /** DIN-642 Fase 2 — maximum calendar age of an FX quote used for obligation settlement. */
+    BILLING_FX_QUOTE_MAX_AGE_CALENDAR_DAYS: z.coerce.number().int().positive().max(366).default(30),
+    BILLING_FX_MIN_RATE: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    BILLING_FX_MAX_RATE: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    BILLING_FX_ALLOWED_ADMIN_SOURCES: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().min(1).optional(),
+    ),
     /**
      * Optional actor for public registration provisioning (otherwise first active platform admin).
      * Blank compose defaults stay unset.
@@ -192,8 +206,8 @@ const envSchema = z
     /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */
     PUBLIC_TRIAL_REGISTRATION_ENABLED: z.stringbool().default(false),
     PUBLIC_TRIAL_DURATION_DAYS: z.coerce.number().int().positive().max(90).default(15),
-    PUBLIC_TRIAL_SEAT_MAX: z.coerce.number().int().positive().max(500).default(10),
-    PUBLIC_TRIAL_LOCATION_MAX: z.coerce.number().int().positive().max(100).default(3),
+    PUBLIC_TRIAL_SEAT_MAX: z.coerce.number().int().positive().max(500).default(12),
+    PUBLIC_TRIAL_LOCATION_MAX: z.coerce.number().int().positive().max(100).default(4),
     /** Base URL for email verification links (e.g. frontend origin). Blank compose defaults stay unset. */
     PUBLIC_TRIAL_VERIFICATION_BASE_URL: z.preprocess(
       (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),

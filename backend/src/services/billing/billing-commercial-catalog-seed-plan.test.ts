@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { BILLING_TRIAL_PLAN_CODE, defaultTrialLocationMax, defaultTrialSeatMax } from "../../constants/billing-trial";
 import {
@@ -122,5 +123,27 @@ describe("commercial catalog seed plan", () => {
       marketing.marketingFeatures.some((feature) => /sin tarjeta/i.test(feature)),
       false,
     );
+  });
+
+  it("publishes 12 collaborators and 4 locations without trial limit overrides", () => {
+    const childEnv: NodeJS.ProcessEnv = { ...process.env, RUN_DB_INTEGRATION_TESTS: "false" };
+    delete childEnv.PUBLIC_TRIAL_SEAT_MAX;
+    delete childEnv.PUBLIC_TRIAL_LOCATION_MAX;
+
+    execFileSync(process.execPath, [
+      "--import", "tsx",
+      "--import", require.resolve("../../test-helpers/preload-test-env"),
+      "--eval", `
+        const assert = require("node:assert/strict");
+        const { defaultTrialSeatMax, defaultTrialLocationMax } = require("../../constants/billing-trial.ts");
+        const { buildTrialPublicMarketing } = require("./billing-commercial-catalog-seed-plan.ts");
+
+        assert.equal(defaultTrialSeatMax(), 12);
+        assert.equal(defaultTrialLocationMax(), 4);
+        const { marketingFeatures } = buildTrialPublicMarketing();
+        assert.ok(marketingFeatures.includes("Hasta 12 colaboradores"));
+        assert.ok(marketingFeatures.includes("Hasta 4 ubicaciones operativas"));
+      `,
+    ], { cwd: __dirname, env: childEnv });
   });
 });

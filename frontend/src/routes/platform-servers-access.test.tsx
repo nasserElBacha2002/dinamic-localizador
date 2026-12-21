@@ -84,7 +84,7 @@ describe("platform servers access via FeatureRouteGuard (AppRoutes contract)", (
     const routesFile = readFileSync(join(process.cwd(), "src/routes/AppRoutes.tsx"), "utf8");
     assert.match(routesFile, /path="\/platform\/servers"/);
     assert.match(routesFile, /requirePlatformAdmin/);
-    assert.match(routesFile, /ServerStatusPage/);
+    assert.match(routesFile, /PlatformInfrastructurePage/);
   });
 
   it("blocks direct URL for company admin and does not call API", async () => {
@@ -109,7 +109,7 @@ describe("platform servers access via FeatureRouteGuard (AppRoutes contract)", (
         permissions: ["company:settings:update", "users:manage"],
         isPlatformAdmin: false,
         modulesLoading: false,
-      }).some((item) => item.path === "/platform/servers"),
+      }).some((item) => item.path === "/platform/infrastructure"),
       false,
     );
   });

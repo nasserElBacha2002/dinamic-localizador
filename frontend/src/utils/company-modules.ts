@@ -2,8 +2,6 @@ import { terminology } from "../domain/terminology";
 import type { CompanyModuleKey, CompanyModuleState } from "../types/company-module";
 import type { CompanyPermission } from "../types/permissions";
 import { hasAnyPermission } from "./permissions";
-import { isSystemLogsUiEnabled } from "./system-logs-config";
-import { isWhatsappObservabilityUiEnabled } from "./whatsapp-observability-config";
 
 export const CORE_COMPANY_MODULE_KEYS: CompanyModuleKey[] = [
   "attendance",
@@ -33,9 +31,20 @@ export interface AdminNavItem {
   label: string;
   path: string;
   section: NavSectionKey;
+  /** Rutas adicionales que marcan este ítem como activo en el menú lateral. */
+  activePathPrefixes?: string[];
+  /** Prefijos de ruta que no deben activar este ítem aunque coincidan por prefijo. */
+  activePathExcludePrefixes?: string[];
 }
 
-export type NavSectionKey = "general" | "operation" | "management" | "tools" | "settings";
+export type NavSectionKey =
+  | "general"
+  | "operation"
+  | "management"
+  | "tools"
+  | "my_company"
+  | "platform_admin"
+  | "my_account";
 
 export interface GetAdminNavItemsInput {
   modules: CompanyModuleState[] | undefined;
@@ -160,7 +169,7 @@ export function getAdminNavItems({
 }: GetAdminNavItemsInput): AdminNavItem[] {
   const items: AdminNavItem[] = [
     { label: "Inicio", path: "/", section: "general" },
-    { label: "Seguridad", path: "/settings/security", section: "settings" },
+    { label: "Seguridad", path: "/settings/security", section: "my_account" },
   ];
 
   if (!modulesLoading) {
@@ -230,47 +239,49 @@ export function getAdminNavItems({
   }
 
   if (hasAnyPermission(permissions, ["company:settings:update"])) {
-    items.push({ label: "Configuración", path: "/settings/company", section: "settings" });
     items.push({
-      label: "Portal financiero",
+      label: "Configuración",
+      path: "/settings/company",
+      section: "my_company",
+      activePathExcludePrefixes: ["/settings/company/financial"],
+    });
+    items.push({
+      label: "Plan y facturación",
       path: "/settings/company/financial",
-      section: "settings",
+      section: "my_company",
     });
   }
 
   if (hasAnyPermission(permissions, ["users:manage"])) {
-    items.push({ label: "Usuarios de empresa", path: "/settings/users", section: "settings" });
+    items.push({ label: "Usuarios de empresa", path: "/settings/users", section: "my_company" });
   }
 
   if (isPlatformAdmin) {
-    items.push({ label: "Blog de marketing", path: "/platform/marketing/blog", section: "settings" });
-    items.push({ label: "Empresas de plataforma", path: "/platform/companies", section: "settings" });
-    items.push({ label: "Catálogo comercial", path: "/platform/billing/catalog", section: "settings" });
     items.push({
-      label: "Suscripciones y contratos",
-      path: "/platform/billing/companies",
-      section: "settings",
+      label: "Empresas",
+      path: "/platform/companies",
+      section: "platform_admin",
+      activePathPrefixes: ["/platform/companies"],
     });
-    items.push({ label: "Estado de servidores", path: "/platform/servers", section: "settings" });
-    if (isWhatsappObservabilityUiEnabled()) {
-      items.push({
-        label: "Observabilidad WhatsApp",
-        path: "/platform/observability/whatsapp",
-        section: "settings",
-      });
-      items.push({
-        label: "Costos de mensajería",
-        path: "/platform/observability/whatsapp/costs",
-        section: "settings",
-      });
-    }
-    if (isSystemLogsUiEnabled()) {
-      items.push({
-        label: "Logs del sistema",
-        path: "/platform/observability/system-logs",
-        section: "settings",
-      });
-    }
+    items.push({
+      label: "Gestión comercial",
+      path: "/platform/commercial",
+      section: "platform_admin",
+      activePathPrefixes: ["/platform/commercial", "/platform/billing"],
+    });
+    items.push({
+      label: "Marketing",
+      path: "/platform/marketing/blog",
+      section: "platform_admin",
+      activePathPrefixes: ["/platform/marketing"],
+    });
+    const infrastructurePrefixes = ["/platform/infrastructure", "/platform/servers", "/platform/observability"];
+    items.push({
+      label: "Infraestructura",
+      path: "/platform/infrastructure",
+      section: "platform_admin",
+      activePathPrefixes: infrastructurePrefixes,
+    });
   }
 
   return items;

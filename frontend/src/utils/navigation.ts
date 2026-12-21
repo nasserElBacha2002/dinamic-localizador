@@ -5,7 +5,9 @@ export const NAV_SECTION_LABELS: Record<NavSectionKey, string> = {
   operation: "Operación",
   management: "Gestión",
   tools: "Herramientas",
-  settings: "Configuración",
+  my_company: "Mi empresa",
+  platform_admin: "Administración de plataforma",
+  my_account: "Mi cuenta",
 };
 
 export const NAV_SECTION_ORDER: NavSectionKey[] = [
@@ -13,7 +15,9 @@ export const NAV_SECTION_ORDER: NavSectionKey[] = [
   "operation",
   "management",
   "tools",
-  "settings",
+  "my_company",
+  "platform_admin",
+  "my_account",
 ];
 
 export interface NavSectionGroup {

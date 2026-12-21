@@ -10,7 +10,7 @@ import {
   TextInput,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { dateInputToIsoEnd, dateInputToIsoStart } from "../../../utils/dates";
 import {
   DataTable,
@@ -49,6 +49,7 @@ import {
 import { useAuth } from "../../../hooks/useAuth";
 import { useBillingFinancialMutationIntent } from "./use-billing-financial-mutation-intent";
 import type { RegisterFinancialPaymentInput, RegisterFinancialReversalInput } from "../../../types/billing-financial-admin";
+import { CompanyFinancialFxQuotesSection } from "./CompanyFinancialFxQuotesSection";
 
 const STATUS_OPTIONS: Array<{ value: BillingFinancialObligationStatus; label: string }> = [
   { value: "PENDING", label: "Pendiente" },
@@ -70,12 +71,14 @@ type Props = {
   companyId?: string | null;
   showCompanyColumn?: boolean;
   companyFilterOptions?: Array<{ value: string; label: string }>;
+  onCompanyFilterChange?: (companyId: string | null) => void;
 };
 
 export function CompanyFinancialAdminSection({
   companyId = null,
   showCompanyColumn = false,
   companyFilterOptions,
+  onCompanyFilterChange,
 }: Props) {
   const { user } = useAuth();
   const financialIntentAuth = useMemo(
@@ -91,6 +94,7 @@ export function CompanyFinancialAdminSection({
   const [dueAtFromLocal, setDueAtFromLocal] = useState("");
   const [dueAtToLocal, setDueAtToLocal] = useState("");
   const [companyFilter, setCompanyFilter] = useState<string | null>(companyId);
+  const urlControlledCompanyFilter = onCompanyFilterChange != null;
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<BillingFinancialObligationListItem | null>(null);
   const [paymentItem, setPaymentItem] = useState<BillingFinancialObligationListItem | null>(null);
@@ -99,7 +103,7 @@ export function CompanyFinancialAdminSection({
   const paymentIntent = useBillingFinancialMutationIntent("payment");
   const reversalIntent = useBillingFinancialMutationIntent("reversal");
 
-  const effectiveCompanyId = companyId ?? companyFilter;
+  const effectiveCompanyId = urlControlledCompanyFilter ? companyId : companyId ?? companyFilter;
   const paymentUncertainBound = financialUncertainBound(
     effectiveCompanyId,
     paymentIntent,
@@ -113,12 +117,17 @@ export function CompanyFinancialAdminSection({
     financialIntentAuth,
   );
 
-  const resetCompanyScopedUi = () => {
+  const resetCompanyScopedUi = useCallback(() => {
     setSelectedItem(null);
     setPaymentItem(null);
     setReversalPayment(null);
     setPage(1);
-  };
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- drop stale empresa UI when scope changes via URL or selector
+    resetCompanyScopedUi();
+  }, [effectiveCompanyId, resetCompanyScopedUi]);
 
   const resetFiltersPage = () => setPage(1);
 
@@ -451,16 +460,22 @@ export function CompanyFinancialAdminSection({
       >
         <Stack gap="sm" mb="md">
           <Group align="flex-end" grow wrap="wrap">
-            {companyFilterOptions ? (
+            {companyFilterOptions && (urlControlledCompanyFilter || !companyId) ? (
               <Select
                 label="Empresa"
                 placeholder="Todas"
                 clearable
                 data={companyFilterOptions}
-                value={companyFilter}
+                value={urlControlledCompanyFilter ? companyId : companyFilter}
                 onChange={(value) => {
+                  const nextCompanyId = typeof value === "string" ? value : null;
                   resetCompanyScopedUi();
-                  setCompanyFilter(typeof value === "string" ? value : null);
+                  if (urlControlledCompanyFilter) {
+                    onCompanyFilterChange?.(nextCompanyId);
+                  } else {
+                    setCompanyFilter(nextCompanyId);
+                    onCompanyFilterChange?.(nextCompanyId);
+                  }
                 }}
               />
             ) : null}
@@ -624,6 +639,8 @@ export function CompanyFinancialAdminSection({
           ) : null}
         </SectionCard>
       ) : null}
+
+      {user?.isPlatformAdmin ? <CompanyFinancialFxQuotesSection /> : null}
 
       {paymentUncertainBound && !paymentItem ? (
         <Alert color="yellow" title="Pago con resultado incierto">

@@ -4,6 +4,7 @@ import express from "express";
 import { errorHandler } from "../middleware/error-handler";
 import { publicCommercialRouter } from "./public-commercial.routes";
 import { publicCommercialCatalogService } from "../services/billing/public-commercial-catalog.service";
+import { publicCommercialPromotionService } from "../services/billing/public-commercial-promotion.service";
 import { publicCompanyRegistrationCheckoutService } from "../services/companies/public-company-registration-checkout.service";
 import { publicCommercialOfferValidator } from "../utils/billing/public-commercial-offer";
 import { apiRequest, startTestServer } from "../test-helpers/http-test";
@@ -53,6 +54,16 @@ describe("public commercial HTTP", () => {
   beforeEach(() => {
     mock.reset();
     resetRateLimitBucketsForTests();
+  });
+
+  it("returns launch promotion payload without authentication", async () => {
+    mock.method(publicCommercialPromotionService, "getLaunchPromotion", async () => ({
+      available: false,
+      promotion: null,
+    }));
+    const response = await apiRequest(baseUrl, "/api/public/commercial/launch-promotion");
+    assert.equal(response.status, 200);
+    assert.equal(response.body.data.available, false);
   });
 
   it("returns public catalog without authentication", async () => {

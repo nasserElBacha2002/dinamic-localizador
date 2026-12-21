@@ -17,6 +17,7 @@ export const COMPANY_REGISTRATION_FLOWS = [
   "CHECKOUT_SIMULATION",
   "CHECKOUT_BANK_TRANSFER",
   "FREE_TRIAL",
+  "COMMERCIAL_PROMOTION",
 ] as const;
 export type CompanyRegistrationFlow = (typeof COMPANY_REGISTRATION_FLOWS)[number];
 

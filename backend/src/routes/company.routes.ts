@@ -40,6 +40,12 @@ import {
   companyFinancialObligationParamsSchema,
   listCompanyFinancialPortalObligationsQuerySchema,
 } from "../schemas/billing-financial-client.schema";
+import { billingCommercialPromotionController } from "../controllers/billing-commercial-promotion.controller";
+import {
+  cancelPromotionAdhesionSchema,
+  promotionAdhesionParamsSchema,
+  recordPromotionAcceptanceSchema,
+} from "../schemas/billing-commercial-promotion.schema";
 import {
   adminAlertCutoverController,
   setAdminAlertDeliveryModeSchema,
@@ -86,6 +92,40 @@ companyRouter.get(
   resolveCompanyContext,
   requirePermission("company:settings:update"),
   asyncHandler(companyController.getFinancialPortalSummary),
+);
+
+companyRouter.get(
+  "/:companyId/financial-portal/promotion-context",
+  validate(companyIdParamSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  asyncHandler(billingCommercialPromotionController.getCompanyPromotionPortalContext),
+);
+
+companyRouter.post(
+  "/:companyId/promotion-adhesions/:adhesionId/acceptance",
+  validate(promotionAdhesionParamsSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  validate(recordPromotionAcceptanceSchema),
+  asyncHandler(billingCommercialPromotionController.recordCompanyPromotionAcceptance),
+);
+
+companyRouter.get(
+  "/:companyId/promotion-adhesions/:adhesionId/cancellation-penalty-preview",
+  validate(promotionAdhesionParamsSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  asyncHandler(billingCommercialPromotionController.previewCompanyPromotionPenaltyAsClient),
+);
+
+companyRouter.post(
+  "/:companyId/promotion-adhesions/:adhesionId/cancel",
+  validate(promotionAdhesionParamsSchema, "params"),
+  resolveCompanyContext,
+  requirePermission("company:settings:update"),
+  validate(cancelPromotionAdhesionSchema),
+  asyncHandler(billingCommercialPromotionController.cancelCompanyPromotionAdhesionAsClient),
 );
 
 companyRouter.get(

@@ -7,6 +7,7 @@ export type MarketingEventName =
   | "cta_how_it_works_click"
   | "cta_register_plan_click"
   | "cta_trial_click"
+  | "cta_launch_promotion_click"
   | "demo_form_start"
   | "demo_form_submitted";
 
@@ -22,6 +23,8 @@ const CTA_ORIGINS = new Set([
   "commercial_custom_plan",
   "commercial",
   "commercial_plan",
+  "launch_campaign",
+  "cleaning_hero",
   "post_video",
   "situations",
   "analytics",
@@ -129,7 +132,14 @@ export function trackMarketingEvent(name: MarketingEventName, payload?: Marketin
     case "cta_how_it_works_click":
     case "cta_register_plan_click":
     case "cta_trial_click":
-      send(name, { page_path: path, cta_origin: origin });
+    case "cta_launch_promotion_click":
+      send(name, {
+        page_path: path,
+        cta_origin: origin,
+        ...(typeof payload?.promotionCode === "string" && /^[A-Z0-9_]+$/.test(payload.promotionCode)
+          ? { promotion_code: payload.promotionCode }
+          : {}),
+      });
       return;
     default:
       return;

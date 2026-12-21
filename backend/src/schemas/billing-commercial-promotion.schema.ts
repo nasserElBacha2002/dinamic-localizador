@@ -143,6 +143,12 @@ export const listBillingFxQuotesQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).optional(),
 });
 
+export const setPromotionPublicWebsiteSchema = z
+  .object({
+    enabled: z.boolean(),
+  })
+  .strict();
+
 export const transitionAdhesionBodySchema = z.object({
   toStatus: z.enum(BILLING_COMMERCIAL_PROMOTION_ADHESION_STATUSES),
   idempotencyKey: idempotencyKeySchema,

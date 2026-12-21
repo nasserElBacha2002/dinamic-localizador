@@ -30,6 +30,8 @@ const seedBase = async (input: {
   actorUserId: string;
   billingPlanId: string;
   platformAdminId?: string;
+  /** Reuse an existing billing_plans row (same billingPlanId across companies). */
+  reuseBillingPlan?: boolean;
 }) => {
   const pool = getPool();
   await pool.request().query(`
@@ -58,8 +60,14 @@ const seedBase = async (input: {
       VALUES (@companyId, N'F4 promo', N'America/Argentina/Buenos_Aires', N'ACTIVE');
       INSERT INTO dbo.user_company_memberships (user_id, company_id, role, status, is_default)
       VALUES (@actorUserId, @companyId, N'OWNER', N'ACTIVE', 1);
+      ${
+        input.reuseBillingPlan
+          ? ""
+          : `
       INSERT INTO dbo.billing_plans (id, plan_code, display_name, is_active)
       VALUES (@planId, @planCode, N'Plan F4', 1);
+      `
+      }
     `);
   if (input.platformAdminId) {
     await pool
@@ -112,7 +120,12 @@ describeEphemeral("DIN-642 fase 4 round-2 integration", () => {
     });
     const otherCompanyId = randomUUID();
     const otherActorUserId = randomUUID();
-    await seedBase({ companyId: otherCompanyId, actorUserId: otherActorUserId, billingPlanId });
+    await seedBase({
+      companyId: otherCompanyId,
+      actorUserId: otherActorUserId,
+      billingPlanId,
+      reuseBillingPlan: true,
+    });
     const otherSubscriptionId = (
       await seedActiveBillingSubscription({
         companyId: otherCompanyId,

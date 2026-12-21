@@ -31,6 +31,7 @@ import {
   usePauseCommercialPromotion,
   usePublishCommercialPromotion,
   useResumeCommercialPromotion,
+  useSetCommercialPromotionPublicWebsite,
   useUpdateCommercialPromotionDraft,
 } from "../../../hooks/useBillingCommercialPromotion";
 import { useCommercialCatalog } from "../../../hooks/useBillingCommercialCatalog";
@@ -55,6 +56,44 @@ const CANCELLATION_OPTIONS = [
   { value: "FIXED_MONTHS", label: "Meses fijos" },
   { value: "PERCENT_REMAINING", label: "Porcentaje restante" },
 ];
+
+function effectivePublicWebsiteState(row: BillingCommercialPromotionDetails): {
+  label: string;
+  tone: "success" | "warning" | "neutral";
+} {
+  if (row.status !== "ACTIVE") {
+    return { label: "No publicable (estado)", tone: "neutral" };
+  }
+  if (row.publicWebsiteEnabled) {
+    return { label: "Publicada en sitio", tone: "success" };
+  }
+  return { label: "Oculta en sitio", tone: "warning" };
+}
+
+function publicWebsiteBlockers(row: BillingCommercialPromotionDetails): string[] {
+  const blockers: string[] = [];
+  if (row.status !== "ACTIVE" && row.status !== "PAUSED") {
+    blockers.push("La promoción debe estar activa o pausada.");
+  }
+  if (!row.stages.length) {
+    blockers.push("Configurá al menos una etapa comercial.");
+  }
+  if (!row.cancellationPolicyJson?.trim()) {
+    blockers.push("Definí la política de cancelación antes de exponer la oferta públicamente.");
+  } else {
+    try {
+      const parsed = JSON.parse(row.cancellationPolicyJson) as { kind?: string };
+      if (!parsed.kind || parsed.kind === "UNDEFINED") {
+        blockers.push(
+          "La política de cancelación queda pendiente de definición; no alcanza una política aprobada sin penalidad.",
+        );
+      }
+    } catch {
+      blockers.push("La política de cancelación no es válida.");
+    }
+  }
+  return blockers;
+}
 
 function formatDateTime(value: string | null): string {
   if (!value) return "—";
@@ -82,6 +121,7 @@ export function CommercialCatalogPromotionsPanel() {
   const resumeMutation = useResumeCommercialPromotion();
   const expireMutation = useExpireCommercialPromotion();
   const archiveMutation = useArchiveCommercialPromotion();
+  const publicWebsiteMutation = useSetCommercialPromotionPublicWebsite();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -96,7 +136,7 @@ export function CommercialCatalogPromotionsPanel() {
   const [adhesionOpensAt, setAdhesionOpensAt] = useState("");
   const [adhesionClosesAt, setAdhesionClosesAt] = useState("");
   const [stages, setStages] = useState<BillingCommercialPromotionStage[]>([emptyStage(1)]);
-  const [cancellationKind, setCancellationKind] = useState<string | null>("NONE");
+  const [cancellationKind, setCancellationKind] = useState<string | null>(null);
   const [cancellationMonths, setCancellationMonths] = useState<number>(3);
   const [cancellationPercent, setCancellationPercent] = useState("50");
   const [createError, setCreateError] = useState<string | null>(null);
@@ -118,7 +158,7 @@ export function CommercialCatalogPromotionsPanel() {
     setReferenceCurrency(template.referenceCurrency);
     setReferenceAmount(template.referenceMonthlyAmount);
     setTermsVersion(template.termsVersion);
-    setCancellationKind("NONE");
+    setCancellationKind(null);
     setStages(template.stages.map((stage) => ({ ...stage })));
   };
 
@@ -218,6 +258,14 @@ export function CommercialCatalogPromotionsPanel() {
         key: "adhesions",
         header: "Adhesiones",
         render: (row) => <Text size="sm">{row.adhesionCount ?? 0}</Text>,
+      },
+      {
+        key: "publicWebsite",
+        header: "Sitio público",
+        render: (row) => {
+          const state = effectivePublicWebsiteState(row);
+          return <StatusBadge label={state.label} tone={state.tone} />;
+        },
       },
       {
         key: "actions",
@@ -544,6 +592,94 @@ export function CommercialCatalogPromotionsPanel() {
                 {formatPromotionStageKind(stage.stageKind)} × {stage.periodCount}
               </Text>
             ))}
+            <Text size="sm" fw={600}>
+              Sitio web público
+            </Text>
+            <Text size="sm">
+              Visibilidad configurada: {detailQuery.data.publicWebsiteEnabled ? "habilitada" : "deshabilitada"}.
+            </Text>
+            <Text size="sm">
+              Estado efectivo: {effectivePublicWebsiteState(detailQuery.data).label}. Requiere promoción activa,
+              reglas comerciales aceptables y registro público operativo en el sitio.
+            </Text>
+            {publicWebsiteBlockers(detailQuery.data).length > 0 ? (
+              <Alert color="yellow" title="Requisitos pendientes">
+                <Stack gap={4}>
+                  {publicWebsiteBlockers(detailQuery.data).map((issue) => (
+                    <Text key={issue} size="sm">
+                      {issue}
+                    </Text>
+                  ))}
+                </Stack>
+              </Alert>
+            ) : null}
+            {detailQuery.data.status === "ACTIVE" || detailQuery.data.status === "PAUSED" ? (
+              <Group>
+                {detailQuery.data.publicWebsiteEnabled ? (
+                  <Button
+                    variant="light"
+                    color="orange"
+                    loading={publicWebsiteMutation.isPending}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          "¿Ocultar esta promoción del sitio web público? La campaña seguirá activa para adhesiones existentes.",
+                        )
+                      ) {
+                        return;
+                      }
+                      void publicWebsiteMutation
+                        .mutateAsync({ promotionId: detailQuery.data.id, enabled: false })
+                        .then(() =>
+                          notifications.show({
+                            color: "green",
+                            message: "Publicación web deshabilitada.",
+                          }),
+                        )
+                        .catch((error) =>
+                          notifications.show({
+                            color: "red",
+                            message: getApiErrorMessage(error, "No se pudo actualizar la publicación web."),
+                          }),
+                        );
+                    }}
+                  >
+                    Ocultar del sitio
+                  </Button>
+                ) : (
+                  <Button
+                    variant="light"
+                    loading={publicWebsiteMutation.isPending}
+                    disabled={publicWebsiteBlockers(detailQuery.data).length > 0}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          "¿Habilitar la publicación de esta promoción en el sitio web? No activa la campaña comercial; solo permite mostrar la oferta autorizada.",
+                        )
+                      ) {
+                        return;
+                      }
+                      void publicWebsiteMutation
+                        .mutateAsync({ promotionId: detailQuery.data.id, enabled: true })
+                        .then(() =>
+                          notifications.show({
+                            color: "green",
+                            message: "Publicación web habilitada.",
+                          }),
+                        )
+                        .catch((error) =>
+                          notifications.show({
+                            color: "red",
+                            message: getApiErrorMessage(error, "No se pudo actualizar la publicación web."),
+                          }),
+                        );
+                    }}
+                  >
+                    Publicar en sitio web
+                  </Button>
+                )}
+              </Group>
+            ) : null}
           </Stack>
         ) : null}
       </Modal>

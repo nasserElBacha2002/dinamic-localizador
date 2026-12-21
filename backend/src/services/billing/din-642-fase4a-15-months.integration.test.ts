@@ -503,7 +503,7 @@ describeEphemeral("DIN-642 fase 4A fifteen-month promotion integration", () => {
       referenceNow: new Date("2027-04-10T12:00:00.000Z"),
     });
     await reconcileThrough(fixture, new Date("2027-06-01T12:00:00.000Z"));
-    for (const month of ["2027-05", "2027-06"]) {
+    for (const month of paidCivilMonths().slice(0, 3)) {
       await billingFxQuoteService.registerAdminQuote({
         fromCurrency: "USD",
         toCurrency: "ARS",
@@ -528,41 +528,60 @@ describeEphemeral("DIN-642 fase 4A fifteen-month promotion integration", () => {
     assert.ok(subscription);
 
     const originalList = billingSubscriptionRepository.listActiveSubscriptionsForRecurringBatch;
-    billingSubscriptionRepository.listActiveSubscriptionsForRecurringBatch = async () => [
-      subscription,
-    ];
+    billingSubscriptionRepository.listActiveSubscriptionsForRecurringBatch = async (input) => {
+      if (input.afterSubscriptionId) {
+        return [];
+      }
+      return [subscription];
+    };
 
     const originalMaxPeriods = billingFinancialRecurringObligationRuntime.maxPeriodsPerRun;
-    billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = () => 8;
+    billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = () => 12;
     const referenceNow = new Date("2027-06-15T12:00:00.000Z");
-    let generatedForFixture = 0;
-    let mayObligation: (typeof before.obligations)[number] | undefined;
+    const firstPaidMonths = paidCivilMonths().slice(0, 3);
     try {
-      for (let attempt = 0; attempt < 6 && !mayObligation; attempt += 1) {
-        const counts = await billingFinancialRecurringObligationService.processDueRenewals(
-          referenceNow,
-        );
-        assert.equal(counts.dryRun, 0);
-        const snapshot = await billingFinancialObligationService.listFinancialObligations({
-          companyId: fixture.companyId,
-          billingSubscriptionId: fixture.subscriptionId,
-          limit: 20,
-        });
-        if (counts.generated > 0) {
-          generatedForFixture += counts.generated;
-        }
-        mayObligation = snapshot.obligations.find(
-          (obligation) =>
-            obligation.companyId === fixture.companyId &&
-            obligationCoversCivilMonth(obligation, "2027-05"),
-        );
-      }
+      const counts = await billingFinancialRecurringObligationService.processDueRenewals(
+        referenceNow,
+      );
+      assert.equal(counts.dryRun, 0);
+      assert.ok(
+        counts.generated >= 1,
+        `expected at least one generated obligation; skips=${counts.skipped}`,
+      );
     } finally {
       billingFinancialRecurringObligationRuntime.maxPeriodsPerRun = originalMaxPeriods;
       billingSubscriptionRepository.listActiveSubscriptionsForRecurringBatch = originalList;
     }
-    assert.ok(generatedForFixture >= 1, "expected the worker to generate for the fixture subscription");
-    assert.ok(mayObligation, JSON.stringify(before.obligations));
+
+    const afterWorker = await billingFinancialObligationService.listFinancialObligations({
+      companyId: fixture.companyId,
+      billingSubscriptionId: fixture.subscriptionId,
+      limit: 20,
+    });
+    const mayObligations = afterWorker.obligations.filter((obligation) =>
+      obligationCoversCivilMonth(obligation, "2027-05"),
+    );
+    assert.equal(
+      mayObligations.length,
+      1,
+      `expected exactly one May 2027 obligation; found ${mayObligations.length}: ${JSON.stringify(afterWorker.obligations)}`,
+    );
+    const mayObligation = mayObligations[0];
+
+    for (const month of firstPaidMonths) {
+      const covering = afterWorker.obligations.filter((obligation) =>
+        obligationCoversCivilMonth(obligation, month),
+      );
+      if (month === "2027-05") {
+        assert.equal(covering.length, 1);
+      } else {
+        assert.equal(
+          covering.length,
+          0,
+          `expected no obligation yet for ${month} on first worker run`,
+        );
+      }
+    }
     assert.equal(mayObligation.companyId, fixture.companyId);
     assert.equal(mayObligation.settlementCurrency, "ARS");
     assert.equal(mayObligation.snapshotCurrency, "USD");

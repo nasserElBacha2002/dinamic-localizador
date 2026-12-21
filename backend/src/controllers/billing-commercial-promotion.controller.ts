@@ -58,6 +58,16 @@ export const billingCommercialPromotionController = {
     res.status(200).json({ data });
   },
 
+  async setPromotionPublicWebsite(req: Request, res: Response) {
+    const body = req.body as { enabled: boolean };
+    const data = await billingCommercialPromotionService.setPublicWebsiteEnabled({
+      promotionId: String(req.params.promotionId),
+      enabled: body.enabled,
+      actorUserId: req.auth!.userId,
+    });
+    res.status(200).json({ data });
+  },
+
   async publishPromotion(req: Request, res: Response) {
     const data = await billingCommercialPromotionService.publishPromotion({
       promotionId: String(req.params.promotionId),

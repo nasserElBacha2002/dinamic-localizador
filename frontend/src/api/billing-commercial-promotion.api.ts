@@ -50,6 +50,17 @@ export async function updateCommercialPromotionDraft(
   return data.data;
 }
 
+export async function setCommercialPromotionPublicWebsite(
+  promotionId: string,
+  enabled: boolean,
+): Promise<BillingCommercialPromotionDetails> {
+  const { data } = await apiClient.patch<{ data: BillingCommercialPromotionDetails }>(
+    `platform/billing/catalog/promotions/${promotionId}/public-website`,
+    { enabled },
+  );
+  return data.data;
+}
+
 export async function publishCommercialPromotion(promotionId: string): Promise<BillingCommercialPromotionDetails> {
   const { data } = await apiClient.post<{ data: BillingCommercialPromotionDetails }>(
     `platform/billing/catalog/promotions/${promotionId}/publish`,

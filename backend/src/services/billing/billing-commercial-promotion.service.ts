@@ -9,6 +9,7 @@ import { billingCommercialPromotionRepository } from "../../repositories/billing
 import { billingCommercialPromotionAdhesionRepository } from "../../repositories/billing/billing-commercial-promotion-adhesion.repository";
 import {
   BILLING_COMMERCIAL_PROMOTION_ADHESION_STATUSES,
+  BILLING_COMMERCIAL_PROMOTION_TIMEZONE,
   type BillingCommercialPromotionAdhesionStatus,
   type BillingCommercialPromotionStatus,
 } from "../../constants/billing-commercial-promotion";
@@ -527,6 +528,95 @@ export const billingCommercialPromotionService = {
     referenceNow?: Date;
   }) => transitionPromotion({ ...input, operation: "publish", target: "ACTIVE" }),
 
+  async setPublicWebsiteEnabled(input: {
+    promotionId: string;
+    enabled: boolean;
+    actorUserId: string;
+    referenceNow?: Date;
+  }): Promise<BillingCommercialPromotionDetails> {
+    const promotionId = promotionIdOf(input.promotionId);
+    const actor = actorId(input.actorUserId);
+    const referenceNow = input.referenceNow ?? new Date();
+    return run(async (transaction) => {
+      await billingCommercialPromotionRuntime.lock(
+        transaction,
+        billingCommercialPromotionLockResource(promotionId),
+      );
+      await requireUser(actor, transaction);
+      const promotion = await billingCommercialPromotionRepository.findById(
+        promotionId,
+        transaction,
+        true,
+      );
+      if (!promotion) {
+        throw new AppError(404, "BILLING_PROMOTION_NOT_FOUND", "Promoción no encontrada.");
+      }
+      if (promotion.status !== "ACTIVE" && promotion.status !== "PAUSED") {
+        throw new AppError(
+          409,
+          "BILLING_PROMOTION_PUBLIC_WEBSITE_NOT_ALLOWED",
+          "Solo promociones activas o pausadas pueden publicarse en el sitio web.",
+        );
+      }
+      if (input.enabled) {
+        const stages = await billingCommercialPromotionRepository.listStages(promotionId, transaction);
+        const plan = await requirePlan(promotion.billingPlanId, transaction);
+        const built = buildAdhesionConditions({
+          promotionId: promotion.id,
+          promotionCode: promotion.promotionCode,
+          termsVersion: promotion.termsVersion,
+          billingPlanId: promotion.billingPlanId,
+          billingPlanCode: plan.planCode,
+          referenceCurrency: promotion.referenceCurrency,
+          referenceMonthlyAmount: promotion.referenceMonthlyAmount,
+          stages,
+          effectiveStartOn: (() => {
+            const civil = calendarDateInTimeZone(referenceNow, BILLING_COMMERCIAL_PROMOTION_TIMEZONE);
+            return `${civil.slice(0, 7)}-01`;
+          })(),
+          cancellationPolicy: promotion.cancellationPolicyJson
+            ? (JSON.parse(promotion.cancellationPolicyJson) as unknown)
+            : undefined,
+        });
+        const snapshot = parseStoredPromotionSnapshot(built.json, built.digest);
+        assertPromotionConditionsAcceptable(snapshot);
+      }
+      const updated = await billingCommercialPromotionRepository.updatePublicWebsiteEnabled(
+        transaction,
+        {
+          id: promotionId,
+          enabled: input.enabled,
+          updatedAt: referenceNow,
+        },
+      );
+      if (!updated) {
+        throw new AppError(
+          409,
+          "BILLING_PROMOTION_PUBLIC_WEBSITE_NOT_ALLOWED",
+          "No se pudo actualizar la publicación web de la promoción.",
+        );
+      }
+      await billingCommercialPromotionRepository.insertEvent(transaction, {
+        id: randomUUID(),
+        promotionId,
+        eventType: "DRAFT_UPDATED",
+        fromStatus: promotion.status,
+        toStatus: promotion.status,
+        actorUserId: actor,
+        occurredAt: referenceNow,
+        payloadJson: canonicalJson({
+          auditKind: "PUBLIC_WEBSITE",
+          publicWebsiteEnabled: input.enabled,
+        }),
+      });
+      const refreshed = await promotionDetails(promotionId, transaction);
+      if (!refreshed) {
+        throw new AppError(500, "BILLING_PROMOTION_NOT_FOUND", "No se pudo leer la promoción.");
+      }
+      return refreshed;
+    });
+  },
+
   pausePromotion: (input: {
     promotionId: string;
     actorUserId: string;
@@ -560,6 +650,8 @@ export const billingCommercialPromotionService = {
     actorUserId: string;
     idempotencyKey: string;
     referenceNow?: Date;
+    enlistedTransaction?: sql.Transaction;
+    requirePublicWebsite?: boolean;
   }): Promise<BillingCommercialPromotionMutationResult<BillingCommercialPromotionAdhesionView>> {
     const companyId = companyIdOf(input.companyId);
     const promotionId = promotionIdOf(input.promotionId);
@@ -571,7 +663,9 @@ export const billingCommercialPromotionService = {
     if (Number.isNaN(registeredAt.getTime())) {
       throw new AppError(400, "BILLING_PROMOTION_INVALID_REFERENCE", "La fecha de registro es inválida.");
     }
-    return run(async (transaction) => {
+    const execute = async (
+      transaction: sql.Transaction,
+    ): Promise<BillingCommercialPromotionMutationResult<BillingCommercialPromotionAdhesionView>> => {
       await acquireCompanyBillingAndPromotionLocks(transaction, {
         companyId,
         promotionId,
@@ -622,6 +716,13 @@ export const billingCommercialPromotionService = {
       const promotion = await billingCommercialPromotionRepository.findById(promotionId, transaction, true);
       if (!promotion) {
         throw new AppError(404, "BILLING_PROMOTION_NOT_FOUND", "Promoción no encontrada.");
+      }
+      if (input.requirePublicWebsite && !promotion.publicWebsiteEnabled) {
+        throw new AppError(
+          400,
+          "PUBLIC_PROMOTION_UNAVAILABLE",
+          "La promoción no está disponible para nuevas adhesiones.",
+        );
       }
       const stages = await billingCommercialPromotionRepository.listStages(promotionId, transaction);
       assertPromotionAdhesionEligible({
@@ -705,7 +806,15 @@ export const billingCommercialPromotionService = {
         record: await adhesionView(created, companyId, referenceNow, transaction),
         idempotentReplay: false,
       };
-    });
+    };
+    if (input.enlistedTransaction) {
+      try {
+        return await execute(input.enlistedTransaction);
+      } catch (error) {
+        throw mapPromotionPersistenceError(error);
+      }
+    }
+    return run(execute);
   },
 
   async getAdhesion(input: {

@@ -67,6 +67,8 @@ export type BillingCommercialPromotionRecord = {
   referenceMonthlyAmount: string;
   termsVersion: string;
   cancellationPolicyJson: string | null;
+  /** When true, promotion may be exposed on the public marketing site (still requires ACTIVE + adhesion window). */
+  publicWebsiteEnabled: boolean;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;

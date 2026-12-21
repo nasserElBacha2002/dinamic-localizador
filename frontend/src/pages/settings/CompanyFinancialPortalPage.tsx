@@ -135,9 +135,9 @@ function CompanyFinancialPortalPageContent() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-start" wrap="wrap">
         <Stack gap={4}>
-          <Title order={2}>Portal financiero</Title>
+          <Title order={2}>Plan y facturación</Title>
           <Text size="sm" c="dimmed">
-            Consultá obligaciones pendientes e instrucciones para pagar por transferencia bancaria.
+            Plan contratado, obligaciones pendientes e instrucciones para pagar por transferencia bancaria.
           </Text>
           <Anchor component={Link} to="/settings/company" size="sm">
             Volver a configuración de empresa

@@ -8,7 +8,6 @@ export const ARGENTINA_2027_PROMOTION_TEMPLATE = {
   referenceCurrency: "USD",
   referenceMonthlyAmount: "300",
   termsVersion: "AR-2027-v1",
-  cancellationPolicy: { kind: "NONE" as const },
   stages: [
     {
       stageOrder: 1,

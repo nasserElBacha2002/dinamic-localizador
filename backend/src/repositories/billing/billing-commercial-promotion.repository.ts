@@ -36,6 +36,7 @@ const mapPromotion = (row: Record<string, unknown>): BillingCommercialPromotionR
   cancellationPolicyJson: row.cancellation_policy_json
     ? String(row.cancellation_policy_json)
     : null,
+  publicWebsiteEnabled: Boolean(row.public_website_enabled),
   createdByUserId: String(row.created_by_user_id).toLowerCase(),
   createdAt: requiredIso(row.created_at as Date | string),
   updatedAt: requiredIso(row.updated_at as Date | string),
@@ -72,6 +73,7 @@ const PROMOTION_COLUMNS = `
   p.reference_currency,
   p.terms_version,
   p.cancellation_policy_json,
+  CAST(ISNULL(p.public_website_enabled, 0) AS bit) AS public_website_enabled,
   p.created_by_user_id,
   p.created_at,
   p.updated_at
@@ -147,6 +149,24 @@ export const billingCommercialPromotionRepository = {
         SELECT ${PROMOTION_COLUMNS}
         FROM dbo.billing_commercial_promotions p
         WHERE p.status = N'ACTIVE'
+          AND (p.adhesion_opens_at IS NULL OR p.adhesion_opens_at <= @referenceNow)
+          AND (p.adhesion_closes_at IS NULL OR p.adhesion_closes_at > @referenceNow)
+        ORDER BY p.promotion_code
+      `);
+    return result.recordset.map((row) => mapPromotion(row as Record<string, unknown>));
+  },
+
+  async listPublicWebsiteEligible(
+    referenceNow: Date,
+    transaction?: sql.Transaction | null,
+  ): Promise<BillingCommercialPromotionRecord[]> {
+    const result = await requestFor(transaction)
+      .input("referenceNow", sql.DateTime2, referenceNow)
+      .query(`
+        SELECT ${PROMOTION_COLUMNS}
+        FROM dbo.billing_commercial_promotions p
+        WHERE p.status = N'ACTIVE'
+          AND ISNULL(p.public_website_enabled, 0) = 1
           AND (p.adhesion_opens_at IS NULL OR p.adhesion_opens_at <= @referenceNow)
           AND (p.adhesion_closes_at IS NULL OR p.adhesion_closes_at > @referenceNow)
         ORDER BY p.promotion_code
@@ -330,6 +350,28 @@ export const billingCommercialPromotionRepository = {
             updated_at = @updatedAt
         WHERE id = @id
           AND status = N'DRAFT'
+      `);
+    return (result.rowsAffected[0] ?? 0) > 0;
+  },
+
+  async updatePublicWebsiteEnabled(
+    transaction: sql.Transaction,
+    input: {
+      id: string;
+      enabled: boolean;
+      updatedAt: Date;
+    },
+  ): Promise<boolean> {
+    const result = await requestFor(transaction)
+      .input("id", sql.UniqueIdentifier, input.id)
+      .input("enabled", sql.Bit, input.enabled ? 1 : 0)
+      .input("updatedAt", sql.DateTime2, input.updatedAt)
+      .query(`
+        UPDATE dbo.billing_commercial_promotions
+        SET public_website_enabled = @enabled,
+            updated_at = @updatedAt
+        WHERE id = @id
+          AND status IN (N'ACTIVE', N'PAUSED')
       `);
     return (result.rowsAffected[0] ?? 0) > 0;
   },

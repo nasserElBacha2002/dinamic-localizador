@@ -148,6 +148,29 @@ describe("billing financial recurring obligation schedule", () => {
     );
   });
 
+  it("proposes periods from subscription anniversary when no obligations exist yet", () => {
+    const terms = [paidTerm({ effectiveFrom: "2027-01-01T00:00:00.000Z" })];
+    const referenceNow = new Date("2027-06-15T00:00:00.000Z");
+    const candidates = computeNextRecurringPeriodCandidates({
+      subscription: subscription({ effectiveFrom: "2027-01-01T00:00:00.000Z" }),
+      terms,
+      latestObligationPeriodEnd: null,
+      hasAnyObligation: false,
+      resolveTermAt: () => terms[0],
+      referenceNow,
+      maxCandidates: 6,
+    });
+    assert.ok(candidates.length >= 5, "expected Jan–May anniversary periods before referenceNow");
+    assert.equal(
+      candidates[0].contractPeriodStart.toISOString(),
+      "2027-01-01T00:00:00.000Z",
+    );
+    assert.equal(
+      candidates[4].contractPeriodStart.toISOString(),
+      "2027-05-01T00:00:00.000Z",
+    );
+  });
+
   it("respects recovery cutoff for legacy subs without obligations", () => {
     const terms = [paidTerm({ effectiveFrom: "2020-01-01T00:00:00.000Z" })];
     const recovery = parseContractInstant("2030-01-01T00:00:00.000Z");

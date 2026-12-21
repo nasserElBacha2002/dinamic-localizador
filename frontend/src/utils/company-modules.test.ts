@@ -184,8 +184,10 @@ describe("company modules frontend module", () => {
     assert.ok(labels.includes(terminology.service.plural));
     assert.ok(labels.includes(terminology.operation.plural));
     assert.ok(labels.includes(terminology.attendance.plural));
-    assert.ok(labels.includes("Estado de servidores"));
-    assert.ok(items.some((item) => item.path === "/platform/servers"));
+    assert.ok(labels.includes("Gestión comercial"));
+    assert.ok(items.some((item) => item.path === "/platform/commercial"));
+    assert.ok(labels.includes("Infraestructura"));
+    assert.ok(items.some((item) => item.path === "/platform/infrastructure"));
   });
 
   it("shows Simulador de Bot only for platform superadmin when module is enabled", () => {
@@ -212,7 +214,7 @@ describe("company modules frontend module", () => {
     );
   });
 
-  it("shows Estado de servidores only for platform Super Admin", () => {
+  it("shows plataforma comercial solo para superadmin", () => {
     const asSuperAdmin = getAdminNavItems({
       modules: allEnabledModules,
       permissions: ["company:settings:update"],
@@ -220,7 +222,7 @@ describe("company modules frontend module", () => {
       modulesLoading: false,
     });
     assert.equal(
-      asSuperAdmin.some((item) => item.path === "/platform/servers"),
+      asSuperAdmin.some((item) => item.path === "/platform/commercial"),
       true,
     );
 
@@ -231,12 +233,12 @@ describe("company modules frontend module", () => {
       modulesLoading: false,
     });
     assert.equal(
-      asCompanyAdmin.some((item) => item.path === "/platform/servers"),
+      asCompanyAdmin.some((item) => item.path === "/platform/commercial"),
       false,
     );
     assert.equal(
-      asCompanyAdmin.some((item) => item.label === "Estado de servidores"),
-      false,
+      asCompanyAdmin.some((item) => item.label === "Plan y facturación"),
+      true,
     );
   });
 

@@ -31,7 +31,7 @@ describe("navigation grouping", () => {
     const sections = groupAdminNavItems(items);
     assert.deepEqual(
       sections.map((section) => section.key),
-      ["general", "operation", "settings"],
+      ["general", "operation", "my_account"],
     );
     assert.equal(sections[0]?.items[0]?.path, "/");
     assert.ok(sections[2]?.items.some((item) => item.path === "/settings/security"));

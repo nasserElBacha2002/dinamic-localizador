@@ -104,7 +104,8 @@ describe("platform company commercial access", () => {
   it("wires route behind FeatureRouteGuard in AppRoutes", () => {
     const routesFile = readFileSync(join(process.cwd(), "src/routes/AppRoutes.tsx"), "utf8");
     assert.match(routesFile, /path="\/platform\/billing\/companies"/);
-    assert.match(routesFile, /CompanyCommercialPage/);
+    assert.match(routesFile, /LegacyCompanyCommercialRedirect/);
+    assert.match(routesFile, /CommercialManagementPage/);
   });
 
   it("blocks non-platform admin", async () => {
@@ -132,7 +133,7 @@ describe("platform company commercial access", () => {
         permissions: ["company:settings:update"],
         isPlatformAdmin: true,
         modulesLoading: false,
-      }).some((item) => item.path === "/platform/billing/companies"),
+      }).some((item) => item.path === "/platform/commercial"),
       true,
     );
   });

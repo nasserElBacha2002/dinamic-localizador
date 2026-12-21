@@ -15,8 +15,13 @@ export const billingCommercialPromotionAuthScope = (
 export type BillingCommercialPromotionAuthScope = ReturnType<typeof billingCommercialPromotionAuthScope>;
 
 export const billingCommercialPromotionQueryKeys = {
-  promotions(auth: BillingCommercialPromotionAuthScope, status?: string, page?: number) {
-    return [...auth, "platform-billing-promotions", status ?? "all", page ?? 0] as const;
+  promotions(
+    auth: BillingCommercialPromotionAuthScope,
+    status?: string,
+    page?: number,
+    limit?: number,
+  ) {
+    return [...auth, "platform-billing-promotions", status ?? "all", page ?? 0, limit ?? 25] as const;
   },
   companyAdhesions(auth: BillingCommercialPromotionAuthScope, page?: number) {
     return [...auth, "platform-billing-company-promotion-adhesions", page ?? 0] as const;

@@ -129,13 +129,13 @@ describe("home landing SEO (DIN-471)", () => {
     assertHomeInitialHtmlFragmentTargets(wrapped);
   });
 
-  it("DIN-670: paridad de las 14 FAQ entre JSON-LD, prerender y React", (t) => {
+  it("DIN-670: paridad de las 15 FAQ entre JSON-LD, prerender y React", (t) => {
     const skip = requireDistOrGate(existsSync(distFaq), "dist FAQ prerender");
     if (skip) {
       t.skip(skip);
       return;
     }
-    assert.equal(LANDING_FAQ.items.length, 14);
+    assert.equal(LANDING_FAQ.items.length, 15);
     const prerender = readFileSync(distFaq, "utf8");
     assert.match(prerender, /rel="canonical" href="https:\/\/dinamicoperations\.com\/preguntas-frecuentes\/"/);
     assert.doesNotMatch(prerender, /home-seo-prerender/);
@@ -144,7 +144,7 @@ describe("home landing SEO (DIN-471)", () => {
     const schema = JSON.parse(schemaScripts[0][1]);
     assert.equal(schema["@type"], "FAQPage");
     assert.equal(schema["@context"], "https://schema.org");
-    assert.equal(schema.mainEntity.length, 14);
+    assert.equal(schema.mainEntity.length, 15);
     assert.match(prerender, /<a class="faq-primary-cta" href="\/#solicitar-demo">Solicitá una demo<\/a>/);
     for (const [index, item] of LANDING_FAQ.items.entries()) {
       const plain = landingFaqAnswerPlainText(item);
@@ -158,6 +158,8 @@ describe("home landing SEO (DIN-471)", () => {
       assert.equal(answerText, normalizeFaqAnswerText(plain), `respuesta completa FAQ ${item.id}`);
       if (item.id === LANDING_FAQ_IDS.trialIncludes) {
         assert.match(answerText, /^15 días de prueba gratis\. Hasta 12 colaboradores\. Hasta 4 ubicaciones operativas\./);
+      } else if (item.id === LANDING_FAQ_IDS.launchVsStandardTrial) {
+        assert.match(answerText, /15 días/i);
       } else {
         assert.doesNotMatch(answerText, /15 días/i);
       }
@@ -170,7 +172,7 @@ describe("home landing SEO (DIN-471)", () => {
     }
     const { container, getByRole } = renderPage(React.createElement(FaqPage));
     assert.ok(getByRole("heading", { level: 1, name: LANDING_FAQ.sectionTitle }));
-    assert.equal(container.querySelectorAll("[data-faq-id]").length, 14);
+    assert.equal(container.querySelectorAll("[data-faq-id]").length, 15);
     assert.equal(container.querySelector(".faq-primary-cta")?.textContent?.trim(), FAQ_PRIMARY_CTA_LABEL);
     assert.equal(container.querySelectorAll('script[type="application/ld+json"]').length, 0);
     for (const item of LANDING_FAQ.items) {

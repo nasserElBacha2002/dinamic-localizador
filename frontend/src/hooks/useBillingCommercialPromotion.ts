@@ -15,6 +15,7 @@ import {
   reconcileCompanyPromotionAdhesion,
   resolveCompanyPromotionCancellation,
   resumeCommercialPromotion,
+  setCommercialPromotionPublicWebsite,
 } from "../api/billing-commercial-promotion.api";
 import type { CreatePromotionAdhesionInput, CreatePromotionInput } from "../types/billing-commercial-promotion";
 import { useAuth } from "./useAuth";
@@ -34,7 +35,7 @@ export function useCommercialPromotions(
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
   const auth = billingCommercialPromotionAuthScope(user?.id, isPlatformAdmin, null);
   return useQuery({
-    queryKey: billingCommercialPromotionQueryKeys.promotions(auth, status, page),
+    queryKey: billingCommercialPromotionQueryKeys.promotions(auth, status, page, limit),
     queryFn: () => listCommercialPromotions({ status, limit, offset: page * limit }),
     enabled: enabled && !isLoading && isPlatformAdmin,
   });
@@ -123,6 +124,19 @@ export function usePublishCommercialPromotion() {
   const auth = billingCommercialPromotionAuthScope(user?.id, Boolean(user?.isPlatformAdmin), null);
   return useMutation({
     mutationFn: (promotionId: string) => publishCommercialPromotion(promotionId),
+    onSuccess: async () => {
+      await invalidateBillingCommercialPromotionQueries(queryClient, auth);
+    },
+  });
+}
+
+export function useSetCommercialPromotionPublicWebsite() {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const auth = billingCommercialPromotionAuthScope(user?.id, Boolean(user?.isPlatformAdmin), null);
+  return useMutation({
+    mutationFn: (input: { promotionId: string; enabled: boolean }) =>
+      setCommercialPromotionPublicWebsite(input.promotionId, input.enabled),
     onSuccess: async () => {
       await invalidateBillingCommercialPromotionQueries(queryClient, auth);
     },

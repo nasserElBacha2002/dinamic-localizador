@@ -52,6 +52,7 @@ import {
   promotionPeriodEconomicsQuerySchema,
   reconcilePromotionAdhesionQuerySchema,
   registerBillingFxQuoteSchema,
+  setPromotionPublicWebsiteSchema,
   updatePromotionDraftSchema,
 } from "../schemas/billing-commercial-promotion.schema";
 import { companyIdParamsSchema as promotionCompanyIdParamsSchema } from "../schemas/billing-negotiated-contract.schema";
@@ -141,6 +142,13 @@ billingCommercialRouter.post(
   "/catalog/promotions/:promotionId/publish",
   validate(promotionIdParamsSchema, "params"),
   asyncHandler(billingCommercialPromotionController.publishPromotion),
+);
+
+billingCommercialRouter.patch(
+  "/catalog/promotions/:promotionId/public-website",
+  validate(promotionIdParamsSchema, "params"),
+  validate(setPromotionPublicWebsiteSchema),
+  asyncHandler(billingCommercialPromotionController.setPromotionPublicWebsite),
 );
 
 billingCommercialRouter.post(

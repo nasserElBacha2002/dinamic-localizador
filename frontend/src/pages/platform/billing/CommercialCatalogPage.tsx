@@ -1,4 +1,4 @@
-import { Accordion, Alert, Button, Group, SegmentedControl, Stack, Tabs, Text } from "@mantine/core";
+import { Accordion, Alert, Button, Group, SegmentedControl, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -35,7 +35,7 @@ import {
   retryBoundCatalogMutation,
 } from "./catalog-bound-mutation";
 import { runCatalogMutation } from "./catalog-mutation-run";
-import { useCatalogMutationIntent } from "./use-catalog-mutation-intent";
+import { useCommercialCatalogMutationIntent } from "./use-commercial-catalog-mutation-intent";
 import { BillingTierPriceHistoryPanel } from "./BillingTierPriceHistoryPanel";
 import {
   CATALOG_CONTRACT_NOTICE,
@@ -62,9 +62,11 @@ import {
   filterCommercialCatalogPlans,
   type CommercialCatalogPlanFilter,
 } from "./commercial-catalog-plan-filter";
-import { CommercialCatalogPromotionsPanel } from "./CommercialCatalogPromotionsPanel";
+type CommercialCatalogPageProps = {
+  embedded?: boolean;
+};
 
-export function CommercialCatalogPage() {
+export function CommercialCatalogPage({ embedded = false }: CommercialCatalogPageProps) {
   const { user } = useAuth();
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
   const catalogQuery = useCommercialCatalog(undefined, isPlatformAdmin);
@@ -74,7 +76,7 @@ export function CommercialCatalogPage() {
   const createTierMutation = useCreateBillingPlanTier();
   const updateTierMutation = useUpdateBillingPlanTier();
   const publishPriceMutation = usePublishBillingCatalogPrice();
-  const catalogMutationIntent = useCatalogMutationIntent();
+  const catalogMutationIntent = useCommercialCatalogMutationIntent();
 
   const [createPlanOpen, setCreatePlanOpen] = useState(false);
   const [editPlan, setEditPlan] = useState<BillingPlanCatalogEntry | null>(null);
@@ -272,42 +274,7 @@ export function CommercialCatalogPage() {
     );
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Catálogo comercial"
-        description="Administrá planes, escalones y versiones de precio para nuevas contrataciones."
-        action={
-          <Button
-            onClick={() => {
-              setCreatePlanError(null);
-              setCreatePlanOpen(true);
-            }}
-          >
-            Crear plan
-          </Button>
-        }
-      />
-
-      <Alert color="blue" mb="md" title="Alcance de los cambios">
-        {CATALOG_CONTRACT_NOTICE}
-      </Alert>
-
-      {catalogQuery.isPending ? <LoadingState /> : null}
-      {catalogQuery.isError ? <ErrorState message={getApiErrorMessage(catalogQuery.error)} /> : null}
-
-      {!catalogQuery.isPending && !catalogQuery.isError ? (
-        <Tabs defaultValue="plans">
-          <Tabs.List mb="md">
-            <Tabs.Tab value="plans">Planes</Tabs.Tab>
-            <Tabs.Tab value="promotions">Promociones</Tabs.Tab>
-          </Tabs.List>
-
-          <Tabs.Panel value="promotions">
-            <CommercialCatalogPromotionsPanel />
-          </Tabs.Panel>
-
-          <Tabs.Panel value="plans">
+  const catalogBody = !catalogQuery.isPending && !catalogQuery.isError ? (
         <Stack gap="md">
           <SectionCard title="Filtro de planes" description="Acotá el listado por estado o publicación en la landing.">
             <Stack gap="xs">
@@ -413,9 +380,46 @@ export function CommercialCatalogPage() {
             ))
           )}
         </Stack>
-          </Tabs.Panel>
-        </Tabs>
-      ) : null}
+      ) : null;
+
+  return (
+    <>
+      {!embedded ? (
+        <PageHeader
+          title="Catálogo comercial"
+          description="Administrá planes, escalones y versiones de precio para nuevas contrataciones."
+          action={
+            <Button
+              onClick={() => {
+                setCreatePlanError(null);
+                setCreatePlanOpen(true);
+              }}
+            >
+              Crear plan
+            </Button>
+          }
+        />
+      ) : (
+        <Group justify="flex-end" mb="md">
+          <Button
+            onClick={() => {
+              setCreatePlanError(null);
+              setCreatePlanOpen(true);
+            }}
+          >
+            Crear plan
+          </Button>
+        </Group>
+      )}
+
+      <Alert color="blue" mb="md" title="Alcance de los cambios">
+        {CATALOG_CONTRACT_NOTICE}
+      </Alert>
+
+      {catalogQuery.isPending ? <LoadingState /> : null}
+      {catalogQuery.isError ? <ErrorState message={getApiErrorMessage(catalogQuery.error)} /> : null}
+
+      {catalogBody}
 
       <CreateBillingPlanDialog
         open={createPlanOpen}

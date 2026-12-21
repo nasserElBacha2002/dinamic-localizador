@@ -30,6 +30,7 @@ export type BillingCommercialPromotionDetails = {
   referenceMonthlyAmount: string;
   termsVersion: string;
   cancellationPolicyJson: string | null;
+  publicWebsiteEnabled: boolean;
   createdByUserId: string;
   createdAt: string;
   updatedAt: string;

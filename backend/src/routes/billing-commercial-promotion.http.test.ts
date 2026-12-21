@@ -113,6 +113,7 @@ describe("billing commercial promotion HTTP", () => {
       referenceMonthlyAmount: "10.000000",
       termsVersion: "v1",
       cancellationPolicyJson: null,
+      publicWebsiteEnabled: false,
       createdByUserId: "super-1",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

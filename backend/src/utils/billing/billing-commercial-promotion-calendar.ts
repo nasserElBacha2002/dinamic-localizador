@@ -90,6 +90,10 @@ const assertTimeZone = (timeZone: string): string => {
 };
 
 /** Calendar date of an instant in the given IANA zone. */
+/** Civil month start (YYYY-MM-01) as reference instant for Buenos Aires calendar months (03:00 UTC). */
+export const civilMonthStartReferenceInstant = (civilMonthStartOn: string): Date =>
+  new Date(`${formatCivilDate(parseCivilDate(civilMonthStartOn))}T03:00:00.000Z`);
+
 export const calendarDateInTimeZone = (instant: Date, timeZone: string): string => {
   if (Number.isNaN(instant.getTime())) {
     throw new AppError(400, "BILLING_PROMOTION_INVALID_REFERENCE", "La fecha de referencia es inválida.");

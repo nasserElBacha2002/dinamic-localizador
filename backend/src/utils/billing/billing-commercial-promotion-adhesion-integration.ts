@@ -293,7 +293,10 @@ export const assertPromotionAdhesionSubscriptionLink = async (input: {
     );
   }
 
-  const benefitTerms = await billingSubscriptionTermRepository.listBySubscriptionId(subscriptionId);
+  const benefitTerms = await billingSubscriptionTermRepository.listBySubscriptionId(
+    subscriptionId,
+    input.transaction,
+  );
   assertTermPlanAtCivilDate(
     benefitTerms,
     input.calendarStartOn,

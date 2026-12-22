@@ -19,7 +19,7 @@ export function LandingPage() {
   const launchPromotion = usePublicLaunchPromotion();
   const offer = launchPromotion.ready ? launchPromotion.data?.promotion : null;
   const promotedPlan = offer && catalogQuery.data?.plans.find(
-    (plan) => plan.planId === offer.billingPlanId && plan.planKind === "STANDARD" && plan.offerKind !== "TRIAL",
+    (plan) => plan.planId.toLowerCase() === offer.billingPlanId.toLowerCase() && plan.planKind === "STANDARD" && plan.offerKind !== "TRIAL",
   );
   const promotion = promotedPlan ? offer : null;
 

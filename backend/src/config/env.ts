@@ -193,7 +193,10 @@ const envSchema = z
       z.string().min(1).optional(),
     ),
     /** Optional actor for public registration provisioning (otherwise first active platform admin). */
-    PUBLIC_REGISTRATION_ACTOR_USER_ID: z.string().uuid().optional(),
+    PUBLIC_REGISTRATION_ACTOR_USER_ID: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.string().uuid().optional(),
+    ),
     /** Enables autonomous 15-day trial registration on the public API (independent of checkout simulation). */
     PUBLIC_TRIAL_REGISTRATION_ENABLED: z.stringbool().default(false),
     PUBLIC_TRIAL_DURATION_DAYS: z.coerce.number().int().positive().max(90).default(15),

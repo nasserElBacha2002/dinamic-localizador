@@ -57,6 +57,38 @@ const CANCELLATION_OPTIONS = [
   { value: "PERCENT_REMAINING", label: "Porcentaje restante" },
 ];
 
+function readCancellationPolicy(json: string | null) {
+  if (!json) return null;
+  try {
+    const policy = JSON.parse(json) as { kind?: string; months?: number; percent?: string } | null;
+    switch (policy?.kind) {
+      case "NONE":
+      case "RECOVER_BONIFIED":
+        return { kind: policy.kind };
+      case "FIXED_MONTHS":
+        return typeof policy.months === "number" ? { kind: policy.kind, months: policy.months } : null;
+      case "PERCENT_REMAINING":
+        return typeof policy.percent === "string" ? { kind: policy.kind, percent: policy.percent } : null;
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+function toLocalDateTimeInput(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+function adhesionInstant(value: string, original: string | null): string | null {
+  // The input only displays minutes. Keep the original instant if the displayed value is unchanged.
+  if (!value) return null;
+  return value === toLocalDateTimeInput(original) ? original : new Date(value).toISOString();
+}
+
 function effectivePublicWebsiteState(row: BillingCommercialPromotionDetails): {
   label: string;
   tone: "success" | "warning" | "neutral";
@@ -124,6 +156,7 @@ export function CommercialCatalogPromotionsPanel() {
   const publicWebsiteMutation = useSetCommercialPromotionPublicWebsite();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingDraft, setEditingDraft] = useState<BillingCommercialPromotionDetails | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const detailQuery = useCommercialPromotionDetail(detailId, Boolean(detailId));
   const [promotionCode, setPromotionCode] = useState("");
@@ -144,7 +177,7 @@ export function CommercialCatalogPromotionsPanel() {
   const planOptions = useMemo(
     () =>
       (catalogQuery.data ?? []).map((plan) => ({
-        value: plan.id,
+        value: plan.id.toLowerCase(),
         label: `${plan.displayName} (${plan.planCode})`,
       })),
     [catalogQuery.data],
@@ -163,16 +196,21 @@ export function CommercialCatalogPromotionsPanel() {
   };
 
   const openDraftEditor = (promotion: BillingCommercialPromotionDetails) => {
-    setDetailId(promotion.id);
+    const policy = readCancellationPolicy(promotion.cancellationPolicyJson);
+    setEditingDraft(promotion);
+    setCreateError(null);
     setDisplayName(promotion.displayName);
     setDescription(promotion.description ?? "");
-    setBillingPlanId(promotion.billingPlanId);
+    setBillingPlanId(promotion.billingPlanId.toLowerCase());
     setReferenceCurrency(promotion.referenceCurrency);
     setReferenceAmount(promotion.referenceMonthlyAmount);
     setTermsVersion(promotion.termsVersion);
     setStages(promotion.stages.map((stage) => ({ ...stage })));
-    setAdhesionOpensAt(promotion.adhesionOpensAt?.slice(0, 16) ?? "");
-    setAdhesionClosesAt(promotion.adhesionClosesAt?.slice(0, 16) ?? "");
+    setAdhesionOpensAt(toLocalDateTimeInput(promotion.adhesionOpensAt));
+    setAdhesionClosesAt(toLocalDateTimeInput(promotion.adhesionClosesAt));
+    setCancellationKind(policy?.kind ?? null);
+    setCancellationMonths(policy?.months ?? 3);
+    setCancellationPercent(policy?.percent ?? "50");
     setCreateOpen(true);
   };
 
@@ -192,12 +230,12 @@ export function CommercialCatalogPromotionsPanel() {
   const buildPayload = () => ({
     displayName: displayName.trim(),
     description: description.trim() || null,
-    billingPlanId: billingPlanId!,
+    billingPlanId: catalogQuery.data?.find((plan) => plan.id.toLowerCase() === billingPlanId)?.id ?? billingPlanId!,
     referenceCurrency: referenceCurrency.trim().toUpperCase(),
     referenceMonthlyAmount: referenceAmount.trim(),
     termsVersion: termsVersion.trim(),
-    adhesionOpensAt: adhesionOpensAt ? new Date(adhesionOpensAt).toISOString() : null,
-    adhesionClosesAt: adhesionClosesAt ? new Date(adhesionClosesAt).toISOString() : null,
+    adhesionOpensAt: adhesionInstant(adhesionOpensAt, editingDraft?.adhesionOpensAt ?? null),
+    adhesionClosesAt: adhesionInstant(adhesionClosesAt, editingDraft?.adhesionClosesAt ?? null),
     stages: stages.map((stage, index) => ({ ...stage, stageOrder: index + 1 })),
     cancellationPolicy: buildCancellationPolicy(),
   });
@@ -286,11 +324,18 @@ export function CommercialCatalogPromotionsPanel() {
                 size="compact-sm"
                 variant="light"
                 loading={publishMutation.isPending}
-                onClick={() =>
+                onClick={() => {
+                  if (!readCancellationPolicy(row.cancellationPolicyJson)) {
+                    notifications.show({
+                      color: "red",
+                      message: "Definí la política de cancelación antes de publicar la promoción.",
+                    });
+                    return;
+                  }
                   void publishMutation
                     .mutateAsync(row.id)
-                    .then(() => notifications.show({ color: "green", message: "Promoción publicada." }))
-                }
+                    .then(() => notifications.show({ color: "green", message: "Promoción publicada." }));
+                }}
               >
                 Publicar
               </Button>
@@ -329,8 +374,8 @@ export function CommercialCatalogPromotionsPanel() {
     }
     setCreateError(null);
     try {
-      if (detailId && detailQuery.data?.status === "DRAFT") {
-        await updateMutation.mutateAsync({ promotionId: detailId, body: buildPayload() });
+      if (editingDraft) {
+        await updateMutation.mutateAsync({ promotionId: editingDraft.id, body: buildPayload() });
         notifications.show({ color: "green", message: "Borrador actualizado." });
       } else {
         await createMutation.mutateAsync({
@@ -340,7 +385,7 @@ export function CommercialCatalogPromotionsPanel() {
         notifications.show({ color: "green", message: "Promoción creada en borrador." });
       }
       setCreateOpen(false);
-      setDetailId(null);
+      setEditingDraft(null);
     } catch (error) {
       setCreateError(getApiErrorMessage(error));
     }
@@ -366,7 +411,10 @@ export function CommercialCatalogPromotionsPanel() {
           <Button
             onClick={() => {
               setCreateError(null);
-              setDetailId(null);
+              setEditingDraft(null);
+              setCancellationKind(null);
+              setCancellationMonths(3);
+              setCancellationPercent("50");
               setPromotionCode("");
               setDisplayName("");
               setDescription("");
@@ -410,9 +458,9 @@ export function CommercialCatalogPromotionsPanel() {
         opened={createOpen}
         onClose={() => {
           setCreateOpen(false);
-          setDetailId(null);
+          setEditingDraft(null);
         }}
-        title={detailId ? "Editar borrador" : "Nueva promoción (borrador)"}
+        title={editingDraft ? "Editar borrador" : "Nueva promoción (borrador)"}
         size="lg"
       >
         <Stack gap="sm">
@@ -421,7 +469,7 @@ export function CommercialCatalogPromotionsPanel() {
               Plantilla Argentina 2027 (borrador)
             </Button>
           </Group>
-          {!detailId ? (
+          {!editingDraft ? (
             <TextInput
               label="Código"
               value={promotionCode}
@@ -557,7 +605,7 @@ export function CommercialCatalogPromotionsPanel() {
               variant="default"
               onClick={() => {
                 setCreateOpen(false);
-                setDetailId(null);
+                setEditingDraft(null);
               }}
             >
               Cancelar

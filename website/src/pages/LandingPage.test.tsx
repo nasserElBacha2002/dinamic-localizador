@@ -895,3 +895,62 @@ describe("promoción integrada en el catálogo público", () => {
     });
   }
 });
+
+describe("promoción con UUIDs en distinto casing (MSSQL UNIQUEIDENTIFIER)", () => {
+  it("muestra la barra superior y la tarjeta promo aunque el catálogo devuelva el planId en mayúsculas", async (t) => {
+    const env = globalThis as { __VITE_API_URL__?: string };
+    env.__VITE_API_URL__ = "https://api.test.local/api";
+    t.after(() => { delete env.__VITE_API_URL__; });
+    const plan = {
+      planId: "3F2B8C1E-9A4D-4E6F-8B7A-1C2D3E4F5A6B",
+      planCode: "LANZAMIENTO",
+      planKind: "STANDARD",
+      displayName: "Plan Lanzamiento",
+      marketingFeatures: ["Soporte incluido"],
+      tiers: [{
+        tierId: "tier",
+        seatMin: 1,
+        seatMax: null,
+        priceOptions: [{ priceId: "price", billingPeriod: "MONTHLY", amount: "300", currency: "USD" }],
+      }],
+    };
+    const promotion = {
+      billingPlanId: "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b",
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+      displayName: "Lanzamiento Argentina 2027",
+      description: null,
+      referenceMonthlyAmount: "300",
+      referenceCurrency: "USD",
+      settlementNote: "Pagás por transferencia bancaria.",
+      registrationEligible: true,
+      registrationPath: "https://app.dinamicoperations.com/registro/promocion?promotionCode=ARGENTINA_LAUNCH_2027",
+      stages: [
+        { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Mes 1: prueba gratis sin compromiso." },
+        { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "Meses 2 y 3: 100% bonificados al continuar." },
+        { stageOrder: 3, stageKind: "PAID_COMMITMENT", periodCount: 12, summary: "12 meses pagos." },
+      ],
+    };
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      if (String(input).endsWith("/catalog")) {
+        return Response.json({ data: { plans: [plan] } });
+      }
+      if (String(input).endsWith("/launch-promotion")) {
+        return Response.json({ data: { available: true, promotion } });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const view = renderPage(<LandingPage />);
+    const card = await view.findByTestId("public-plan-card");
+
+    const bar = await view.findByRole("link", { name: /Lanzamiento Argentina 2027: 3 meses gratis/ });
+    assert.equal(bar.previousElementSibling?.tagName, "HEADER");
+    assert.equal(bar.nextElementSibling?.tagName, "MAIN");
+    assert.doesNotMatch(bar.textContent ?? "", /Ver plan/);
+    assert.match(bar.textContent ?? "", /3 meses gratis en Plan Lanzamiento/);
+
+    await waitFor(() => assert.equal(card.getAttribute("data-promo-active"), "true"));
+    assert.equal(card.parentElement?.getAttribute("data-count"), "1");
+    assert.ok(view.getByText(/PROMOCIÓN ACTIVA · 3 MESES GRATIS/));
+    assert.equal(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href"), promotion.registrationPath);
+  });
+});

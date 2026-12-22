@@ -115,7 +115,7 @@ export function CommercialSection({
             <PublicPlanCard
               key={offering.planId}
               offering={offering}
-              promotion={promotion?.billingPlanId === offering.planId ? promotion : null}
+              promotion={promotion?.billingPlanId?.toLowerCase() === offering.planId.toLowerCase() ? promotion : null}
               trialRegistrationReady={trialRegistration.ready}
             />
           ))}
@@ -268,63 +268,84 @@ function PublicPlanCard({
       data-plan-id={offering.planId}
       data-promo-active={promotion ? "true" : undefined}
     >
-      <PlanCommercialHeader
-        offering={offering}
-        promotion={promotion}
-        monthly={Boolean(monthly)}
-        mode={isTrial ? "trial" : isCustom ? "custom" : "default"}
-      />
-
-      {promotion ? (
-        <PromotionPlanBody promotion={promotion} offering={offering} />
-      ) : monthly ? (
+      {promotion || monthly ? (
         <>
-          <p className={classes.planPrice}>
-            <strong>{formatPublicAmount(monthly.price.amount, monthly.price.currency, "code")}</strong> / mes
-          </p>
-          <p className={classes.commercialBillingNote}>
-            {monthly.price.currency === "USD"
-              ? "Pagás por transferencia en pesos según la cotización vigente."
-              : "Pagás por transferencia bancaria."}
-          </p>
-          <PlanFeatures features={getPlanFeatures(offering, monthly.tier.seatMax)} />
-          <footer className={classes.commercialPlanCardFooter}>
-            <PlanRegistrationLink offering={offering} tierId={monthly.tier.tierId} priceId={monthly.price.priceId} />
-          </footer>
-        </>
-      ) : isTrial ? (
-        <TrialOfferBody offering={offering} trialRegistrationReady={trialRegistrationReady} />
-      ) : isCustom ? (
-        <footer className={classes.commercialPlanCardFooter}>
-          <p className={classes.commercialCustomPriceLabel}>Precio: A convenir</p>
-          <a
-            className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
-            href="#solicitar-demo"
-            data-plan-id={offering.planId}
-            onClick={() => {
-              rememberSelectedCommercialPlan(offering.planId);
-              trackMarketingEvent("cta_demo_click", {
-                location: "commercial_custom_plan",
-                planId: offering.planId,
-              });
-            }}
-          >
-            {DEMO_CTA_LABEL}
-          </a>
-        </footer>
-      ) : (
-        <div className={classes.commercialPlanCardBody}>
-          <div className={classes.commercialTierStack} role="list" aria-label="Escalones disponibles">
-            {offering.tiers.map((tier, tierIndex) => (
-              <CommercialTierOfferBlock
-                key={tier.tierId}
-                offering={offering}
-                tier={tier}
-                isFirst={tierIndex === 0}
-              />
-            ))}
+          {/* Con un solo plan la tarjeta ocupa todo el ancho: primary (izquierda) y secondary (derecha) en desktop. */}
+          <div className={classes.planCardPrimary}>
+            <PlanCommercialHeader
+              offering={offering}
+              promotion={promotion}
+              monthly={Boolean(monthly)}
+            />
+            {promotion ? (
+              <PromotionPlanOffer promotion={promotion} />
+            ) : monthly ? (
+              <>
+                <p className={classes.planPrice}>
+                  <strong>{formatPublicAmount(monthly.price.amount, monthly.price.currency, "code")}</strong> / mes
+                </p>
+                <p className={classes.commercialBillingNote}>
+                  {monthly.price.currency === "USD"
+                    ? "Pagás por transferencia en pesos según la cotización vigente."
+                    : "Pagás por transferencia bancaria."}
+                </p>
+                <footer className={classes.commercialPlanCardFooter}>
+                  <PlanRegistrationLink offering={offering} tierId={monthly.tier.tierId} priceId={monthly.price.priceId} />
+                </footer>
+              </>
+            ) : null}
           </div>
-        </div>
+          <div className={classes.planCardSecondary}>
+            {promotion ? (
+              <PromotionPlanDetails promotion={promotion} offering={offering} />
+            ) : monthly ? (
+              <PlanFeatures features={getPlanFeatures(offering, monthly.tier.seatMax)} />
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <>
+          <PlanCommercialHeader
+            offering={offering}
+            promotion={null}
+            monthly={false}
+            mode={isTrial ? "trial" : isCustom ? "custom" : "default"}
+          />
+          {isTrial ? (
+            <TrialOfferBody offering={offering} trialRegistrationReady={trialRegistrationReady} />
+          ) : isCustom ? (
+            <footer className={classes.commercialPlanCardFooter}>
+              <p className={classes.commercialCustomPriceLabel}>Precio: A convenir</p>
+              <a
+                className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
+                href="#solicitar-demo"
+                data-plan-id={offering.planId}
+                onClick={() => {
+                  rememberSelectedCommercialPlan(offering.planId);
+                  trackMarketingEvent("cta_demo_click", {
+                    location: "commercial_custom_plan",
+                    planId: offering.planId,
+                  });
+                }}
+              >
+                {DEMO_CTA_LABEL}
+              </a>
+            </footer>
+          ) : (
+            <div className={classes.commercialPlanCardBody}>
+              <div className={classes.commercialTierStack} role="list" aria-label="Escalones disponibles">
+                {offering.tiers.map((tier, tierIndex) => (
+                  <CommercialTierOfferBlock
+                    key={tier.tierId}
+                    offering={offering}
+                    tier={tier}
+                    isFirst={tierIndex === 0}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </article>
   );
@@ -426,7 +447,41 @@ function getPlanFeatures(offering: PublicCommercialPlanOffering, seatMax?: numbe
   return features;
 }
 
-function PromotionPlanBody({
+function PromotionPlanOffer({
+  promotion,
+}: {
+  promotion: PublicLaunchPromotion;
+}) {
+  const monthlyPrice = formatPublicAmount(promotion.referenceMonthlyAmount, promotion.referenceCurrency, "code");
+  const freeMonths = formatFreeMonths(promotion.stages);
+  const paidMonths = promotion.stages
+    .filter((stage) => stage.stageKind === "PAID_COMMITMENT")
+    .reduce((total, stage) => total + stage.periodCount, 0);
+
+  return (
+    <>
+      <p className={classes.promotionPrice}>
+        <strong>{freeMonths ?? `${monthlyPrice} / mes`}</strong>
+        {freeMonths && paidMonths > 0 ? <span>después, {monthlyPrice} / mes</span> : null}
+      </p>
+      <footer className={classes.commercialPlanCardFooter}>
+        <a
+          className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
+          href={promotion.registrationPath}
+          onClick={() => trackMarketingEvent("cta_launch_promotion_click", {
+            location: "commercial_plan",
+            promotionCode: promotion.promotionCode,
+          })}
+        >
+          Elegir este plan
+        </a>
+        <p className={classes.promotionMicrocopy}>Aplica promo {promotion.displayName}</p>
+      </footer>
+    </>
+  );
+}
+
+function PromotionPlanDetails({
   promotion,
   offering,
 }: {
@@ -434,7 +489,6 @@ function PromotionPlanBody({
   offering: PublicCommercialPlanOffering;
 }) {
   const monthlyPrice = formatPublicAmount(promotion.referenceMonthlyAmount, promotion.referenceCurrency, "code");
-  const freeMonths = formatFreeMonths(promotion.stages);
   const paidMonths = promotion.stages
     .filter((stage) => stage.stageKind === "PAID_COMMITMENT")
     .reduce((total, stage) => total + stage.periodCount, 0);
@@ -443,11 +497,7 @@ function PromotionPlanBody({
 
   return (
     <>
-      <p className={classes.promotionPrice}>
-        <strong>{freeMonths ?? `${monthlyPrice} / mes`}</strong>
-        {freeMonths && paidMonths > 0 ? <span>después, {monthlyPrice} / mes</span> : null}
-      </p>
-      <ol className={classes.promotionStages} aria-label="Etapas de la promoción" role="list">
+            <ol className={classes.promotionStages} aria-label="Etapas de la promoción" role="list">
         {promotion.stages.map((stage, index) => {
           const firstMonth = promotion.stages.slice(0, index)
             .reduce((months, previous) => months + previous.periodCount, 1);
@@ -492,19 +542,6 @@ function PromotionPlanBody({
           <PlanFeatures features={features} />
         </div>
       ) : null}
-      <footer className={classes.commercialPlanCardFooter}>
-        <a
-          className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
-          href={promotion.registrationPath}
-          onClick={() => trackMarketingEvent("cta_launch_promotion_click", {
-            location: "commercial_plan",
-            promotionCode: promotion.promotionCode,
-          })}
-        >
-          Elegir este plan
-        </a>
-        <p className={classes.promotionMicrocopy}>Aplica promo {promotion.displayName}</p>
-      </footer>
     </>
   );
 }

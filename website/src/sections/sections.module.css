@@ -1816,18 +1816,110 @@
   align-items: stretch;
 }
 
-.planGridV2[data-count="0"],
-.planGridV2[data-count="1"] {
+.planGridV2[data-count="0"] {
   grid-template-columns: minmax(0, 420px);
 }
 
+/* Un solo plan: la tarjeta ocupa todo el ancho del contenedor (alineada con los 3 pasos). */
+.planGridV2[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .planGridV2[data-count="2"] {
-  grid-template-columns: repeat(2, minmax(0, 420px));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 @media (max-width: 900px) {
   .planGridV2[data-count] {
     grid-template-columns: minmax(0, 420px);
+  }
+
+  .planGridV2[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.planGridV2[data-count="1"] .commercialPlanCard,
+.planGridV2[data-count="2"] .commercialPlanCard {
+  max-width: none;
+}
+
+/* Los wrappers de columnas no generan caja salvo en la tarjeta única de desktop. */
+.planCardPrimary,
+.planCardSecondary {
+  display: contents;
+}
+
+@media (min-width: 901px) {
+  .planGridV2[data-count="1"] .commercialPlanCard:has(> .planCardPrimary) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: clamp(2rem, 5vw, 4rem);
+    align-items: center;
+    padding: clamp(28px, 3.5vw, 44px);
+  }
+
+  .planGridV2[data-count="1"] .planCardPrimary,
+  .planGridV2[data-count="1"] .planCardSecondary {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .planGridV2[data-count="1"] .planCardPrimary {
+    align-items: flex-start;
+  }
+
+  .planGridV2[data-count="1"] .planCardPrimary .commercialPlanCardFooter {
+    align-self: stretch;
+    align-items: flex-start;
+    margin-top: 0;
+    padding-top: 1.5rem;
+    max-width: 22rem;
+  }
+
+  .planGridV2[data-count="1"] .planCardPrimary .commercialPlanCardCta {
+    width: auto;
+    min-width: 14rem;
+    padding-inline: 2rem;
+  }
+
+  .planGridV2[data-count="1"] .planCardPrimary .promotionMicrocopy {
+    text-align: left;
+  }
+
+  .planGridV2[data-count="1"] .planCardSecondary > .promotionStages:first-child {
+    margin-top: 0;
+  }
+}
+
+/* Con los wrappers en display: contents se conserva el orden vertical original:
+   encabezado, precio, etapas, diferenciales, CTA. */
+.planCardPrimary > .commercialPlanCardHeader {
+  order: 1;
+}
+
+.planCardPrimary > .promotionPrice,
+.planCardPrimary > .planPrice {
+  order: 2;
+}
+
+.planCardPrimary > .commercialBillingNote {
+  order: 3;
+}
+
+.planCardSecondary > * {
+  order: 4;
+}
+
+.planCardPrimary > .commercialPlanCardFooter {
+  order: 5;
+}
+
+@media (min-width: 901px) {
+  .planGridV2[data-count="1"] .planCardPrimary > *,
+  .planGridV2[data-count="1"] .planCardSecondary > * {
+    order: 0;
   }
 }
 

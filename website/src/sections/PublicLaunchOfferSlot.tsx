@@ -1,20 +1,41 @@
+import { trackMarketingEvent } from "../analytics/marketing-events";
 import { usePublicLaunchPromotion } from "../hooks/usePublicLaunchPromotion";
-import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
-import { LaunchOfferHero } from "./LaunchOfferHero";
+import { formatPublicAmount } from "../utils/public-commercial-labels";
+import shared from "../styles/landing-shared.module.css";
+import classes from "./sections.module.css";
 
-type PublicLaunchOfferSlotProps = {
-  ctaLocation: "hero" | "launch_campaign" | "cleaning_hero";
-};
-
-export function PublicLaunchOfferSlot({ ctaLocation }: PublicLaunchOfferSlotProps) {
-  const trialRegistration = usePublicTrialRegistration();
+export function PublicLaunchOfferSlot({ ctaLocation }: { ctaLocation: "launch_campaign" | "cleaning_hero" }) {
   const launchPromotion = usePublicLaunchPromotion();
-
-  if (!launchPromotion.ready || !trialRegistration.ready || !launchPromotion.data?.promotion) {
-    return <div data-slot="launch-offer-hero" hidden aria-hidden="true" />;
-  }
+  const promotion = launchPromotion.ready ? launchPromotion.data?.promotion : null;
+  if (!promotion) return null;
 
   return (
-    <LaunchOfferHero promotion={launchPromotion.data.promotion} ctaLocation={ctaLocation} />
+    <div className={classes.campaignOffer}>
+      <p className={classes.launchOfferEyebrow}>{promotion.displayName}</p>
+      <ul className={classes.launchOfferSteps} aria-label="Etapas de la promoción">
+        {promotion.stages.map((stage) => (
+          <li key={stage.stageOrder}>{stage.summary}</li>
+        ))}
+      </ul>
+      <p className={classes.launchOfferPrice}>
+        Referencia{" "}
+        <strong>
+          {formatPublicAmount(promotion.referenceMonthlyAmount, promotion.referenceCurrency, "code")}/mes
+        </strong>
+        . {promotion.settlementNote}
+      </p>
+      <a
+        className={shared.btnPrimary}
+        href={promotion.registrationPath}
+        onClick={() =>
+          trackMarketingEvent("cta_launch_promotion_click", {
+            location: ctaLocation,
+            promotionCode: promotion.promotionCode,
+          })
+        }
+      >
+        Solicitar promoción
+      </a>
+    </div>
   );
 }

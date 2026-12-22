@@ -14,6 +14,7 @@ export type PublicLaunchPromotion = {
   referenceMonthlyAmount: string;
   settlementNote: string;
   stages: PublicLaunchPromotionStage[];
+  billingPlanId: string;
   registrationEligible: boolean;
   registrationPath: string;
 };

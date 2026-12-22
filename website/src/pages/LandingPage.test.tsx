@@ -456,7 +456,7 @@ describe("LandingPage", () => {
     assert.equal(container.querySelector("#control")?.getAttribute("data-testid"), "whatsapp-section");
   });
 
-  it("no muestra el bloque FAQ de la home, destaca la puesta en marcha junto al CTA y deja el slot vacío", () => {
+  it("no muestra el bloque FAQ de la home, destaca la puesta en marcha junto al CTA y omite el anuncio promocional", () => {
     const { container, getByRole } = renderPage(<LandingPage />);
     assert.equal(container.querySelector("#preguntas-frecuentes-home"), null);
     assert.doesNotMatch(container.textContent ?? "", /¿Qué incluye la prueba\?|¿Cuánto lleva ponerlo en marcha\?/);
@@ -468,12 +468,8 @@ describe("LandingPage", () => {
     assert.doesNotMatch(container.textContent ?? "", /15 días/i);
     const security = getByRole("link", { name: "Seguridad privada" });
     assert.equal(security.getAttribute("href"), "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/");
-    for (const slot of ["launch-offer-hero"]) {
-      const node = container.querySelector(`[data-slot="${slot}"]`);
-      assert.ok(node?.hasAttribute("hidden"));
-      assert.equal(node?.getAttribute("aria-hidden"), "true");
-      assert.equal(node?.childNodes.length, 0);
-    }
+    assert.equal(container.querySelector('a[href="#comercial"]'), null);
+    assert.equal(container.querySelector('[data-slot="launch-offer-hero"]'), null);
   });
 
   it("navbar muestra lockup horizontal e isotipo para el viewport", () => {
@@ -821,4 +817,81 @@ describe("LandingPage", () => {
     );
     assert.equal(queryByText(/puede adaptarse a tus servicios/i), null);
   });
+});
+
+describe("promoción integrada en el catálogo público", () => {
+  for (const scenario of ["active", "unavailable", "other-plan"] as const) {
+    it(`renderiza la tarjeta y CTA correctos con promoción ${scenario}`, async (t) => {
+      const env = globalThis as { __VITE_API_URL__?: string };
+      env.__VITE_API_URL__ = "https://api.test.local/api";
+      t.after(() => { delete env.__VITE_API_URL__; });
+      const plan = {
+        planId: "launch",
+        planCode: "LANZAMIENTO",
+        planKind: "STANDARD",
+        displayName: "Plan Lanzamiento",
+        marketingFeatures: ["Soporte incluido"],
+        tiers: [{
+          tierId: "tier",
+          seatMin: 1,
+          seatMax: null,
+          priceOptions: [{ priceId: "price", billingPeriod: "MONTHLY", amount: "300", currency: "USD" }],
+        }],
+      };
+      const promotion = {
+        billingPlanId: scenario === "other-plan" ? "different" : plan.planId,
+        promotionCode: "ARGENTINA_LAUNCH_2027",
+        displayName: "Lanzamiento Argentina 2027",
+        description: "Borrador de referencia",
+        referenceMonthlyAmount: "300",
+        referenceCurrency: "USD",
+        settlementNote: "Pagás por transferencia bancaria.",
+        registrationEligible: true,
+        registrationPath: "https://app.dinamicoperations.com/registro/promocion?promotionCode=ARGENTINA_LAUNCH_2027",
+        stages: [
+          { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Mes 1: prueba gratis sin compromiso." },
+          { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "Meses 2 y 3: 100% bonificados al continuar." },
+          { stageOrder: 3, stageKind: "PAID_COMMITMENT", periodCount: 12, summary: "12 meses pagos." },
+        ],
+      };
+      t.mock.method(globalThis, "fetch", async (input: unknown) => {
+        if (String(input).endsWith("/catalog")) {
+          return Response.json({ data: { plans: [plan] } });
+        }
+        if (String(input).endsWith("/launch-promotion")) {
+          return Response.json({ data: { available: scenario !== "unavailable", promotion } });
+        }
+        return new Response(null, { status: 404 });
+      });
+      const view = renderPage(<LandingPage />);
+      const card = await view.findByTestId("public-plan-card");
+      assert.equal(card.parentElement?.getAttribute("data-count"), "1");
+
+      if (scenario === "active") {
+        const bar = await view.findByRole("link", { name: /Lanzamiento Argentina 2027: 3 meses gratis/ });
+        assert.equal(bar.getAttribute("href"), "#comercial");
+        assert.equal(bar.previousElementSibling?.tagName, "HEADER");
+        assert.equal(bar.nextElementSibling?.tagName, "MAIN");
+        assert.doesNotMatch(bar.textContent ?? "", /Ver plan/);
+        assert.match(bar.textContent ?? "", /3 meses gratis en Plan Lanzamiento/);
+        assert.equal(card.getAttribute("data-promo-active"), "true");
+        assert.equal(card.querySelector("ol")?.children.length, 3);
+        assert.ok(view.getByText(/PROMOCIÓN ACTIVA · 3 MESES GRATIS/));
+        assert.equal(card.querySelector("p > strong")?.textContent, "3 meses gratis");
+        assert.ok(view.getByText(/después, USD\s*300 \/ mes/));
+        assert.ok(view.getByText("MESES 2 Y 3"));
+        assert.ok(view.getByText("DESPUÉS · 12 MESES PAGOS"));
+        assert.ok(view.getByText("DIFERENCIALES"));
+        assert.equal(card.querySelector("footer a + p")?.textContent, "Aplica promo Lanzamiento Argentina 2027");
+        assert.equal(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href"), promotion.registrationPath);
+      } else {
+        assert.equal(view.container.querySelector('a[href="#comercial"]'), null);
+        assert.equal(card.getAttribute("data-promo-active"), null);
+        assert.match(card.textContent ?? "", /Plan mensual.*USD\s*300.*\/ mes/);
+        assert.match(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href") ?? "", /\/registro\?planId=launch/);
+      }
+
+      assert.doesNotMatch(view.container.textContent ?? "", /Borrador de referencia|Desde 1 colaboradores/);
+    });
+  }
 });

@@ -1,0 +1,82 @@
+.panel {
+  width: 100%;
+  max-width: 468px;
+}
+
+.panel .card {
+  padding: 32px;
+  border: 1px solid #e9ecef;
+  border-radius: 16px;
+}
+
+@media (max-width: 480px) {
+  .panel {
+    padding-inline: 1rem;
+  }
+
+  .panel .card {
+    padding: 1.25rem;
+  }
+}
+
+.promotionCode {
+  background: #ffe8d6;
+  color: #993f00;
+}
+
+.promotionOffer {
+  padding: 1rem;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  background: #f8f9fa;
+}
+
+.promotionStages {
+  display: grid;
+  gap: .65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.promotionStages li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: .625rem;
+}
+
+.promotionStages li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1.5rem;
+  bottom: -.65rem;
+  left: .75rem;
+  border-left: 1px solid #e7b99a;
+}
+
+.promotionStageNumber {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #ffe8d6;
+  color: #993f00;
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+.promotionStageLabel {
+  color: #993f00;
+}
+
+.promotionContext > :first-child {
+  min-width: 0;
+}
+
+.promotionContext .promotionCode {
+  flex-shrink: 0;
+  max-width: 55%;
+}

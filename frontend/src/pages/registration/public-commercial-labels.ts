@@ -13,7 +13,7 @@ export function formatPublicPriceKind(kind: BillingPriceKind): string {
   return kind === "PROMOTIONAL" ? "Promoción" : "Precio regular";
 }
 
-export function formatPublicAmount(amount: string, currency: string): string {
+export function formatPublicAmount(amount: string, currency: string, currencyDisplay: "symbol" | "code" = "symbol"): string {
   const numeric = Number.parseFloat(amount);
   if (!Number.isFinite(numeric)) {
     return `${currency} ${amount}`;
@@ -21,6 +21,7 @@ export function formatPublicAmount(amount: string, currency: string): string {
   const formatter = new Intl.NumberFormat("es-AR", {
     style: "currency",
     currency,
+    currencyDisplay,
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });

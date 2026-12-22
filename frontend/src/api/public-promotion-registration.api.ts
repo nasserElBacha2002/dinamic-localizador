@@ -8,7 +8,7 @@ export type PublicPromotionRegistrationOffer = {
     referenceCurrency: string;
     referenceMonthlyAmount: string;
     settlementNote: string;
-    stages: Array<{ summary: string }>;
+    stages: Array<{ stageOrder: number; stageKind: string; periodCount: number; summary: string }>;
   };
   planDisplayName: string;
   tierDisplayName: string;
@@ -17,7 +17,7 @@ export type PublicPromotionRegistrationOffer = {
   billingPeriod: string;
   priceKind: string;
   seatMin: number;
-  seatMax: number;
+  seatMax: number | null;
   validatedAt: string;
 };
 

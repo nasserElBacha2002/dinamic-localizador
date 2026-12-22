@@ -13,7 +13,7 @@ export function formatPublicPriceKind(kind: BillingPriceKind): string {
   return kind === "PROMOTIONAL" ? "Promoción" : "Precio regular";
 }
 
-export function formatPublicAmount(amount: string, currency: string): string {
+export function formatPublicAmount(amount: string, currency: string, currencyDisplay: "symbol" | "code" = "symbol"): string {
   const numeric = Number.parseFloat(amount);
   if (!Number.isFinite(numeric)) {
     return `${currency} ${amount}`;
@@ -21,6 +21,7 @@ export function formatPublicAmount(amount: string, currency: string): string {
   return new Intl.NumberFormat("es-AR", {
     style: "currency",
     currency,
+    currencyDisplay,
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(numeric);
@@ -32,7 +33,7 @@ export function formatPublicPlanKindBadge(planKind: BillingPlanKind): string {
 
 export function formatSeatCapacity(seatMin: number, seatMax: number | null): string {
   if (seatMax == null) {
-    return `Desde ${seatMin} colaboradores`;
+    return seatMin <= 1 ? "Sin límite de colaboradores" : `Desde ${seatMin} colaboradores`;
   }
   return `Hasta ${seatMax} colaboradores`;
 }

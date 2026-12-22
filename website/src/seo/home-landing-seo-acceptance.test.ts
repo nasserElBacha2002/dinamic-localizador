@@ -78,7 +78,7 @@ describe("home landing SEO (DIN-471)", () => {
     assert.doesNotMatch(html, /id="preguntas-frecuentes-home"|<details/);
     assert.match(html, new RegExp(`<p><strong>${escapeRegex(HOME_SETUP_FACT)}</strong></p>`));
     assert.doesNotMatch(html, /launch-offer-faq/);
-    assert.match(html, /data-slot="launch-offer-hero" hidden aria-hidden="true"><\/div>/);
+    assert.doesNotMatch(html, /launch-offer-hero|promoBar/);
     for (const { title } of SITUATIONS) {
       assert.ok(html.includes(`<h3>${title}</h3>`), title);
     }

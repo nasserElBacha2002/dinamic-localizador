@@ -6,6 +6,8 @@ import { CommercialSection } from "../sections/CommercialSection";
 import { DemoSection } from "../sections/DemoSection";
 import { HeroSection } from "../sections/HeroSection";
 import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
+import { usePublicLaunchPromotion } from "../hooks/usePublicLaunchPromotion";
+import { PromotionBar } from "../sections/PromotionBar";
 import { SituationsCarousel } from "../sections/SituationsCarousel";
 import { VideoSection } from "../sections/VideoSection";
 import { WhatsAppSection } from "../sections/WhatsAppSection";
@@ -13,6 +15,12 @@ import { LANDING_OG_IMAGE } from "../content/landing-editorial";
 
 export function LandingPage() {
   const catalogQuery = usePublicCommercialCatalog();
+
+  const launchPromotion = usePublicLaunchPromotion();
+  const offer = launchPromotion.ready ? launchPromotion.data?.promotion : null;
+  const promotion = offer && catalogQuery.data?.plans.some(
+    (plan) => plan.planId === offer.billingPlanId && plan.planKind === "STANDARD" && plan.offerKind !== "TRIAL",
+  ) ? offer : null;
 
   useLandingDocumentMeta({
     ogImage: LANDING_OG_IMAGE.url,
@@ -30,11 +38,12 @@ export function LandingPage() {
   return (
     <div className="marketing-root">
       <MarketingHeader />
+      {promotion ? <PromotionBar promotion={promotion} /> : null}
       <main>
         <HeroSection />
         <VideoSection />
         <WhatsAppSection />
-        <CommercialSection catalogQuery={catalogQuery} />
+        <CommercialSection catalogQuery={catalogQuery} promotion={promotion} />
         <SituationsCarousel />
         <DemoSection />
       </main>

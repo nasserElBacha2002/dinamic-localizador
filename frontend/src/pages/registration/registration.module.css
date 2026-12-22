@@ -1,0 +1,44 @@
+.panel {
+  width: 100%;
+  max-width: 468px;
+}
+
+.panel .card {
+  padding: 32px;
+  border: 1px solid #e9ecef;
+  border-radius: 16px;
+}
+
+@media (max-width: 480px) {
+  .panel {
+    padding-inline: 1rem;
+  }
+
+  .panel .card {
+    padding: 1.25rem;
+  }
+}
+
+.promotionCode {
+  background: #ffe8d6;
+  color: #993f00;
+}
+
+.promotionOffer {
+  padding: 1rem;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  background: #f8f9fa;
+}
+
+.promotionStages {
+  display: grid;
+  gap: .5rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.promotionStages li::marker {
+  color: #993f00;
+  font-weight: 700;
+}

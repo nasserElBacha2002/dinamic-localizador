@@ -1,8 +1,4 @@
-import {
-  BILLING_LAUNCH_INCLUDED_SEAT_MAX,
-  BILLING_LAUNCH_INCLUDED_SEAT_MIN,
-  BILLING_LAUNCH_TIER_CODE,
-} from "../../constants/billing-launch-plan";
+import { BILLING_LAUNCH_TIER_CODE } from "../../constants/billing-launch-plan";
 import { AppError } from "../../errors/app-error";
 import { billingPlanPriceRepository } from "../../repositories/billing/billing-plan-price.repository";
 import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
@@ -45,8 +41,8 @@ export const resolvePromotionPlanCommercialOffer = async (input: {
     currency: input.referenceCurrency,
     billingPeriod: "MONTHLY",
     priceKind: "REGULAR",
-    seatMin: BILLING_LAUNCH_INCLUDED_SEAT_MIN,
-    seatMax: BILLING_LAUNCH_INCLUDED_SEAT_MAX,
+    seatMin: tier.seatMin,
+    seatMax: tier.seatMax,
     validatedAt: at,
     isPromotionOffering: true,
   };

@@ -18,9 +18,10 @@ export function LandingPage() {
 
   const launchPromotion = usePublicLaunchPromotion();
   const offer = launchPromotion.ready ? launchPromotion.data?.promotion : null;
-  const promotion = offer && catalogQuery.data?.plans.some(
+  const promotedPlan = offer && catalogQuery.data?.plans.find(
     (plan) => plan.planId === offer.billingPlanId && plan.planKind === "STANDARD" && plan.offerKind !== "TRIAL",
-  ) ? offer : null;
+  );
+  const promotion = promotedPlan ? offer : null;
 
   useLandingDocumentMeta({
     ogImage: LANDING_OG_IMAGE.url,
@@ -38,7 +39,7 @@ export function LandingPage() {
   return (
     <div className="marketing-root">
       <MarketingHeader />
-      {promotion ? <PromotionBar promotion={promotion} /> : null}
+      {promotion && promotedPlan ? <PromotionBar promotion={promotion} planName={promotedPlan.displayName} /> : null}
       <main>
         <HeroSection />
         <VideoSection />

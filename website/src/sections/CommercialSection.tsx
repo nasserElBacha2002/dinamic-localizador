@@ -12,6 +12,7 @@ import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
 import type { PublicCommercialPlanOffering } from "../types/public-commercial-catalog";
 import shared from "../styles/landing-shared.module.css";
 import {
+  formatFreeMonths,
   formatPublicAmount,
   formatPublicBillingPeriod,
   formatPublicPlanKindBadge,
@@ -140,11 +141,10 @@ function PlanCommercialHeader({
   monthly: boolean;
 }) {
   const isTrial = mode === "trial";
-  const badgeLabel = promotion
-    ? "Promoción activa"
-    : monthly
-      ? "Plan mensual"
-      : offering.marketingBadge?.trim() || formatPublicPlanKindBadge(offering.planKind);
+  const freeMonths = promotion && formatFreeMonths(promotion.stages);
+  const badgeLabel = monthly
+    ? "Plan mensual"
+    : offering.marketingBadge?.trim() || formatPublicPlanKindBadge(offering.planKind);
   const briefDescription = mode === "default" && !monthly && !promotion
     ? offering.marketingDescription?.trim() || offering.description?.trim()
     : null;
@@ -156,11 +156,18 @@ function PlanCommercialHeader({
   return (
     <>
       <header className={classes.commercialPlanCardHeader}>
-        {!isTrial ? <span className={classes.commercialPlanKindBadge}>{badgeLabel}</span> : null}
+        {promotion ? (
+          <span className={classes.promotionCardBadge}>
+            <span aria-hidden="true">●</span>{" "}PROMOCIÓN ACTIVA{freeMonths ? ` · ${freeMonths.toUpperCase()}` : ""}
+          </span>
+        ) : !isTrial ? (
+          <span className={classes.commercialPlanKindBadge}>{badgeLabel}</span>
+        ) : null}
         <h3 id={`plan-${offering.planId}`} className={classes.commercialPlanName}>
           {isTrial ? "Prueba gratis" : offering.displayName}
         </h3>
-        {!isTrial && offering.marketingDrive?.trim() ? (
+        {promotion ? <p className={classes.commercialBillingNote}>{promotion.displayName}</p> : null}
+        {!promotion && !isTrial && offering.marketingDrive?.trim() ? (
           <p className={classes.commercialPlanDrive}>{offering.marketingDrive.trim()}</p>
         ) : null}
         {briefDescription && !/borrador de referencia/i.test(briefDescription) ? (
@@ -427,35 +434,65 @@ function PromotionPlanBody({
   offering: PublicCommercialPlanOffering;
 }) {
   const monthlyPrice = formatPublicAmount(promotion.referenceMonthlyAmount, promotion.referenceCurrency, "code");
+  const freeMonths = formatFreeMonths(promotion.stages);
+  const paidMonths = promotion.stages
+    .filter((stage) => stage.stageKind === "PAID_COMMITMENT")
+    .reduce((total, stage) => total + stage.periodCount, 0);
+  const paidCommitment = `${paidMonths} ${paidMonths === 1 ? "mes pago" : "meses pagos"}`;
+  const features = getPlanFeatures(offering, offering.tiers.length === 1 ? offering.tiers[0].seatMax : undefined);
 
   return (
     <>
-      <ol className={classes.promotionStages} aria-label="Etapas de la promoción">
+      <p className={classes.promotionPrice}>
+        <strong>{freeMonths ?? `${monthlyPrice} / mes`}</strong>
+        {freeMonths && paidMonths > 0 ? <span>después, {monthlyPrice} / mes</span> : null}
+      </p>
+      <ol className={classes.promotionStages} aria-label="Etapas de la promoción" role="list">
         {promotion.stages.map((stage, index) => {
           const firstMonth = promotion.stages.slice(0, index)
             .reduce((months, previous) => months + previous.periodCount, 1);
           const lastMonth = firstMonth + stage.periodCount - 1;
           const monthLabel = firstMonth === lastMonth
             ? `Mes ${firstMonth}`
-            : `Meses ${firstMonth} a ${lastMonth}`;
-          let label = stage.summary;
+            : `Meses ${firstMonth} ${lastMonth === firstMonth + 1 ? "y" : "a"} ${lastMonth}`;
+          let kicker = monthLabel;
+          let title = stage.summary;
+          let detail: string | null = null;
           switch (stage.stageKind) {
             case "TRIAL_NO_COMMITMENT":
-              label = `${monthLabel}: prueba gratis sin compromiso.`;
+              title = "Prueba gratis sin compromiso";
               break;
             case "BONIFIED":
-              label = `${monthLabel}: 100% ${firstMonth === lastMonth ? "bonificado" : "bonificados"} al continuar.`;
+              title = `100 % ${stage.periodCount === 1 ? "bonificado" : "bonificados"} al continuar`;
+              detail = paidMonths > 0 ? `Gratis si aceptás el compromiso comercial de ${paidCommitment}.` : null;
               break;
             case "PAID_COMMITMENT":
-              label = `Después, ${stage.periodCount} ${stage.periodCount === 1 ? "mes pago" : "meses pagos"} a ${monthlyPrice}/mes con compromiso.`;
+              kicker = `Después · ${stage.periodCount} ${stage.periodCount === 1 ? "mes pago" : "meses pagos"}`;
+              title = `${monthlyPrice}/mes`;
+              detail = promotion.referenceCurrency === "USD"
+                ? "En ARS según la cotización FX vigente. Pago por transferencia bancaria."
+                : promotion.settlementNote;
               break;
           }
-          return <li key={stage.stageOrder}>{label}</li>;
+          return (
+            <li key={stage.stageOrder}>
+              <span className={classes.promotionStageNumber} aria-hidden="true">{index + 1}</span>
+              <div>
+                <span className={classes.promotionStageKicker}>{kicker.toUpperCase()}</span>
+                <strong>{title}</strong>
+                {detail ? <p>{detail}</p> : null}
+              </div>
+            </li>
+          );
         })}
       </ol>
-      <PlanFeatures features={getPlanFeatures(offering, offering.tiers.length === 1 ? offering.tiers[0].seatMax : undefined)} />
+      {features.length > 0 ? (
+        <div>
+          <p className={classes.promotionFeaturesTitle}>DIFERENCIALES</p>
+          <PlanFeatures features={features} />
+        </div>
+      ) : null}
       <footer className={classes.commercialPlanCardFooter}>
-        <p className={classes.commercialBillingNote}>{promotion.settlementNote}</p>
         <a
           className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
           href={promotion.registrationPath}
@@ -466,6 +503,7 @@ function PromotionPlanBody({
         >
           Elegir este plan
         </a>
+        <p className={classes.promotionMicrocopy}>Aplica promo {promotion.displayName}</p>
       </footer>
     </>
   );

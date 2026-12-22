@@ -873,8 +873,16 @@ describe("promoción integrada en el catálogo público", () => {
         assert.equal(bar.previousElementSibling?.tagName, "HEADER");
         assert.equal(bar.nextElementSibling?.tagName, "MAIN");
         assert.doesNotMatch(bar.textContent ?? "", /Ver plan/);
+        assert.match(bar.textContent ?? "", /3 meses gratis en Plan Lanzamiento/);
         assert.equal(card.getAttribute("data-promo-active"), "true");
         assert.equal(card.querySelector("ol")?.children.length, 3);
+        assert.ok(view.getByText(/PROMOCIÓN ACTIVA · 3 MESES GRATIS/));
+        assert.equal(card.querySelector("p > strong")?.textContent, "3 meses gratis");
+        assert.ok(view.getByText(/después, USD\s*300 \/ mes/));
+        assert.ok(view.getByText("MESES 2 Y 3"));
+        assert.ok(view.getByText("DESPUÉS · 12 MESES PAGOS"));
+        assert.ok(view.getByText("DIFERENCIALES"));
+        assert.equal(card.querySelector("footer a + p")?.textContent, "Aplica promo Lanzamiento Argentina 2027");
         assert.equal(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href"), promotion.registrationPath);
       } else {
         assert.equal(view.container.querySelector('a[href="#comercial"]'), null);

@@ -148,14 +148,11 @@ export function PromotionCompanyRegistrationPage() {
 
   const loadingOffer = isBusy && step === "intro" && !offer;
   const visibleOffer = step === "unavailable" ? null : offer;
-  const freeMonths = visibleOffer?.promotion.stages
-    .filter((stage) => stage.stageKind === "TRIAL_NO_COMMITMENT" || stage.stageKind === "BONIFIED")
-    .reduce((months, stage) => months + stage.periodCount, 0) ?? 0;
 
   return (
     <RegistrationLayout>
       <Stack gap="xs">
-        <Group gap="xs">
+        <Group className={classes.promotionContext} justify="space-between" wrap="nowrap" gap="xs">
           <Text size="xs" fw={700} c="dimmed">REGISTRO · ADHESIÓN PROMOCIONAL</Text>
           {visibleOffer ? (
             <Badge className={classes.promotionCode}>{visibleOffer.promotion.promotionCode}</Badge>
@@ -164,7 +161,7 @@ export function PromotionCompanyRegistrationPage() {
         <Title order={2}>Adhesión promocional</Title>
         {step === "intro" && visibleOffer ? (
           <Text size="sm" c="dimmed">
-            Revisá las condiciones de {visibleOffer.promotion.displayName} antes de iniciar tu solicitud.
+            Revisá las condiciones de la promoción antes de continuar con el registro.
           </Text>
         ) : null}
       </Stack>
@@ -187,38 +184,12 @@ export function PromotionCompanyRegistrationPage() {
 
       {step === "intro" && visibleOffer ? (
         <>
-          <Stack className={classes.promotionOffer} gap="sm">
-            <Group justify="space-between" gap="xs">
-              <Title order={3} size="h5">{visibleOffer.planDisplayName}</Title>
-              {freeMonths > 0 ? (
-                <Badge color="green" variant="light">
-                  {freeMonths === 1 ? "1 mes gratis" : `${freeMonths} meses gratis`}
-                </Badge>
-              ) : null}
-            </Group>
-            <ol className={classes.promotionStages} aria-label="Etapas de la promoción">
-              {visibleOffer.promotion.stages.map((stage) => (
-                <li key={stage.stageOrder}>
-                  <Text size="sm">
-                    {stage.summary}
-                    {stage.stageKind === "PAID_COMMITMENT"
-                      ? ` ${formatPublicAmount(visibleOffer.amount, visibleOffer.currency)}/mes.`
-                      : null}
-                  </Text>
-                </li>
-              ))}
-            </ol>
-            <Text size="sm" c="dimmed">
-              {visibleOffer.seatMax === null
-                ? "Sin límite de colaboradores"
-                : `Hasta ${visibleOffer.seatMax} colaboradores`}
-            </Text>
-          </Stack>
+          <PromotionOffer offer={visibleOffer} />
           <Stack gap="xs">
             <Button color="#ff6a00" radius={8} size="sm" fullWidth onClick={() => setStep("company")}>
               Continuar solicitud
             </Button>
-            <Text ta="center" size="xs" c="dimmed">Te pediremos los datos de tu empresa y un correo para verificar la solicitud.</Text>
+            <Text ta="center" size="xs" c="dimmed">En el paso siguiente completás los datos de tu empresa. Antes de confirmar vas a ver y aceptar las condiciones de la promoción.</Text>
           </Stack>
         </>
       ) : null}
@@ -295,5 +266,79 @@ export function PromotionCompanyRegistrationPage() {
       ) : null}
       <RegistrationLinks />
     </RegistrationLayout>
+  );
+}
+
+function PromotionOffer({ offer }: { offer: PublicPromotionRegistrationOffer }) {
+  const { promotion } = offer;
+  const freeMonths = promotion.stages
+    .filter((stage) => stage.stageKind === "TRIAL_NO_COMMITMENT" || stage.stageKind === "BONIFIED")
+    .reduce((total, stage) => total + stage.periodCount, 0);
+  const paidMonths = promotion.stages
+    .filter((stage) => stage.stageKind === "PAID_COMMITMENT")
+    .reduce((total, stage) => total + stage.periodCount, 0);
+  const paidCommitment = `${paidMonths} ${paidMonths === 1 ? "mes pago" : "meses pagos"}`;
+  const monthlyPrice = formatPublicAmount(offer.amount, offer.currency, "code");
+
+  return (
+    <Stack className={classes.promotionOffer} gap="sm">
+      <Group justify="space-between" gap="xs">
+        <div>
+          <Title order={3} size="h5">{offer.planDisplayName}</Title>
+          <Text size="sm" c="dimmed">{promotion.displayName}</Text>
+        </div>
+        {freeMonths > 0 ? (
+          <Badge color="green" variant="light">
+            {`${freeMonths} ${freeMonths === 1 ? "mes gratis" : "meses gratis"}`}
+          </Badge>
+        ) : null}
+      </Group>
+      <ol className={classes.promotionStages} aria-label="Etapas de la promoción" role="list">
+        {promotion.stages.map((stage, index) => {
+          const firstMonth = promotion.stages.slice(0, index)
+            .reduce((months, previous) => months + previous.periodCount, 1);
+          const lastMonth = firstMonth + stage.periodCount - 1;
+          let label = firstMonth === lastMonth
+            ? `Mes ${firstMonth}`
+            : `Meses ${firstMonth} ${lastMonth === firstMonth + 1 ? "y" : "a"} ${lastMonth}`;
+          let title: string | null = null;
+          let detail: string | null = null;
+          switch (stage.stageKind) {
+            case "TRIAL_NO_COMMITMENT":
+              title = "Prueba gratis sin compromiso";
+              break;
+            case "BONIFIED":
+              title = `100 % ${stage.periodCount === 1 ? "bonificado" : "bonificados"} al continuar`;
+              detail = paidMonths > 0 ? `Gratis si aceptás el compromiso comercial de ${paidCommitment}.` : null;
+              break;
+            case "PAID_COMMITMENT":
+              label = `Después · ${stage.periodCount} ${stage.periodCount === 1 ? "mes pago" : "meses pagos"}`;
+              title = `${monthlyPrice}/mes`;
+              detail = offer.currency === "USD"
+                ? "En ARS según la cotización FX vigente. Pago por transferencia bancaria."
+                : promotion.settlementNote;
+              break;
+          }
+          return (
+            <li key={stage.stageOrder}>
+              <span className={classes.promotionStageNumber} aria-hidden="true">{index + 1}</span>
+              <div>
+                <Text size="xs" fw={700} className={classes.promotionStageLabel}>{label}</Text>
+                {title ? <Text size="sm" fw={600}>{title}</Text> : null}
+                {detail ? <Text size="xs" c="dimmed">{detail}</Text> : null}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div>
+        <Text size="sm">
+          {offer.seatMax === null
+            ? "Sin límite de colaboradores ni ubicaciones"
+            : `Hasta ${offer.seatMax} colaboradores`}
+        </Text>
+        <Text size="sm">Todas las funcionalidades y soporte incluidos</Text>
+      </div>
+    </Stack>
   );
 }

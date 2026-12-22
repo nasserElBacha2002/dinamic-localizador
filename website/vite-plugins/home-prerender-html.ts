@@ -30,7 +30,6 @@ export function buildHomePrerenderHtml(): string {
     <p>${escapeHtml(HERO_CONTENT.eyebrow)}</p>
     <h1>${escapeHtml(HERO_CONTENT.title)}</h1>
     <p>${escapeHtml(HERO_CONTENT.lead)}</p>
-    <!-- DIN-642 fase F: espacio reservado para la oferta de lanzamiento. No completar en DIN-669. -->
     <p>
       <a href="${escapeHtml(HERO_CONTENT.ctaPrimary.href)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
       ·

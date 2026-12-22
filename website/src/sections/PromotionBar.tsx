@@ -1,22 +1,20 @@
 import type { PublicLaunchPromotion } from "../api/public-launch-promotion.api";
+import { formatFreeMonths } from "../utils/public-commercial-labels";
 import classes from "./sections.module.css";
 
-export function PromotionBar({ promotion }: { promotion: PublicLaunchPromotion }) {
-  const freeMonths = promotion.stages
-    .filter((stage) => stage.stageKind === "TRIAL_NO_COMMITMENT" || stage.stageKind === "BONIFIED")
-    .reduce((months, stage) => months + stage.periodCount, 0);
-  const benefit = freeMonths === 0 ? "Conocé la oferta" : freeMonths === 1 ? "1 mes gratis" : `${freeMonths} meses gratis`;
+export function PromotionBar({ promotion, planName }: { promotion: PublicLaunchPromotion; planName: string }) {
+  const benefit = formatFreeMonths(promotion.stages) ?? "Conocé la oferta";
 
   return (
     <a
       className={classes.promoBar}
       href="#comercial"
-      aria-label={`${promotion.displayName}: ${benefit}. Ver condiciones del plan`}
+      aria-label={`${promotion.displayName}: ${benefit} en ${planName}. Ver condiciones del plan`}
     >
       <span className={classes.promoBarInner}>
         <span className={classes.promoBarBadge}>Promoción</span>
         <span>
-          {promotion.displayName} · <strong className={classes.promoBarLink}>{benefit}</strong>
+          {promotion.displayName} · <strong className={classes.promoBarLink}>{benefit}</strong> en {planName}
         </span>
       </span>
     </a>

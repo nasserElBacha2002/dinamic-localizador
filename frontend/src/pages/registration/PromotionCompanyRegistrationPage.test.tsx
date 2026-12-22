@@ -21,8 +21,9 @@ before(async () => {
 afterEach(() => testing.cleanup());
 
 describe("Adhesión promocional", () => {
-  for (const available of [true, false]) {
-    it(`usa la tarjeta centrada con promoción ${available ? "disponible" : "no disponible"}`, async (t) => {
+  for (const seatMax of [100, null, "unavailable"] as const) {
+    const available = seatMax !== "unavailable";
+    it(`usa la tarjeta centrada con alcance ${seatMax}`, async (t) => {
       const promotionCode = "ARGENTINA_LAUNCH_2027";
       t.mock.method(apiClient, "get", async (_url: string, config: { params: { promotionCode: string } }) => {
         assert.equal(config.params.promotionCode, promotionCode);
@@ -33,15 +34,15 @@ describe("Adhesión promocional", () => {
               planDisplayName: "Plan Lanzamiento",
               amount: "300",
               currency: "USD",
-              seatMax: 100,
+              seatMax,
               promotion: {
                 promotionCode,
                 displayName: "Lanzamiento Argentina 2027",
                 description: "Borrador de referencia",
                 stages: [
-                  { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Prueba sin compromiso" },
-                  { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "Meses bonificados" },
-                  { stageOrder: 3, stageKind: "PAID_COMMITMENT", periodCount: 12, summary: "12 meses pagos" },
+                  { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Resumen interno de prueba" },
+                  { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "Resumen interno de bonificación" },
+                  { stageOrder: 3, stageKind: "PAID_COMMITMENT", periodCount: 12, summary: "Resumen interno de compromiso" },
                 ],
               },
             },
@@ -61,9 +62,24 @@ describe("Adhesión promocional", () => {
         const next = await view.findByRole("button", { name: "Continuar solicitud" });
         assert.ok(card.contains(next));
         assert.ok(view.getByText(/3 meses gratis/i));
-        assert.equal(card.querySelector("ol")?.children.length, 3);
-        assert.ok(view.getByText("Hasta 100 colaboradores"));
-        assert.doesNotMatch(card.textContent ?? "", /Borrador de referencia/);
+        assert.ok(view.getByText("Revisá las condiciones de la promoción antes de continuar con el registro."));
+        assert.equal(view.getByText(promotionCode).parentElement?.parentElement, view.getByText("REGISTRO · ADHESIÓN PROMOCIONAL").parentElement);
+        assert.ok(view.getByRole("heading", { name: "Plan Lanzamiento" }));
+        assert.ok(view.getByText("Lanzamiento Argentina 2027"));
+        const timeline = view.getByRole("list", { name: "Etapas de la promoción" });
+        assert.deepEqual([...timeline.children].map((row) => row.firstElementChild?.textContent), ["1", "2", "3"]);
+        assert.ok(view.getByText("Mes 1"));
+        assert.ok(view.getByText("Prueba gratis sin compromiso"));
+        assert.ok(view.getByText("Meses 2 y 3"));
+        assert.ok(view.getByText("100 % bonificados al continuar"));
+        assert.ok(view.getByText("Gratis si aceptás el compromiso comercial de 12 meses pagos."));
+        assert.ok(view.getByText("Después · 12 meses pagos"));
+        assert.ok(view.getByText(/USD\s*300\/mes/));
+        assert.ok(view.getByText("En ARS según la cotización FX vigente. Pago por transferencia bancaria."));
+        assert.ok(view.getByText(seatMax === null ? "Sin límite de colaboradores ni ubicaciones" : "Hasta 100 colaboradores"));
+        assert.ok(view.getByText("Todas las funcionalidades y soporte incluidos"));
+        assert.ok(view.getByText("En el paso siguiente completás los datos de tu empresa. Antes de confirmar vas a ver y aceptar las condiciones de la promoción."));
+        assert.doesNotMatch(card.textContent ?? "", /Borrador de referencia|Resumen interno|US\$/);
         testing.fireEvent.click(next);
         assert.ok(view.getByLabelText(/Nombre de la empresa/));
       } else {

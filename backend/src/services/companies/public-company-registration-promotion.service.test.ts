@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
+import { BILLING_LAUNCH_TIER_CODE } from "../../constants/billing-launch-plan";
+import { BILLING_TRIAL_PLAN_CODE } from "../../constants/billing-trial";
+import { billingCommercialPromotionRepository } from "../../repositories/billing/billing-commercial-promotion.repository";
+import { billingPlanPriceRepository } from "../../repositories/billing/billing-plan-price.repository";
+import { billingPlanRepository } from "../../repositories/billing/billing-plan.repository";
+import { billingPlanTierRepository } from "../../repositories/billing/billing-plan-tier.repository";
+import { userRepository } from "../../repositories/identity/user.repository";
+import { ARGENTINA_LAUNCH_2027_FIXTURE } from "../billing/billing-commercial-promotion-argentina-2027.fixture";
 import { AppError } from "../../errors/app-error";
 import { companyRegistrationRequestRepository } from "../../repositories/companies/company-registration-request.repository";
 import { publicCommercialPromotionService } from "../billing/public-commercial-promotion.service";
 import { publicCompanyRegistrationPromotionService } from "./public-company-registration-promotion.service";
 import { env } from "../../config/env";
-import { publicTrialRegistrationReadiness } from "../../config/public-trial-registration-readiness";
+import { publicPromotionRegistrationReadiness, publicTrialRegistrationReadiness } from "../../config/public-trial-registration-readiness";
 import { computePublicPromotionRegistrationDigest } from "../../utils/companies/public-promotion-registration-idempotency";
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import type { CompanyRegistrationRequest } from "../../types/company-registration-request";
@@ -82,13 +90,131 @@ const withDigest = (row: CompanyRegistrationRequest): CompanyRegistrationRequest
   }),
 });
 
+const promotionInput = {
+  promotionCode: ARGENTINA_LAUNCH_2027_FIXTURE.promotionCode,
+  registrationRequestKey: "promo-registration-key",
+  company: { name: "Acme Promo", defaultTimezone: "America/Argentina/Buenos_Aires" },
+  owner: { name: "Promo Owner", email: "owner@test.local" },
+  companyWebsite: "",
+};
+
+const mockOperationalRegistration = (overrides: Partial<typeof env> = {}) => {
+  Object.assign(env, {
+    PUBLIC_TRIAL_REGISTRATION_ENABLED: true,
+    PUBLIC_TRIAL_VERIFICATION_BASE_URL: "https://app.test.local",
+    EMAIL_TRANSPORT: "console",
+    PUBLIC_REGISTRATION_ACTOR_USER_ID: undefined,
+    ...overrides,
+  });
+  mock.method(userRepository, "findFirstActivePlatformAdmin", async () => ({ id: "platform-admin" }));
+};
+
+const mockPromotionCatalog = (seatMax: number | null, isActive = true) => {
+  const promotion = {
+    id: "promotion-id",
+    promotionCode: promotionInput.promotionCode,
+    displayName: "Argentina Launch",
+    description: null,
+    status: "ACTIVE",
+    adhesionOpensAt: null,
+    adhesionClosesAt: null,
+    billingPlanId: "launch-plan",
+    referenceCurrency: "USD",
+    referenceMonthlyAmount: "300",
+    termsVersion: "AR-2027-v1",
+    cancellationPolicyJson: JSON.stringify({ kind: "NONE" }),
+    publicWebsiteEnabled: true,
+  };
+  mock.method(billingCommercialPromotionRepository, "listPublicWebsiteEligible", async () => [promotion]);
+  mock.method(billingCommercialPromotionRepository, "findByCode", async () => promotion);
+  mock.method(billingCommercialPromotionRepository, "listStages", async () => ARGENTINA_LAUNCH_2027_FIXTURE.stages);
+  mock.method(billingPlanRepository, "findById", async () => ({
+    id: promotion.billingPlanId,
+    displayName: "Plan lanzamiento",
+    isActive,
+  }));
+  mock.method(billingPlanTierRepository, "listByPlanId", async () => [{
+    id: "launch-tier",
+    tierCode: BILLING_LAUNCH_TIER_CODE,
+    displayName: "Lanzamiento",
+    isActive: true,
+    seatMin: 1,
+    seatMax,
+  }]);
+  mock.method(billingPlanPriceRepository, "findActiveAt", async () => ({ id: "launch-price" }));
+  mock.method(companyRegistrationRequestRepository, "findByIdempotencyKey", async () => null);
+};
+
 describe("publicCompanyRegistrationPromotionService", () => {
+  const originalEnv = { ...env };
+
   afterEach(() => {
+    Object.assign(env, originalEnv);
     mock.reset();
   });
 
+  for (const seatMax of [null, 40]) {
+    it(`offers and submits a promotion with an inactive trial plan and seatMax=${seatMax}`, async () => {
+      mockOperationalRegistration();
+      mockPromotionCatalog(seatMax);
+      const findTrial = mock.method(billingPlanRepository, "findByCode", async (code: string) => {
+        assert.equal(code, BILLING_TRIAL_PLAN_CODE);
+        return { isActive: false };
+      });
+      mock.method(userRepository, "findByEmail", async () => null);
+      mock.method(console, "info", () => {});
+      const create = mock.method(
+        companyRegistrationRequestRepository,
+        "createCommercialPromotionPending",
+        async (input: Parameters<typeof companyRegistrationRequestRepository.createCommercialPromotionPending>[0]) => {
+          assert.equal(input.seatMax, seatMax);
+          assert.equal(input.billingPlanId, "launch-plan");
+          return { id: "pending-promotion" };
+        },
+      );
+
+      const offer = await publicCompanyRegistrationPromotionService.getOffer(promotionInput.promotionCode);
+      assert.equal(offer.seatMax, seatMax);
+      const registration = await publicCompanyRegistrationPromotionService.submitRegistration(promotionInput);
+      assert.equal(registration.status, "PENDING_EMAIL_VERIFICATION");
+      assert.equal(registration.requestId, "pending-promotion");
+      assert.equal(create.mock.callCount(), 1);
+      assert.equal(findTrial.mock.callCount(), 0);
+      assert.deepEqual(await publicTrialRegistrationReadiness.assess(), {
+        ready: false,
+        blockers: ["TRIAL_OFFER_NOT_CONFIGURED"],
+      });
+      assert.equal(findTrial.mock.callCount(), 1);
+    });
+  }
+
+  for (const blocker of ["smtp", "verification URL", "platform admin", "associated plan"]) {
+    it(`rejects offer and submission when ${blocker} is unavailable`, async () => {
+      mockOperationalRegistration({
+        ...(blocker === "smtp" && { EMAIL_TRANSPORT: "smtp" }),
+        ...(blocker === "verification URL" && { PUBLIC_TRIAL_VERIFICATION_BASE_URL: undefined }),
+      });
+      mockPromotionCatalog(null, blocker !== "associated plan");
+      if (blocker === "smtp") {
+        env.SMTP_HOST = undefined;
+      }
+      if (blocker === "platform admin") {
+        mock.method(userRepository, "findFirstActivePlatformAdmin", async () => null);
+      }
+
+      const expected = {
+        statusCode: 503,
+        code: blocker === "associated plan"
+          ? "PUBLIC_PROMOTION_OFFER_UNAVAILABLE"
+          : "PUBLIC_PROMOTION_REGISTRATION_UNAVAILABLE",
+      };
+      await assert.rejects(publicCompanyRegistrationPromotionService.getOffer(promotionInput.promotionCode), expected);
+      await assert.rejects(publicCompanyRegistrationPromotionService.submitRegistration(promotionInput), expected);
+    });
+  }
+
   it("does not send email when promotion token rotation fails", async () => {
-    mock.method(publicTrialRegistrationReadiness, "assess", async () => ({ ready: true }));
+    mock.method(publicPromotionRegistrationReadiness, "assess", async () => ({ ready: true }));
     mock.method(companyRegistrationRequestRepository, "findPendingPromotionByOwnerEmail", async () => ({
       id: "11111111-1111-1111-1111-111111111111",
       commercialSnapshot: JSON.stringify({ promotionId: "p", promotionCode: "PROMO" }),
@@ -103,7 +229,7 @@ describe("publicCompanyRegistrationPromotionService", () => {
   });
 
   it("rejects idempotent submit when payload fields change with the same key", async () => {
-    mock.method(publicTrialRegistrationReadiness, "assess", async () => ({ ready: true }));
+    mock.method(publicPromotionRegistrationReadiness, "assess", async () => ({ ready: true }));
     const existing = withDigest(baseExisting());
     mock.method(companyRegistrationRequestRepository, "findByIdempotencyKey", async () => existing);
     const rotate = mock.fn(async () => true);
@@ -111,9 +237,7 @@ describe("publicCompanyRegistrationPromotionService", () => {
     mock.method(publicCommercialPromotionService, "resolveForPublicRegistration", async () => {
       throw new Error("must not re-query offer on idempotent replay");
     });
-    process.env.PUBLIC_TRIAL_VERIFICATION_BASE_URL = "https://app.test.local";
     env.PUBLIC_TRIAL_VERIFICATION_BASE_URL = "https://app.test.local";
-    process.env.EMAIL_TRANSPORT = "console";
 
     const baseInput = {
       registrationRequestKey: existing.idempotencyKey,
@@ -158,10 +282,8 @@ describe("publicCompanyRegistrationPromotionService", () => {
   });
 
   it("rejects idempotent submit when CUIT changes with the same key", async () => {
-    mock.method(publicTrialRegistrationReadiness, "assess", async () => ({ ready: true }));
-    process.env.PUBLIC_TRIAL_VERIFICATION_BASE_URL = "https://app.test.local";
+    mock.method(publicPromotionRegistrationReadiness, "assess", async () => ({ ready: true }));
     env.PUBLIC_TRIAL_VERIFICATION_BASE_URL = "https://app.test.local";
-    process.env.EMAIL_TRANSPORT = "console";
     const storedCuit = buildValidCuitDisplay(12345).replace(/\D/g, "");
     const existing = withDigest({
       ...baseExisting(),

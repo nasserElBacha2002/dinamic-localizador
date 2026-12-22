@@ -86,10 +86,10 @@ describeEphemeral("public company registration promotion (SQL)", () => {
         );
       `);
 
-    const { publicTrialRegistrationReadiness } = await import(
+    const { publicPromotionRegistrationReadiness } = await import(
       "../../config/public-trial-registration-readiness"
     );
-    const { ready, blockers } = await publicTrialRegistrationReadiness.assess();
+    const { ready, blockers } = await publicPromotionRegistrationReadiness.assess();
     assert.ok(ready, `promotion registration not ready: ${blockers.join(", ")}`);
   });
 

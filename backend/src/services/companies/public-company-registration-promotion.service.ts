@@ -3,7 +3,7 @@ import sql from "mssql";
 import { ALL_COMPANY_MODULE_KEYS } from "../../constants/company-modules";
 import { env } from "../../config/env";
 import { publicTrialRegistrationConfig } from "../../config/public-trial-registration";
-import { publicTrialRegistrationReadiness } from "../../config/public-trial-registration-readiness";
+import { publicPromotionRegistrationReadiness } from "../../config/public-trial-registration-readiness";
 import { buildPublicPromotionVerificationUrl } from "../../constants/public-promotion-registration-routes";
 import { getPool } from "../../database/connection";
 import { AppError } from "../../errors/app-error";
@@ -64,7 +64,7 @@ const hashesEqual = (a: string, b: string): boolean => {
 };
 
 const assertOperationalRegistration = async (): Promise<void> => {
-  const { ready } = await publicTrialRegistrationReadiness.assess();
+  const { ready } = await publicPromotionRegistrationReadiness.assess();
   if (!ready) {
     throw new AppError(
       503,

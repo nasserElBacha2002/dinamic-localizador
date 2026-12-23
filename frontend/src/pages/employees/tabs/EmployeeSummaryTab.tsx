@@ -78,6 +78,7 @@ export function EmployeeSummaryTab({
   const monthOpsCount = operationsSummaryQuery.data?.monthCount ?? 0;
   const monthAttendance = statisticsQuery.data?.presentWorkdays ?? null;
   const upcomingAbsencesCount = availabilityQuery.data?.nextApprovedAbsence ? 1 : 0;
+  const operationsSummaryFailed = operationsEnabled && operationsSummaryQuery.isError;
 
   return (
     <Stack gap="md">
@@ -130,9 +131,11 @@ export function EmployeeSummaryTab({
             value={
               !canAccessOperations
                 ? "—"
-                : nextOperation
-                  ? `${nextOperation.serviceName} · ${formatDateTime(nextOperation.scheduledStart)}`
-                  : "Sin operaciones activas"
+                : operationsSummaryFailed
+                  ? "—"
+                  : nextOperation
+                    ? `${nextOperation.serviceName} · ${formatDateTime(nextOperation.scheduledStart)}`
+                    : "Sin operaciones activas"
             }
           />
           <SummaryMetric
@@ -140,9 +143,11 @@ export function EmployeeSummaryTab({
             value={
               !canAccessOperations
                 ? "—"
-                : lastOperation
-                  ? `${lastOperation.serviceName} · ${formatDateTime(lastOperation.scheduledStart)}`
-                  : "Sin historial"
+                : operationsSummaryFailed
+                  ? "—"
+                  : lastOperation
+                    ? `${lastOperation.serviceName} · ${formatDateTime(lastOperation.scheduledStart)}`
+                    : "Sin historial"
             }
           />
           <SummaryMetric
@@ -150,9 +155,11 @@ export function EmployeeSummaryTab({
             value={
               !canAccessOperations
                 ? "—"
-                : operationsSummaryQuery.isLoading
-                  ? "…"
-                  : String(activeCount)
+                : operationsSummaryFailed
+                  ? "—"
+                  : operationsSummaryQuery.isLoading
+                    ? "…"
+                    : String(activeCount)
             }
           />
           <SummaryMetric
@@ -160,9 +167,11 @@ export function EmployeeSummaryTab({
             value={
               !canAccessOperations
                 ? "—"
-                : operationsSummaryQuery.isLoading
-                  ? "…"
-                  : String(monthOpsCount)
+                : operationsSummaryFailed
+                  ? "—"
+                  : operationsSummaryQuery.isLoading
+                    ? "…"
+                    : String(monthOpsCount)
             }
           />
           <SummaryMetric

@@ -4,7 +4,10 @@ import { employeeDeactivationService } from "../services/employees/employee-deac
 import { employeeAvailabilityService } from "../services/employees/employee-availability.service";
 import { employeeOperationsService } from "../services/employees/employee-operations.service";
 import { employeeClientService } from "../services/employees/employee-client.service";
-import type { ListEmployeeOperationsQuery } from "../schemas/employee.schema";
+import type {
+  EmployeeOperationsSummaryQuery,
+  ListEmployeeOperationsQuery,
+} from "../schemas/employee.schema";
 import { requireRequestCompanyId } from "../utils/request-company";
 import { projectEmployeeForRole } from "../utils/employees/employee-residence-privacy";
 import { employeeOperationalAccessService } from "../services/employees/employee-operational-access.service";
@@ -59,7 +62,7 @@ export const employeeController = {
 
   async operationsSummary(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
-    const query = req.validatedQuery as ListEmployeeOperationsQuery;
+    const query = req.validatedQuery as EmployeeOperationsSummaryQuery;
     const result = await employeeOperationsService.summary(companyId, String(req.params.id), query);
     res.status(200).json(result);
   },

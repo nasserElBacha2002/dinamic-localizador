@@ -1,12 +1,15 @@
 import { employeeAssignmentQueryRepository } from "../../repositories/employees/employee-assignment-query.repository";
 import { employeeRepository } from "../../repositories/employees/employee.repository";
-import type { ListEmployeeOperationsQuery } from "../../schemas/employee.schema";
+import type {
+  EmployeeOperationsSummaryQuery,
+  ListEmployeeOperationsQuery,
+} from "../../schemas/employee.schema";
 import type { EmployeeAssignedOperation } from "../../types/employee-assignment-query";
 import { AppError } from "../../errors/app-error";
 import { buildPaginationMeta, getPagination } from "../../utils/pagination";
 
 export const employeeOperationsService = {
-  async summary(companyId: string, employeeId: string, query: Pick<ListEmployeeOperationsQuery, "dateFrom" | "dateTo">) {
+  async summary(companyId: string, employeeId: string, query: EmployeeOperationsSummaryQuery) {
     if (!await employeeRepository.exists(companyId, employeeId)) {
       throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Empleado no encontrado");
     }

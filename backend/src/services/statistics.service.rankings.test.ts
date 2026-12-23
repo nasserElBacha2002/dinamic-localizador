@@ -23,11 +23,11 @@ describe("general statistics rankings", () => {
     assert.equal(operation.mock.calls.length, 1);
     assert.equal(service.mock.calls.length, 1);
     const calls = [...employee.mock.calls, ...operation.mock.calls, ...service.mock.calls].map((call) => call.arguments);
-    assert.deepEqual(calls.map((args) => [args[1].rankingMode, args[4], args[5]]), [
-      ["attention_employees", "incidentCount", "desc"],
-      ["late_employees", "lateWorkdays", "desc"],
-      ["low_coverage_operations", "coverageRate", "asc"],
-      ["incident_services", "incidentCount", "desc"],
+    assert.deepEqual(calls.map((args) => [args[1].rankingMode, args[2], args[3], args[4], args[5]]), [
+      ["attention_employees", 1, 10, "incidentCount", "desc"],
+      ["late_employees", 1, 10, "lateWorkdays", "desc"],
+      ["low_coverage_operations", 1, 10, "coverageRate", "asc"],
+      ["incident_services", 1, 10, "incidentCount", "desc"],
     ]);
     assert.ok(calls.every((args) => args[6] === calls[0]?.[6]));
     assert.equal(result.data.attentionEmployees?.meta.total, 1);

@@ -20,6 +20,13 @@ import {
   buildStatisticsTimeContext,
   withPreviousPeriodFilters,
 } from "../utils/statistics/statistics-period";
+import {
+  GENERAL_RANKING_CHART_LIMIT,
+  buildAttentionEmployeesRankingFilters,
+  buildIncidentServicesRankingFilters,
+  buildLateEmployeesRankingFilters,
+  buildLowCoverageOperationsRankingFilters,
+} from "../utils/statistics/statistics-ranking-filters";
 
 const resolvePagination = (query: StatisticsTableQuery) => {
   if (query.export) {
@@ -207,15 +214,43 @@ export const statisticsService = {
 
   async getGeneralRankings(companyId: string, filters: StatisticsFilters) {
     const time = await resolveTimeContext(companyId);
-    const limit = 10;
-    const attention = statisticsRepository.getByEmployee(companyId,
-      { ...filters, rankingMode: "attention_employees" }, 1, limit, "incidentCount", "desc", time.referenceAtUtc);
-    const late = statisticsRepository.getByEmployee(companyId,
-      { ...filters, rankingMode: "late_employees" }, 1, limit, "lateWorkdays", "desc", time.referenceAtUtc);
-    const coverage = statisticsRepository.getByOperation(companyId,
-      { ...filters, rankingMode: "low_coverage_operations" }, 1, limit, "coverageRate", "asc", time.referenceAtUtc);
-    const incidents = statisticsRepository.getByService(companyId,
-      { ...filters, rankingMode: "incident_services" }, 1, limit, "incidentCount", "desc", time.referenceAtUtc);
+    const limit = GENERAL_RANKING_CHART_LIMIT;
+    const attention = statisticsRepository.getByEmployee(
+      companyId,
+      buildAttentionEmployeesRankingFilters(filters),
+      1,
+      limit,
+      "incidentCount",
+      "desc",
+      time.referenceAtUtc,
+    );
+    const late = statisticsRepository.getByEmployee(
+      companyId,
+      buildLateEmployeesRankingFilters(filters),
+      1,
+      limit,
+      "lateWorkdays",
+      "desc",
+      time.referenceAtUtc,
+    );
+    const coverage = statisticsRepository.getByOperation(
+      companyId,
+      buildLowCoverageOperationsRankingFilters(filters),
+      1,
+      limit,
+      "coverageRate",
+      "asc",
+      time.referenceAtUtc,
+    );
+    const incidents = statisticsRepository.getByService(
+      companyId,
+      buildIncidentServicesRankingFilters(filters),
+      1,
+      limit,
+      "incidentCount",
+      "desc",
+      time.referenceAtUtc,
+    );
     const results = await Promise.allSettled([attention, late, coverage, incidents] as const);
     // A single chart failure must not discard the remaining successful charts.
     const toPage = <T>(result: PromiseSettledResult<{ data: T[]; total: number }>) =>

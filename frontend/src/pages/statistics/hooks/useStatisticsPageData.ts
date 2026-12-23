@@ -268,21 +268,30 @@ export function useStatisticsPageData() {
   const operationQuery = useStatisticsByOperation(operationFilters, { enabled: isOperationTab });
   const serviceQuery = useStatisticsByService(serviceFilters, { enabled: isLocationTab });
   const generalRankingsQuery = useStatisticsGeneralRankings(baseFilters, { enabled: isGeneralTab });
+  const rankingsBundleFailed = generalRankingsQuery.isError;
   const attentionEmployeesQuery = {
     isPending: generalRankingsQuery.isPending,
-    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.attentionEmployees === null,
+    isUnavailable:
+      rankingsBundleFailed ||
+      (generalRankingsQuery.isSuccess && generalRankingsQuery.data.attentionEmployees === null),
   };
   const topLateEmployeesQuery = {
     isPending: generalRankingsQuery.isPending,
-    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.lateEmployees === null,
+    isUnavailable:
+      rankingsBundleFailed ||
+      (generalRankingsQuery.isSuccess && generalRankingsQuery.data.lateEmployees === null),
   };
   const lowCoverageOperationsQuery = {
     isPending: generalRankingsQuery.isPending,
-    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.lowCoverageOperations === null,
+    isUnavailable:
+      rankingsBundleFailed ||
+      (generalRankingsQuery.isSuccess && generalRankingsQuery.data.lowCoverageOperations === null),
   };
   const incidentServicesQuery = {
     isPending: generalRankingsQuery.isPending,
-    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.incidentServices === null,
+    isUnavailable:
+      rankingsBundleFailed ||
+      (generalRankingsQuery.isSuccess && generalRankingsQuery.data.incidentServices === null),
   };
   const attentionEmployees = generalRankingsQuery.data?.attentionEmployees?.data ?? [];
   const topLateEmployees = generalRankingsQuery.data?.lateEmployees?.data ?? [];

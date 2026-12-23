@@ -18,7 +18,7 @@ import {
   buildTopLateEmployeesFilters,
   buildLowCoverageOperationsFilters,
   buildIncidentServicesFilters,
-} from "../pages/statistics/statistics-page-queries";
+} from "../utils/statistics-ranking-filters";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
 
 export { statisticsKeys };

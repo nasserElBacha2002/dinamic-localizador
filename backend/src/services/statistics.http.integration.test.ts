@@ -104,11 +104,12 @@ describeDatabaseIntegration("statistics HTTP API", () => {
   const operatorToken = () =>
     signTestToken({ userId: operatorUserId, email: operatorEmail, role: "ADMIN" });
 
-  const rankingsPath = `/api/companies/${companyId}/statistics/attendance/general-rankings`;
-  const summaryPath = `/api/companies/${companyId}/statistics/attendance/summary`;
+  const rankingsPath = () =>
+    `/api/companies/${companyId}/statistics/attendance/general-rankings`;
+  const summaryPath = () => `/api/companies/${companyId}/statistics/attendance/summary`;
 
   it("returns general rankings for reports:read (OWNER)", async () => {
-    const response = await apiRequest(baseUrl, rankingsPath, { token: ownerToken() });
+    const response = await apiRequest(baseUrl, rankingsPath(), { token: ownerToken() });
     assert.equal(response.status, 200);
     const data = response.body.data as Record<string, unknown>;
     assert.ok("attentionEmployees" in data);
@@ -120,12 +121,12 @@ describeDatabaseIntegration("statistics HTTP API", () => {
   });
 
   it("denies general rankings without reports:read", async () => {
-    const response = await apiRequest(baseUrl, rankingsPath, { token: operatorToken() });
+    const response = await apiRequest(baseUrl, rankingsPath(), { token: operatorToken() });
     assert.equal(response.status, 403);
   });
 
   it("omits previousPeriod from attendance summary payload", async () => {
-    const response = await apiRequest(baseUrl, summaryPath, { token: ownerToken() });
+    const response = await apiRequest(baseUrl, summaryPath(), { token: ownerToken() });
     assert.equal(response.status, 200);
     const data = response.body.data as Record<string, unknown>;
     assert.equal("previousPeriod" in data, false);

@@ -19,6 +19,7 @@ import {
   deactivateEmployeeSchema,
   employeeIdParamSchema,
   replaceEmployeeClientsSchema,
+  employeeOperationsSummaryQuerySchema,
   listEmployeeOperationsQuerySchema,
   listEmployeesQuerySchema,
   updateEmployeeSchema,
@@ -101,6 +102,14 @@ employeeRouter.get(
   requireAnyPermission("employees:read", "operations:teams:manage"),
   validate(employeeIdParamSchema, "params"),
   asyncHandler(employeeController.getOperationalAvailability),
+);
+employeeRouter.get(
+  "/:id/operations/summary",
+  requireAnyPermission("employees:read", "operations:teams:manage"),
+  requireAnyPermission("operations:read", "operations:manage", "operations:teams:manage"),
+  validate(employeeIdParamSchema, "params"),
+  validate(employeeOperationsSummaryQuerySchema, "query"),
+  asyncHandler(employeeController.operationsSummary),
 );
 employeeRouter.get(
   "/:id/operations",

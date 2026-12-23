@@ -10,15 +10,29 @@ import { apiRequest, signTestToken, startTestServer } from "../../test-helpers/h
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import { getPool } from "../../database/connection";
 import { createPlatformCompanyFixture } from "../../test-helpers/platform-company-fixture";
-import { deleteCompanyCascade } from "../../test-helpers/integration-cleanup";
+import {
+  createIntegrationFixtureTracker,
+  deleteCompanyCascade,
+} from "../../test-helpers/integration-cleanup";
 import { userRepository } from "../../repositories/identity/user.repository";
 import { userCompanyMembershipRepository } from "../../repositories/companies/user-company-membership.repository";
 import { hashPassword } from "../../utils/password";
 import { employeeService } from "./employee.service";
+import { createCommercialOperationalWorkday } from "../../test-helpers/commercial-operational-workday-fixture";
+import type { EmployeeAssignedOperation } from "../../types/employee-assignment-query";
 
 const uniqueSuffix = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const uniquePhone = (seed: number): string =>
   `+54911${String(Date.now()).slice(-5)}${String(seed).padStart(3, "0")}${Math.floor(Math.random() * 90 + 10)}`;
+
+type AssignedOperationPayload = EmployeeAssignedOperation;
+
+const assignedOperationKey = (row: AssignedOperationPayload | null | undefined): string | null => {
+  if (!row) {
+    return null;
+  }
+  return `${row.assignmentId}:${row.operationWorkdayId}:${row.scheduledStart}`;
+};
 
 describeDatabaseIntegration("employee operations HTTP API", () => {
   const createdCompanyIds: string[] = [];
@@ -140,8 +154,13 @@ describeDatabaseIntegration("employee operations HTTP API", () => {
     await teardownDatabaseIntegration();
   });
 
-  const pathFor = (companyId: string, employeeId: string) =>
-    `/api/companies/${companyId}/employees/${employeeId}/operations?segment=active`;
+  const listPathFor = (companyId: string, employeeId: string, query = "segment=active") =>
+    `/api/companies/${companyId}/employees/${employeeId}/operations?${query}`;
+
+  const summaryPathFor = (companyId: string, employeeId: string, query = "") => {
+    const suffix = query ? `?${query}` : "";
+    return `/api/companies/${companyId}/employees/${employeeId}/operations/summary${suffix}`;
+  };
 
   const ownerToken = () =>
     signTestToken({ userId: ownerUserId, email: ownerEmail, role: "ADMIN" });
@@ -150,7 +169,7 @@ describeDatabaseIntegration("employee operations HTTP API", () => {
     signTestToken({ userId: supervisorUserId, email: supervisorEmail, role: "ADMIN" });
 
   it("allows employees:read + operations:read (SUPERVISOR)", async () => {
-    const response = await apiRequest(baseUrl, pathFor(companyAId, employeeAId), {
+    const response = await apiRequest(baseUrl, listPathFor(companyAId, employeeAId), {
       token: supervisorToken(),
     });
     assert.equal(response.status, 200);
@@ -159,21 +178,21 @@ describeDatabaseIntegration("employee operations HTTP API", () => {
   });
 
   it("allows employees:read + operations:manage (OWNER)", async () => {
-    const response = await apiRequest(baseUrl, pathFor(companyAId, employeeAId), {
+    const response = await apiRequest(baseUrl, listPathFor(companyAId, employeeAId), {
       token: ownerToken(),
     });
     assert.equal(response.status, 200);
   });
 
   it("rejects employees:read without operations permission (HR)", async () => {
-    const response = await apiRequest(baseUrl, pathFor(companyAId, employeeAId), {
+    const response = await apiRequest(baseUrl, listPathFor(companyAId, employeeAId), {
       token: hrToken(),
     });
     assert.equal(response.status, 403);
   });
 
   it("returns 404 for employee in another company", async () => {
-    const response = await apiRequest(baseUrl, pathFor(companyAId, employeeBId), {
+    const response = await apiRequest(baseUrl, listPathFor(companyAId, employeeBId), {
       token: supervisorToken(),
     });
     assert.equal(response.status, 404);
@@ -182,9 +201,144 @@ describeDatabaseIntegration("employee operations HTTP API", () => {
   it("returns 404 for missing employee", async () => {
     const response = await apiRequest(
       baseUrl,
-      pathFor(companyAId, "11111111-1111-4111-8111-111111111111"),
+      listPathFor(companyAId, "11111111-1111-4111-8111-111111111111"),
       { token: supervisorToken() },
     );
     assert.equal(response.status, 404);
+  });
+
+  it("allows summary for employees:read + operations:read (SUPERVISOR)", async () => {
+    const response = await apiRequest(baseUrl, summaryPathFor(companyAId, employeeAId), {
+      token: supervisorToken(),
+    });
+    assert.equal(response.status, 200);
+    const data = response.body.data as {
+      activeCount: number;
+      monthCount: number;
+      nextOperation: AssignedOperationPayload | null;
+      lastOperation: AssignedOperationPayload | null;
+    };
+    assert.equal(typeof data.activeCount, "number");
+    assert.equal(typeof data.monthCount, "number");
+    assert.ok(data.nextOperation === null || typeof data.nextOperation.assignmentId === "string");
+  });
+
+  it("allows summary for employees:read + operations:manage (OWNER)", async () => {
+    const response = await apiRequest(baseUrl, summaryPathFor(companyAId, employeeAId), {
+      token: ownerToken(),
+    });
+    assert.equal(response.status, 200);
+  });
+
+  it("rejects summary for employees:read without operations permission (HR)", async () => {
+    const response = await apiRequest(baseUrl, summaryPathFor(companyAId, employeeAId), {
+      token: hrToken(),
+    });
+    assert.equal(response.status, 403);
+  });
+
+  it("returns 404 on summary for employee in another company", async () => {
+    const response = await apiRequest(baseUrl, summaryPathFor(companyAId, employeeBId), {
+      token: supervisorToken(),
+    });
+    assert.equal(response.status, 404);
+  });
+
+  it("returns 404 on summary for missing employee", async () => {
+    const response = await apiRequest(
+      baseUrl,
+      summaryPathFor(companyAId, "11111111-1111-4111-8111-111111111111"),
+      { token: supervisorToken() },
+    );
+    assert.equal(response.status, 404);
+  });
+
+  it("matches list totals and first rows for seeded ONE_TIME workdays", async () => {
+    const fixtures = createIntegrationFixtureTracker();
+
+    const now = Date.now();
+    const hour = 60 * 60 * 1000;
+    const pastStart = new Date(now - 10 * 24 * hour);
+    const pastEnd = new Date(pastStart.getTime() + 8 * hour);
+    const nearerActiveStart = new Date(now + 2 * 24 * hour);
+    const nearerActiveEnd = new Date(nearerActiveStart.getTime() + 8 * hour);
+    const laterActiveStart = new Date(now + 6 * 24 * hour);
+    const laterActiveEnd = new Date(laterActiveStart.getTime() + 8 * hour);
+
+    await createCommercialOperationalWorkday(companyAId, employeeAId, fixtures, undefined, {
+      scheduledStart: pastStart,
+      scheduledEnd: pastEnd,
+    });
+    await createCommercialOperationalWorkday(companyAId, employeeAId, fixtures, undefined, {
+      scheduledStart: nearerActiveStart,
+      scheduledEnd: nearerActiveEnd,
+    });
+    await createCommercialOperationalWorkday(companyAId, employeeAId, fixtures, undefined, {
+      scheduledStart: laterActiveStart,
+      scheduledEnd: laterActiveEnd,
+    });
+
+    const dateFrom = new Date(pastStart.getTime() - 24 * hour).toISOString();
+    const dateTo = new Date(laterActiveEnd.getTime() + 24 * hour).toISOString();
+    const periodQuery = `dateFrom=${encodeURIComponent(dateFrom)}&dateTo=${encodeURIComponent(dateTo)}`;
+
+    const summaryRes = await apiRequest(
+      baseUrl,
+      summaryPathFor(companyAId, employeeAId, periodQuery),
+      { token: supervisorToken() },
+    );
+    assert.equal(summaryRes.status, 200);
+    const summary = summaryRes.body.data as {
+      activeCount: number;
+      monthCount: number;
+      nextOperation: AssignedOperationPayload | null;
+      lastOperation: AssignedOperationPayload | null;
+    };
+
+    const listActiveRes = await apiRequest(
+      baseUrl,
+      listPathFor(companyAId, employeeAId, "segment=active&page=1&limit=1"),
+      { token: supervisorToken() },
+    );
+    const listPastRes = await apiRequest(
+      baseUrl,
+      listPathFor(companyAId, employeeAId, "segment=past&page=1&limit=1"),
+      { token: supervisorToken() },
+    );
+    const listActiveCountRes = await apiRequest(
+      baseUrl,
+      listPathFor(companyAId, employeeAId, "segment=active&page=1&limit=1"),
+      { token: supervisorToken() },
+    );
+    const listMonthActiveRes = await apiRequest(
+      baseUrl,
+      listPathFor(companyAId, employeeAId, `segment=active&page=1&limit=1&${periodQuery}`),
+      { token: supervisorToken() },
+    );
+    const listMonthPastRes = await apiRequest(
+      baseUrl,
+      listPathFor(companyAId, employeeAId, `segment=past&page=1&limit=1&${periodQuery}`),
+      { token: supervisorToken() },
+    );
+
+    assert.equal(listActiveRes.status, 200);
+    assert.equal(listPastRes.status, 200);
+    assert.equal(listActiveCountRes.status, 200);
+    assert.equal(listMonthActiveRes.status, 200);
+    assert.equal(listMonthPastRes.status, 200);
+
+    const listActiveFirst = (listActiveRes.body.data as AssignedOperationPayload[])[0] ?? null;
+    const listPastFirst = (listPastRes.body.data as AssignedOperationPayload[])[0] ?? null;
+    const expectedMonthCount =
+      Number(listMonthActiveRes.body.meta.total) + Number(listMonthPastRes.body.meta.total);
+
+    assert.equal(summary.activeCount, Number(listActiveCountRes.body.meta.total));
+    assert.equal(summary.monthCount, expectedMonthCount);
+    assert.equal(assignedOperationKey(summary.nextOperation), assignedOperationKey(listActiveFirst));
+    assert.equal(assignedOperationKey(summary.lastOperation), assignedOperationKey(listPastFirst));
+    assert.equal(summary.activeCount, 2);
+    assert.equal(summary.monthCount, 3);
+
+    await fixtures.cleanup();
   });
 });

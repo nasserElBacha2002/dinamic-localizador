@@ -49,7 +49,7 @@ describe("employeeAssignmentQueryRepository.listEmployeeOperations", () => {
 
     const methodSource = repositorySource.slice(
       repositorySource.indexOf("async listEmployeeOperations"),
-      repositorySource.indexOf("async listUpcomingForEmployee"),
+      repositorySource.indexOf("async summarizeEmployeeOperations"),
     );
     assert.doesNotMatch(methodSource, /i\.operation_kind = N'ONE_TIME'/);
     assert.match(methodSource, /SELECT COUNT\(\*\) AS total/);
@@ -57,6 +57,28 @@ describe("employeeAssignmentQueryRepository.listEmployeeOperations", () => {
     assert.match(methodSource, /ORDER BY scheduled_start ASC, operation_workday_id ASC, assignment_id ASC/);
     assert.doesNotMatch(methodSource, /ORDER BY i\.scheduled_start (ASC|DESC)/);
     assert.match(methodSource, /ow\.expected_end_at IS NULL/);
+  });
+});
+
+describe("employeeAssignmentQueryRepository.summarizeEmployeeOperations", () => {
+  it("reuses workday operations select with active/past partition and list-aligned ordering", () => {
+    const methodSource = repositorySource.slice(
+      repositorySource.indexOf("async summarizeEmployeeOperations"),
+      repositorySource.indexOf("async listUpcomingForEmployee"),
+    );
+    assert.match(methodSource, /\$\{EMPLOYEE_WORKDAY_OPERATIONS_SELECT\}/);
+    assert.match(
+      methodSource,
+      /scheduled_end IS NULL OR scheduled_end >= @at[\s\S]*THEN 1 ELSE 0 END AS is_active/,
+    );
+    assert.match(methodSource, /ROW_NUMBER\(\) OVER \(PARTITION BY is_active ORDER BY/);
+    assert.match(
+      methodSource,
+      /CASE WHEN is_active = 1 THEN scheduled_start END ASC[\s\S]*CASE WHEN is_active = 0 THEN scheduled_start END DESC/,
+    );
+    assert.match(methodSource, /CASE WHEN is_active = 1 THEN operation_workday_id END ASC/);
+    assert.match(methodSource, /CASE WHEN is_active = 0 THEN operation_workday_id END DESC/);
+    assert.doesNotMatch(methodSource, /SELECT COUNT\(\*\) AS total/);
   });
 });
 

@@ -99,7 +99,18 @@ export const listEmployeeOperationsQuerySchema = paginationQuerySchema
     }
   });
 
+export const employeeOperationsSummaryQuerySchema = dateRangeSchema.superRefine((data, ctx) => {
+  if (data.dateFrom && data.dateTo && data.dateFrom > data.dateTo) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "dateFrom debe ser anterior o igual a dateTo",
+      path: ["dateTo"],
+    });
+  }
+});
+
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
 export type ListEmployeesQuery = z.infer<typeof listEmployeesQuerySchema>;
 export type ListEmployeeOperationsQuery = z.infer<typeof listEmployeeOperationsQuerySchema>;
+export type EmployeeOperationsSummaryQuery = z.infer<typeof employeeOperationsSummaryQuerySchema>;

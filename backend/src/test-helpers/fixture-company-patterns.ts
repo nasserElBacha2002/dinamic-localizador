@@ -140,6 +140,7 @@ export const FIXTURE_COMPANY_NAME_PREFIXES = [
   "Self Profile ",
   "Settings Test Co",
   "Shift Audit Co ",
+  "Stats HTTP ",
   "Stats SQL ",
   "Svc Empty ",
   "Svc List A ",

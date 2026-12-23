@@ -444,6 +444,14 @@ describeDatabaseIntegration("company modules API integration", () => {
     assert.equal(response.status, 403);
     assert.equal((response.body.error as { code?: string })?.code, "MODULE_DISABLED");
 
+    const rankingsResponse = await apiRequest(
+      baseUrl,
+      `/api/companies/${dinamicCompanyId}/statistics/attendance/general-rankings`,
+      { token },
+    );
+    assert.equal(rankingsResponse.status, 403);
+    assert.equal((rankingsResponse.body.error as { code?: string })?.code, "MODULE_DISABLED");
+
     await restoreAllModules(dinamicCompanyId);
   });
 

@@ -39,6 +39,8 @@ const ALLOWED_SERVICES_ROOT_FILES = new Set([
   "service-name-uniqueness.integration.test.ts",
   "services-root-allowlist.guard.test.ts",
   "statistics.service.incidents.test.ts",
+  "statistics.service.rankings.test.ts",
+  "statistics.http.integration.test.ts",
   "statistics.service.ts",
   "system-log-retention.integration.test.ts",
   "system-logs.service.ts",

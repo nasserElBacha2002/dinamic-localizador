@@ -20,6 +20,13 @@ import {
   buildStatisticsTimeContext,
   withPreviousPeriodFilters,
 } from "../utils/statistics/statistics-period";
+import {
+  GENERAL_RANKING_CHART_LIMIT,
+  buildAttentionEmployeesRankingFilters,
+  buildIncidentServicesRankingFilters,
+  buildLateEmployeesRankingFilters,
+  buildLowCoverageOperationsRankingFilters,
+} from "../utils/statistics/statistics-ranking-filters";
 
 const resolvePagination = (query: StatisticsTableQuery) => {
   if (query.export) {
@@ -203,6 +210,59 @@ export const statisticsService = {
     };
 
     return { data };
+  },
+
+  async getGeneralRankings(companyId: string, filters: StatisticsFilters) {
+    const time = await resolveTimeContext(companyId);
+    const limit = GENERAL_RANKING_CHART_LIMIT;
+    const attention = statisticsRepository.getByEmployee(
+      companyId,
+      buildAttentionEmployeesRankingFilters(filters),
+      1,
+      limit,
+      "incidentCount",
+      "desc",
+      time.referenceAtUtc,
+    );
+    const late = statisticsRepository.getByEmployee(
+      companyId,
+      buildLateEmployeesRankingFilters(filters),
+      1,
+      limit,
+      "lateWorkdays",
+      "desc",
+      time.referenceAtUtc,
+    );
+    const coverage = statisticsRepository.getByOperation(
+      companyId,
+      buildLowCoverageOperationsRankingFilters(filters),
+      1,
+      limit,
+      "coverageRate",
+      "asc",
+      time.referenceAtUtc,
+    );
+    const incidents = statisticsRepository.getByService(
+      companyId,
+      buildIncidentServicesRankingFilters(filters),
+      1,
+      limit,
+      "incidentCount",
+      "desc",
+      time.referenceAtUtc,
+    );
+    const results = await Promise.allSettled([attention, late, coverage, incidents] as const);
+    // A single chart failure must not discard the remaining successful charts.
+    const toPage = <T>(result: PromiseSettledResult<{ data: T[]; total: number }>) =>
+      result.status === "fulfilled"
+        ? { data: result.value.data, meta: withExportMeta(1, limit, result.value.total, false) }
+        : null;
+    return { data: {
+      attentionEmployees: toPage(results[0]),
+      lateEmployees: toPage(results[1]),
+      lowCoverageOperations: toPage(results[2]),
+      incidentServices: toPage(results[3]),
+    } };
   },
 
   async getIncidentDetails(companyId: string, query: StatisticsTableQuery) {

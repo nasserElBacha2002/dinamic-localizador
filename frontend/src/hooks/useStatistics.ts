@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getAttendanceByEmployee,
+  getAttendanceGeneralRankings,
   getAttendanceByOperation,
   getAttendanceByService,
   getAttendanceActionExceptions,
@@ -12,6 +13,12 @@ import {
 } from "../api/statistics.api";
 import type { StatisticsFilters } from "../types/statistics";
 import { statisticsKeys } from "../queryKeys/statistics";
+import {
+  buildAttentionEmployeesFilters,
+  buildTopLateEmployeesFilters,
+  buildLowCoverageOperationsFilters,
+  buildIncidentServicesFilters,
+} from "../utils/statistics-ranking-filters";
 import { useOperationalQueryEnabled } from "./useOperationalQueryEnabled";
 
 export { statisticsKeys };
@@ -26,6 +33,25 @@ export function useStatisticsSummary(filters: StatisticsFilters, options?: Query
   return useQuery({
     queryKey: statisticsKeys.summary(companyId, filters),
     queryFn: () => getAttendanceStatisticsSummary(filters),
+    enabled: enabled && (options?.enabled ?? true),
+    staleTime: 60_000,
+  });
+}
+
+export function useStatisticsGeneralRankings(filters: StatisticsFilters, options?: QueryEnableOptions) {
+  const { companyId, enabled } = useOperationalQueryEnabled();
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: statisticsKeys.generalRankings(companyId, filters),
+    queryFn: async () => {
+      const rankings = await getAttendanceGeneralRankings(filters);
+      // Populate only exactly equivalent ranking keys, never unfiltered detail tables.
+      if (rankings.attentionEmployees) queryClient.setQueryData(statisticsKeys.byEmployee(companyId, buildAttentionEmployeesFilters(filters)), rankings.attentionEmployees);
+      if (rankings.lateEmployees) queryClient.setQueryData(statisticsKeys.byEmployee(companyId, buildTopLateEmployeesFilters(filters)), rankings.lateEmployees);
+      if (rankings.lowCoverageOperations) queryClient.setQueryData(statisticsKeys.byOperation(companyId, buildLowCoverageOperationsFilters(filters)), rankings.lowCoverageOperations);
+      if (rankings.incidentServices) queryClient.setQueryData(statisticsKeys.byLocation(companyId, buildIncidentServicesFilters(filters)), rankings.incidentServices);
+      return rankings;
+    },
     enabled: enabled && (options?.enabled ?? true),
     staleTime: 60_000,
   });

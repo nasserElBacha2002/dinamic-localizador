@@ -24,6 +24,7 @@ const emptyPage = {
   meta: { page: 1, pageSize: 10, totalItems: 0, totalPages: 0, total: 0, limit: 10 },
 };
 
+const rankingsCalls: Array<Record<string, unknown>> = [];
 const summaryCalls: Array<Record<string, unknown>> = [];
 const timelineCalls: Array<Record<string, unknown>> = [];
 const distributionCalls: Array<Record<string, unknown>> = [];
@@ -63,6 +64,11 @@ mockApiModule("api/statistics.api", {
       comparison: null,
       minSampleWorkdays: 3,
     };
+  },
+  getAttendanceGeneralRankings: async (filters: Record<string, unknown>) => {
+    rankingsCalls.push(filters);
+    return { attentionEmployees: emptyPage, lateEmployees: emptyPage,
+      lowCoverageOperations: emptyPage, incidentServices: emptyPage };
   },
   getAttendanceStatisticsTimeline: async (filters: Record<string, unknown>) => {
     timelineCalls.push(filters);
@@ -180,6 +186,7 @@ before(async () => {
 });
 
 beforeEach(() => {
+  rankingsCalls.length = 0;
   summaryCalls.length = 0;
   timelineCalls.length = 0;
   distributionCalls.length = 0;
@@ -202,6 +209,18 @@ function assertAllCallsIncludeEmployee(calls: Array<Record<string, unknown>>) {
 }
 
 describe("StatisticsPage employee deep-link", () => {
+  it("loads general rankings once without fetching detail tables", async () => {
+    renderPage(
+      <Routes><Route path="/statistics" element={<StatisticsPage />} /></Routes>,
+      { route: `/statistics?employeeIds=${EMPLOYEE_ID}&tab=general` },
+    );
+    await waitFor(() => assert.equal(rankingsCalls.length, 1));
+    assertAllCallsIncludeEmployee(rankingsCalls);
+    assert.equal(byEmployeeCalls.length, 0);
+    assert.equal(byOperationCalls.length, 0);
+    assert.equal(byServiceCalls.length, 0);
+  });
+
   it("applies employeeIds to employee-tab queries and opens employee tab", async () => {
     const view = renderPage(
       <Routes>
@@ -215,6 +234,7 @@ describe("StatisticsPage employee deep-link", () => {
     });
 
     // Lazy tabs: employee tab must not preload general charts or other tables.
+    assert.equal(rankingsCalls.length, 0);
     assert.equal(summaryCalls.length, 0);
     assert.equal(timelineCalls.length, 0);
     assert.equal(distributionCalls.length, 0);

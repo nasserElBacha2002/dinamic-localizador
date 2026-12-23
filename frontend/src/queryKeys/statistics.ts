@@ -7,6 +7,8 @@ export const statisticsKeys = {
   company: (companyId: string | undefined) => [...statisticsKeys.all, companyId] as const,
   summary: (companyId: string | undefined, filters: unknown) =>
     [...statisticsKeys.company(companyId), "summary", filters] as const,
+  generalRankings: (companyId: string | undefined, filters: unknown) =>
+    [...statisticsKeys.company(companyId), "general-rankings", filters] as const,
   timeline: (companyId: string | undefined, filters: unknown) =>
     [...statisticsKeys.company(companyId), "timeline", filters] as const,
   statusDistribution: (companyId: string | undefined, filters: unknown) =>

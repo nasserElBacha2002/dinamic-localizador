@@ -49,6 +49,10 @@ mockApiModule("api/statistics.api", {
     comparison: null,
     minSampleWorkdays: 3,
   }),
+  getAttendanceGeneralRankings: async () => ({
+    attentionEmployees: emptyPage, lateEmployees: emptyPage,
+    lowCoverageOperations: emptyPage, incidentServices: emptyPage,
+  }),
   getAttendanceStatisticsTimeline: async () => [],
   getAttendanceActionExceptions: async () => [],
   getAttendanceStatusDistribution: async () => [],

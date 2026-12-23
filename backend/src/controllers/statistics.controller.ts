@@ -7,6 +7,15 @@ export const statisticsController = {
   async summary(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
     const result = await statisticsService.getSummary(companyId, req.validatedQuery as StatisticsFilters);
+    // The service keeps the complete comparison source; consumers use the
+    // computed comparison, not the duplicated previous-period summary.
+    const { previousPeriod: _previousPeriod, ...data } = result.data;
+    res.status(200).json({ data });
+  },
+
+  async generalRankings(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const result = await statisticsService.getGeneralRankings(companyId, req.validatedQuery as StatisticsFilters);
     res.status(200).json(result);
   },
 

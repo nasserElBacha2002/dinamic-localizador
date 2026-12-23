@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import {
   useStatisticsByEmployee,
+  useStatisticsGeneralRankings,
   useStatisticsByOperation,
   useStatisticsByService,
   useStatisticsSummary,
@@ -52,13 +53,9 @@ import {
   buildTimelineChartOption,
 } from "../../../components/statistics/statistics-chart-options";
 import {
-  buildAttentionEmployeesFilters,
   buildEmployeeTableExportFilters,
-  buildIncidentServicesFilters,
-  buildLowCoverageOperationsFilters,
   buildOperationTableExportFilters,
   buildServiceTableExportFilters,
-  buildTopLateEmployeesFilters,
   buildWorkdayDetailExportFilters,
 } from "../statistics-page-queries";
 import type { StatisticsDeepLinkContext } from "../../../utils/statistics-deep-links";
@@ -262,23 +259,6 @@ export function useStatisticsPageData() {
   const isLocationTab = activeTab === "location";
   const isIncidentsTab = activeTab === "incidents";
 
-  const attentionEmployeesFilters = useMemo(
-    () => buildAttentionEmployeesFilters(baseFilters),
-    [baseFilters],
-  );
-  const topLateEmployeeChartFilters = useMemo(
-    () => buildTopLateEmployeesFilters(baseFilters),
-    [baseFilters],
-  );
-  const lowCoverageOperationsFilters = useMemo(
-    () => buildLowCoverageOperationsFilters(baseFilters),
-    [baseFilters],
-  );
-  const incidentServicesFilters = useMemo(
-    () => buildIncidentServicesFilters(baseFilters),
-    [baseFilters],
-  );
-
   const summaryQuery = useStatisticsSummary(baseFilters, { enabled: isGeneralTab });
   const timelineQuery = useStatisticsTimeline(baseFilters, { enabled: isGeneralTab });
   const workdayDetailsQuery = useStatisticsWorkdayDetails(workdayDetailFilters, {
@@ -287,23 +267,27 @@ export function useStatisticsPageData() {
   const employeeQuery = useStatisticsByEmployee(employeeFilters, { enabled: isEmployeeTab });
   const operationQuery = useStatisticsByOperation(operationFilters, { enabled: isOperationTab });
   const serviceQuery = useStatisticsByService(serviceFilters, { enabled: isLocationTab });
-  const attentionEmployeesQuery = useStatisticsByEmployee(attentionEmployeesFilters, {
-    enabled: isGeneralTab,
-  });
-  const topLateEmployeesQuery = useStatisticsByEmployee(topLateEmployeeChartFilters, {
-    enabled: isGeneralTab,
-  });
-  const lowCoverageOperationsQuery = useStatisticsByOperation(lowCoverageOperationsFilters, {
-    enabled: isGeneralTab,
-  });
-  const incidentServicesQuery = useStatisticsByService(incidentServicesFilters, {
-    enabled: isGeneralTab,
-  });
-
-  const attentionEmployees = attentionEmployeesQuery.data?.data ?? [];
-  const topLateEmployees = topLateEmployeesQuery.data?.data ?? [];
-  const lowCoverageOperations = lowCoverageOperationsQuery.data?.data ?? [];
-  const incidentServices = incidentServicesQuery.data?.data ?? [];
+  const generalRankingsQuery = useStatisticsGeneralRankings(baseFilters, { enabled: isGeneralTab });
+  const attentionEmployeesQuery = {
+    isPending: generalRankingsQuery.isPending,
+    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.attentionEmployees === null,
+  };
+  const topLateEmployeesQuery = {
+    isPending: generalRankingsQuery.isPending,
+    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.lateEmployees === null,
+  };
+  const lowCoverageOperationsQuery = {
+    isPending: generalRankingsQuery.isPending,
+    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.lowCoverageOperations === null,
+  };
+  const incidentServicesQuery = {
+    isPending: generalRankingsQuery.isPending,
+    isUnavailable: generalRankingsQuery.isError || generalRankingsQuery.data?.incidentServices === null,
+  };
+  const attentionEmployees = generalRankingsQuery.data?.attentionEmployees?.data ?? [];
+  const topLateEmployees = generalRankingsQuery.data?.lateEmployees?.data ?? [];
+  const lowCoverageOperations = generalRankingsQuery.data?.lowCoverageOperations?.data ?? [];
+  const incidentServices = generalRankingsQuery.data?.incidentServices?.data ?? [];
 
   const timeline = timelineQuery.data ?? [];
   const timelineOption = buildTimelineChartOption(

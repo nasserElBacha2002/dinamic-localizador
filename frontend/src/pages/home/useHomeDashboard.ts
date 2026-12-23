@@ -75,7 +75,8 @@ export function useHomeDashboard() {
     [today],
   );
 
-  const reportsEnabled = canAccessReports && Boolean(statisticsFilters);
+  const shellReady = permissionsQuery.isSuccess && modulesQuery.isSuccess;
+  const reportsEnabled = shellReady && canAccessReports && Boolean(statisticsFilters);
 
   const summaryQuery = useStatisticsSummary(statisticsFilters ?? {}, {
     enabled: reportsEnabled,

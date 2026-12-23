@@ -216,7 +216,7 @@ export function StatisticsGeneralTab({
             description="Presentes / (presentes + ausentes). Solo operaciones consolidadas con muestra suficiente."
             isLoading={lowCoverageOperationsQuery.isPending}
             isEmpty={lowCoverageOperations.length === 0}
-            emptyMessage="Sin operaciones con cobertura incompleta y muestra suficiente."
+            emptyMessage={lowCoverageOperationsQuery.isUnavailable ? "No se pudo cargar este ranking." : "Sin operaciones con cobertura incompleta y muestra suficiente."}
             option={buildHorizontalBarOption(
               "",
               lowCoverageOperations.map((row) => formatOperationChartLabel(row)),
@@ -250,7 +250,7 @@ export function StatisticsGeneralTab({
             exportBaseName="attendance-low-coverage-operations"
             dateFrom={isoDateFrom}
             dateTo={isoDateTo}
-            exportsDisabled={exportsDisabled}
+            exportsDisabled={exportsDisabled || lowCoverageOperationsQuery.isUnavailable}
           />
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 6 }}>
@@ -259,7 +259,7 @@ export function StatisticsGeneralTab({
             description="Ordenados por incidencias (elegibilidad aplicada en servidor)."
             isLoading={attentionEmployeesQuery.isPending}
             isEmpty={attentionEmployees.length === 0}
-            emptyMessage="Sin colaboradores con incidencias en el período."
+            emptyMessage={attentionEmployeesQuery.isUnavailable ? "No se pudo cargar este ranking." : "Sin colaboradores con incidencias en el período."}
             option={buildHorizontalBarOption(
               "",
               attentionEmployees.map((row) => row.employeeName),
@@ -294,12 +294,13 @@ export function StatisticsGeneralTab({
             exportBaseName="attendance-attention-employees"
             dateFrom={isoDateFrom}
             dateTo={isoDateTo}
-            exportsDisabled={exportsDisabled}
+            exportsDisabled={exportsDisabled || attentionEmployeesQuery.isUnavailable}
           />
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 6 }}>
           <ChartCard
             title="Empleados con más llegadas tarde"
+            emptyMessage={topLateEmployeesQuery.isUnavailable ? "No se pudo cargar este ranking." : undefined}
             isLoading={topLateEmployeesQuery.isPending}
             isEmpty={topLateEmployees.length === 0}
             option={buildVerticalBarOption(
@@ -323,7 +324,7 @@ export function StatisticsGeneralTab({
             exportBaseName="attendance-late-employees"
             dateFrom={isoDateFrom}
             dateTo={isoDateTo}
-            exportsDisabled={exportsDisabled}
+            exportsDisabled={exportsDisabled || topLateEmployeesQuery.isUnavailable}
           />
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 6 }}>
@@ -332,7 +333,7 @@ export function StatisticsGeneralTab({
             description="Cantidad de jornadas con incidencias (no un índice compuesto)."
             isLoading={incidentServicesQuery.isPending}
             isEmpty={incidentServices.length === 0}
-            emptyMessage="Sin servicios con incidencias y muestra suficiente."
+            emptyMessage={incidentServicesQuery.isUnavailable ? "No se pudo cargar este ranking." : "Sin servicios con incidencias y muestra suficiente."}
             option={buildVerticalBarOption(
               "",
               incidentServices.map((row) => row.serviceName),
@@ -364,7 +365,7 @@ export function StatisticsGeneralTab({
             exportBaseName="attendance-incident-services"
             dateFrom={isoDateFrom}
             dateTo={isoDateTo}
-            exportsDisabled={exportsDisabled}
+            exportsDisabled={exportsDisabled || incidentServicesQuery.isUnavailable}
           />
         </Grid.Col>
       </Grid>

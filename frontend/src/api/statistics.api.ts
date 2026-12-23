@@ -26,6 +26,23 @@ export async function getAttendanceStatisticsSummary(
   return data.data;
 }
 
+export type StatisticsGeneralRankings = {
+  attentionEmployees: PaginatedResponse<AttendanceByEmployeeRow> | null;
+  lateEmployees: PaginatedResponse<AttendanceByEmployeeRow> | null;
+  lowCoverageOperations: PaginatedResponse<AttendanceByOperationRow> | null;
+  incidentServices: PaginatedResponse<AttendanceByServiceRow> | null;
+};
+
+export async function getAttendanceGeneralRankings(
+  filters: StatisticsFilters,
+): Promise<StatisticsGeneralRankings> {
+  const { data } = await scopedApiClient.get<SingleResponse<StatisticsGeneralRankings>>(
+    "statistics/attendance/general-rankings",
+    { params: toParams(filters) },
+  );
+  return data.data;
+}
+
 export async function getAttendanceStatisticsTimeline(
   filters: StatisticsFilters,
 ): Promise<AttendanceTimelinePoint[]> {

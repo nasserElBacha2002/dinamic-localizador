@@ -18,6 +18,14 @@ statisticsRouter.get(
 );
 
 statisticsRouter.get(
+  "/attendance/general-rankings",
+  requirePermission("reports:read"),
+  validate(statisticsFiltersSchema, "query"),
+  requireReportsExportWhenRequested,
+  asyncHandler(statisticsController.generalRankings),
+);
+
+statisticsRouter.get(
   "/attendance/timeline",
   requirePermission("reports:read"),
   validate(statisticsFiltersSchema, "query"),

@@ -151,6 +151,7 @@ export const EMPLOYEES_API_EXPORTS = [
 
 export const STATISTICS_API_EXPORTS = [
   "getAttendanceStatisticsSummary",
+  "getAttendanceGeneralRankings",
   "getAttendanceStatisticsTimeline",
   "getAttendanceActionExceptions",
   "getAttendanceStatusDistribution",

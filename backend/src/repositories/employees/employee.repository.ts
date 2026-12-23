@@ -270,6 +270,14 @@ export const employeeRepository = {
     return this.listByIds(companyId, ids, transaction);
   },
 
+  async exists(companyId: string, id: string): Promise<boolean> {
+    const result = await getPool().request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("id", sql.UniqueIdentifier, id)
+      .query("SELECT TOP (1) 1 AS found FROM employees WHERE company_id = @companyId AND id = @id");
+    return result.recordset.length > 0;
+  },
+
   async findById(
     companyId: string,
     id: string,

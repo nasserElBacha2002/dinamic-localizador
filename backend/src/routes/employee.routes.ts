@@ -103,6 +103,14 @@ employeeRouter.get(
   asyncHandler(employeeController.getOperationalAvailability),
 );
 employeeRouter.get(
+  "/:id/operations/summary",
+  requireAnyPermission("employees:read", "operations:teams:manage"),
+  requireAnyPermission("operations:read", "operations:manage", "operations:teams:manage"),
+  validate(employeeIdParamSchema, "params"),
+  validate(listEmployeeOperationsQuerySchema, "query"),
+  asyncHandler(employeeController.operationsSummary),
+);
+employeeRouter.get(
   "/:id/operations",
   requireAnyPermission("employees:read", "operations:teams:manage"),
   requireAnyPermission("operations:read", "operations:manage", "operations:teams:manage"),

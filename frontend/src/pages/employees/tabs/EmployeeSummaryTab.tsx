@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { getEmployeeOperationalAvailability } from "../../../api/employees.api";
 import { EmployeeOperationalAvailabilityCard } from "../../../components/employees/EmployeeOperationalAvailabilityCard";
 import { DetailFieldGrid, SectionCard, StatusBadge } from "../../../design-system";
-import { useEmployeeOperations } from "../../../hooks/useEmployeeOperations";
+import { useEmployeeOperationsSummary } from "../../../hooks/useEmployeeOperations";
 import { useOperationalQueryEnabled } from "../../../hooks/useOperationalQueryEnabled";
 import { useStatisticsSummary } from "../../../hooks/useStatistics";
 import type { Employee } from "../../../types/employee";
@@ -47,38 +47,9 @@ export function EmployeeSummaryTab({
   const monthQuery = getDateRangeQueryValue(monthRange);
   const operationsEnabled = enabled && canAccessOperations;
 
-  const activeOpsQuery = useEmployeeOperations(
-    employee.id,
-    { segment: "active", page: 1, limit: 1 },
-    operationsEnabled,
-  );
-  const activeOpsCountQuery = useEmployeeOperations(
-    employee.id,
-    { segment: "active", page: 1, limit: 1 },
-    operationsEnabled,
-  );
-  const pastOpsQuery = useEmployeeOperations(
-    employee.id,
-    { segment: "past", page: 1, limit: 1 },
-    operationsEnabled,
-  );
-  const monthOpsActiveQuery = useEmployeeOperations(
+  const operationsSummaryQuery = useEmployeeOperationsSummary(
     employee.id,
     {
-      segment: "active",
-      page: 1,
-      limit: 1,
-      dateFrom: monthQuery.from ? dateInputToIsoStart(monthQuery.from) : undefined,
-      dateTo: monthQuery.to ? dateInputToIsoEnd(monthQuery.to) : undefined,
-    },
-    operationsEnabled,
-  );
-  const monthOpsPastQuery = useEmployeeOperations(
-    employee.id,
-    {
-      segment: "past",
-      page: 1,
-      limit: 1,
       dateFrom: monthQuery.from ? dateInputToIsoStart(monthQuery.from) : undefined,
       dateTo: monthQuery.to ? dateInputToIsoEnd(monthQuery.to) : undefined,
     },
@@ -101,11 +72,10 @@ export function EmployeeSummaryTab({
     enabled: scopeEnabled && enabled,
   });
 
-  const nextOperation = activeOpsQuery.data?.data[0] ?? null;
-  const lastOperation = pastOpsQuery.data?.data[0] ?? null;
-  const activeCount = activeOpsCountQuery.data?.meta.total ?? 0;
-  const monthOpsCount =
-    (monthOpsActiveQuery.data?.meta.total ?? 0) + (monthOpsPastQuery.data?.meta.total ?? 0);
+  const nextOperation = operationsSummaryQuery.data?.nextOperation ?? null;
+  const lastOperation = operationsSummaryQuery.data?.lastOperation ?? null;
+  const activeCount = operationsSummaryQuery.data?.activeCount ?? 0;
+  const monthOpsCount = operationsSummaryQuery.data?.monthCount ?? 0;
   const monthAttendance = statisticsQuery.data?.presentWorkdays ?? null;
   const upcomingAbsencesCount = availabilityQuery.data?.nextApprovedAbsence ? 1 : 0;
 
@@ -180,7 +150,7 @@ export function EmployeeSummaryTab({
             value={
               !canAccessOperations
                 ? "—"
-                : activeOpsQuery.isLoading
+                : operationsSummaryQuery.isLoading
                   ? "…"
                   : String(activeCount)
             }
@@ -190,7 +160,7 @@ export function EmployeeSummaryTab({
             value={
               !canAccessOperations
                 ? "—"
-                : monthOpsActiveQuery.isLoading || monthOpsPastQuery.isLoading
+                : operationsSummaryQuery.isLoading
                   ? "…"
                   : String(monthOpsCount)
             }

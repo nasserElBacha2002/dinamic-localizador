@@ -206,6 +206,57 @@ export const employeeAssignmentQueryRepository = {
     };
   },
 
+  // Same occurrence universe and deterministic sort as listEmployeeOperations.
+  // One ranked scan provides the first occurrence and both counts per segment.
+  async summarizeEmployeeOperations(
+    companyId: string,
+    employeeId: string,
+    at: Date,
+    dateFrom: Date | null,
+    dateTo: Date | null,
+  ) {
+    const result = await getPool().request()
+      .input("companyId", sql.UniqueIdentifier, companyId)
+      .input("employeeId", sql.UniqueIdentifier, employeeId)
+      .input("at", sql.DateTime2, at)
+      .input("dateFrom", sql.DateTime2, dateFrom)
+      .input("dateTo", sql.DateTime2, dateTo)
+      .query(`
+        WITH occurrences AS (
+          ${EMPLOYEE_WORKDAY_OPERATIONS_SELECT}
+        ), segmented AS (
+          SELECT *, CASE WHEN scheduled_end IS NULL OR scheduled_end >= @at
+            THEN 1 ELSE 0 END AS is_active
+          FROM occurrences
+        ), ranked AS (
+          SELECT *,
+            COUNT(*) OVER (PARTITION BY is_active) AS segment_count,
+            SUM(CASE WHEN (@dateFrom IS NULL OR scheduled_start >= @dateFrom)
+              AND (@dateTo IS NULL OR scheduled_start <= @dateTo)
+              THEN 1 ELSE 0 END) OVER (PARTITION BY is_active) AS period_count,
+            ROW_NUMBER() OVER (PARTITION BY is_active ORDER BY
+              CASE WHEN is_active = 1 THEN scheduled_start END ASC,
+              CASE WHEN is_active = 1 THEN operation_workday_id END ASC,
+              CASE WHEN is_active = 1 THEN assignment_id END ASC,
+              CASE WHEN is_active = 0 THEN scheduled_start END DESC,
+              CASE WHEN is_active = 0 THEN operation_workday_id END DESC,
+              CASE WHEN is_active = 0 THEN assignment_id END DESC
+            ) AS row_num
+          FROM segmented
+        )
+        SELECT * FROM ranked WHERE row_num = 1
+      `);
+    const rows = result.recordset as Record<string, unknown>[];
+    const active = rows.find((row) => Number(row.is_active) === 1);
+    const past = rows.find((row) => Number(row.is_active) === 0);
+    return {
+      nextOperation: active ? mapEmployeeAssignedOperationRow(active) : null,
+      lastOperation: past ? mapEmployeeAssignedOperationRow(past) : null,
+      activeCount: Number(active?.segment_count ?? 0),
+      monthCount: Number(active?.period_count ?? 0) + Number(past?.period_count ?? 0),
+    };
+  },
+
   async listUpcomingForEmployee(
     companyId: string,
     employeeId: string,

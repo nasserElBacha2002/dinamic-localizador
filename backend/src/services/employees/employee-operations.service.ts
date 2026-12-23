@@ -6,6 +6,19 @@ import { AppError } from "../../errors/app-error";
 import { buildPaginationMeta, getPagination } from "../../utils/pagination";
 
 export const employeeOperationsService = {
+  async summary(companyId: string, employeeId: string, query: Pick<ListEmployeeOperationsQuery, "dateFrom" | "dateTo">) {
+    if (!await employeeRepository.exists(companyId, employeeId)) {
+      throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Empleado no encontrado");
+    }
+    return { data: await employeeAssignmentQueryRepository.summarizeEmployeeOperations(
+      companyId,
+      employeeId,
+      new Date(),
+      query.dateFrom ? new Date(query.dateFrom) : null,
+      query.dateTo ? new Date(query.dateTo) : null,
+    ) };
+  },
+
   async list(
     companyId: string,
     employeeId: string,
@@ -14,8 +27,8 @@ export const employeeOperationsService = {
     data: EmployeeAssignedOperation[];
     meta: ReturnType<typeof buildPaginationMeta>;
   }> {
-    const employee = await employeeRepository.findById(companyId, employeeId);
-    if (!employee) {
+    const exists = await employeeRepository.exists(companyId, employeeId);
+    if (!exists) {
       throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Empleado no encontrado");
     }
 

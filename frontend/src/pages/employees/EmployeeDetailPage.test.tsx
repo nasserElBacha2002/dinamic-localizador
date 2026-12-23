@@ -33,13 +33,21 @@ const employee = {
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
 
+let summaryOperationsRequests = 0;
+let listOperationsRequests = 0;
+
 mockApiModule(
   "api/employees.api",
   {
     getEmployeeById: async () => employee,
     getEmployeeClients: async () => [],
     replaceEmployeeClients: async () => [],
+    getEmployeeOperationsSummary: async () => {
+      summaryOperationsRequests++;
+      return { nextOperation: null, lastOperation: null, activeCount: 7, monthCount: 12 };
+    },
     getEmployeeOperations: async (_id, filters) => {
+      listOperationsRequests++;
       if (filters?.segment === "past") {
         return {
           data: [
@@ -267,6 +275,8 @@ before(async () => {
 beforeEach(() => {
   membershipPermissions = ["employees:read"];
   absenceBalances = [];
+  summaryOperationsRequests = 0;
+  listOperationsRequests = 0;
 });
 
 afterEach(() => {
@@ -274,6 +284,22 @@ afterEach(() => {
 });
 
 describe("EmployeeDetailPage", () => {
+  it("loads the operation summary in one request without prefetching lists", async () => {
+    membershipPermissions = ["employees:read", "operations:read"];
+    const view = renderPage(
+      <Routes>
+        <Route path="/employees/:id" element={<EmployeeDetailPage />} />
+      </Routes>,
+      { route: "/employees/emp-1" },
+    );
+    await waitFor(() => {
+      assert.ok(view.getByText("7"));
+      assert.ok(view.getByText("12"));
+    });
+    assert.equal(summaryOperationsRequests, 1);
+    assert.equal(listOperationsRequests, 0);
+  });
+
   it("operaciones tab renders past operation with null scheduledEnd", async () => {
     membershipPermissions = ["employees:read", "operations:read"];
     const view = renderPage(

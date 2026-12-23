@@ -147,6 +147,25 @@ export type EmployeeOperationsFilters = {
   dateTo?: string;
 };
 
+export type EmployeeOperationsSummary = {
+  nextOperation: EmployeeAssignedOperation | null;
+  lastOperation: EmployeeAssignedOperation | null;
+  activeCount: number;
+  monthCount: number;
+};
+
+export async function getEmployeeOperationsSummary(
+  id: string,
+  filters: Pick<EmployeeOperationsFilters, "dateFrom" | "dateTo">,
+  options?: EmployeeRequestOptions,
+): Promise<EmployeeOperationsSummary> {
+  const { data } = await scopedApiClient.get<SingleResponse<EmployeeOperationsSummary>>(
+    `employees/${id}/operations/summary`,
+    { params: buildParams(filters), ...options },
+  );
+  return data.data;
+}
+
 export async function getEmployeeOperations(
   id: string,
   filters: EmployeeOperationsFilters = {},

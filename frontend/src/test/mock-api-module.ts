@@ -144,6 +144,7 @@ export const EMPLOYEES_API_EXPORTS = [
   "getEmployeeDeactivationImpact",
   "getEmployeeOperationalAvailability",
   "getEmployeeOperations",
+  "getEmployeeOperationsSummary",
   "createEmployee",
   "updateEmployee",
   "deactivateEmployee",

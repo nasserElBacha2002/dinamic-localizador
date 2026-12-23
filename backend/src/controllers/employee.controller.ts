@@ -57,6 +57,13 @@ export const employeeController = {
     res.status(200).json({ data: summary });
   },
 
+  async operationsSummary(req: Request, res: Response) {
+    const companyId = requireRequestCompanyId(req);
+    const query = req.validatedQuery as ListEmployeeOperationsQuery;
+    const result = await employeeOperationsService.summary(companyId, String(req.params.id), query);
+    res.status(200).json(result);
+  },
+
   async listOperations(req: Request, res: Response) {
     const companyId = requireRequestCompanyId(req);
     const query = req.validatedQuery as ListEmployeeOperationsQuery;

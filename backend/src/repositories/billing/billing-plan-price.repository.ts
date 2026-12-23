@@ -76,6 +76,20 @@ export const billingPlanPriceRepository = {
     return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
   },
 
+  async listByTierIds(ids: string[]): Promise<BillingPlanPrice[]> {
+    if (ids.length === 0) return [];
+    const result = await getPool()
+      .request()
+      .input("ids", sql.NVarChar(sql.MAX), JSON.stringify(ids))
+      .query(`
+        SELECT *
+        FROM dbo.billing_plan_prices
+        WHERE billing_plan_tier_id IN (SELECT id FROM OPENJSON(@ids) WITH (id UNIQUEIDENTIFIER '$'))
+        ORDER BY price_kind ASC, effective_from DESC, created_at DESC
+      `);
+    return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
+  },
+
   async listByTierIdInTransaction(
     transaction: sql.Transaction,
     billingPlanTierId: string,

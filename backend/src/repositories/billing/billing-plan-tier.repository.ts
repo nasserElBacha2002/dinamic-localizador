@@ -37,6 +37,20 @@ export const billingPlanTierRepository = {
     return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
   },
 
+  async listByPlanIds(ids: string[]): Promise<BillingPlanTier[]> {
+    if (ids.length === 0) return [];
+    const result = await getPool()
+      .request()
+      .input("ids", sql.NVarChar(sql.MAX), JSON.stringify(ids))
+      .query(`
+        SELECT *
+        FROM dbo.billing_plan_tiers
+        WHERE billing_plan_id IN (SELECT id FROM OPENJSON(@ids) WITH (id UNIQUEIDENTIFIER '$'))
+        ORDER BY sort_order ASC, seat_min ASC
+      `);
+    return result.recordset.map((row) => mapRow(row as Record<string, unknown>));
+  },
+
   async listByPlanIdInTransaction(
     transaction: sql.Transaction,
     billingPlanId: string,

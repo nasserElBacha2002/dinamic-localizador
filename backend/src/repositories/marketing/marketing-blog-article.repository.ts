@@ -154,7 +154,10 @@ export const marketingBlogArticleRepository = {
       .input("limit", sql.Int, limit)
       .input("offset", sql.Int, offset)
       .query(`
-        SELECT *
+        SELECT id, slug, publication_status, published_revision_id, pending_revision_id,
+          published_at, published_content_at, unpublished_at, archived_at, slug_locked,
+          created_by_user_id, created_by_credential_id, created_by_integration_identity_id,
+          created_at, updated_at
         FROM dbo.marketing_blog_articles
         WHERE (@publicationStatus IS NULL OR publication_status = @publicationStatus)
           AND (@slugPrefix IS NULL OR slug LIKE @slugPrefix)
@@ -198,7 +201,10 @@ export const marketingBlogArticleRepository = {
       .input("limit", sql.Int, limit)
       .input("offset", sql.Int, offset)
       .query(`
-        SELECT a.*
+        SELECT a.id, a.slug, a.publication_status, a.published_revision_id, a.pending_revision_id,
+          a.published_at, a.published_content_at, a.unpublished_at, a.archived_at, a.slug_locked,
+          a.created_by_user_id, a.created_by_credential_id, a.created_by_integration_identity_id,
+          a.created_at, a.updated_at
         FROM dbo.marketing_blog_articles AS a
         WHERE (${marketingBlogBotArticleAccessSql})
           AND (@slugPrefix IS NULL OR a.slug LIKE @slugPrefix)

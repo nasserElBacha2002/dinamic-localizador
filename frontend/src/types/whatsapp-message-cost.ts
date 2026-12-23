@@ -130,32 +130,18 @@ export interface MessageCostTemplateBreakdownItem {
 
 export interface MessageCostDetailRow {
   id: string;
-  companyId: string | null;
-  companyNameSnapshot?: string | null;
   direction: "INBOUND" | "OUTBOUND";
-  providerMessageSid: string | null;
   sentAt: string;
   recipientPhoneMasked: string | null;
-  senderPhoneMasked?: string | null;
-  destinationCountryCode?: string | null;
   messageKind: string;
-  templateSid: string | null;
-  templateName: string | null;
   flowLabel: string | null;
   providerStatus: string | null;
-  pricingCategory: string | null;
   priceAmount: string | null;
   currency: string | null;
   metaBillingCategory: string | null;
   metaPriceAmount: string | null;
   metaCurrency: string | null;
   metaCostQuality: MessageCostQuality | null;
-  metaCostSource: string | null;
-  serviceMonthRank: number | null;
-  metaCostNote: string | null;
   costQuality: MessageCostQuality;
   costSource: string;
-  lastSyncedAt: string | null;
-  syncAttemptCount: number;
-  lastSyncErrorCode: string | null;
 }

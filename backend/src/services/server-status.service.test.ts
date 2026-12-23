@@ -5,9 +5,39 @@ import { attachmentStorageHealthProbe } from "./attachments/storage/storage-heal
 import { env } from "../config/env";
 import { serverStatusService } from "./server-status.service";
 
-describe("serverStatusService partial failures", () => {
+let testTime = 0;
+
+describe("serverStatusService probes", () => {
   beforeEach(() => {
     mock.reset();
+    testTime += 60_000;
+    mock.method(Date, "now", () => testTime);
+  });
+
+  it("shares in-flight probes and refreshes both after 15 seconds", async () => {
+    const ping = mock.method(dbProbe, "ping", async () => undefined);
+    const storage = mock.method(attachmentStorageHealthProbe, "check", async () => ({
+      status: "ok" as const,
+      configured: true,
+      available: true,
+      message: null,
+      durationMs: 5,
+      checkedAt: "2026-08-04T12:00:00.000Z",
+    }));
+    const [first, concurrent] = await Promise.all([
+      serverStatusService.getPlatformStatus(),
+      serverStatusService.getPlatformStatus(),
+    ]);
+    testTime += 14_999;
+    assert.deepEqual((await serverStatusService.getPlatformStatus()).database, first.database);
+    assert.deepEqual(concurrent.gcs, first.gcs);
+    assert.equal(ping.mock.callCount(), 1);
+    assert.equal(storage.mock.callCount(), 1);
+
+    testTime += 1;
+    await serverStatusService.getPlatformStatus();
+    assert.equal(ping.mock.callCount(), 2);
+    assert.equal(storage.mock.callCount(), 2);
   });
 
   it("returns ok when SQL and GCS are healthy", async () => {

@@ -55,6 +55,12 @@ marketingBlogRouter.post(
   asyncHandler(marketingBlogController.uploadArticleMedia),
 );
 
+marketingBlogRouter.get(
+  "/articles/:articleId/revisions/:revisionId",
+  validate(marketingBlogRevisionParamsSchema, "params"),
+  asyncHandler(marketingBlogController.getRevision),
+);
+
 marketingBlogRouter.patch(
   "/articles/:articleId/revisions/:revisionId/draft",
   validate(marketingBlogRevisionParamsSchema, "params"),

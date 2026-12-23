@@ -139,17 +139,23 @@ export const whatsappProviderEventRepository = {
     return result.rowsAffected[0] ?? 0;
   },
 
-  async listByConversation(conversationId: string): Promise<WhatsappProviderEvent[]> {
+  async listByConversation(
+    conversationId: string,
+    pagination?: { offset: number; limit: number },
+  ): Promise<WhatsappProviderEvent[]> {
     const pool = getPool();
-    const result = await pool
-      .request()
-      .input("conversationId", sql.UniqueIdentifier, conversationId)
-      .query(`
+    const request = pool.request().input("conversationId", sql.UniqueIdentifier, conversationId);
+    if (pagination) {
+      request.input("offset", sql.Int, pagination.offset);
+      request.input("limit", sql.Int, pagination.limit);
+    }
+    const result = await request.query(`
         SELECT pe.*
         FROM whatsapp_provider_events pe
         INNER JOIN whatsapp_messages m ON m.id = pe.message_id
         WHERE m.conversation_id = @conversationId
         ORDER BY pe.received_at ASC, pe.created_at ASC
+        ${pagination ? ", pe.id ASC OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY" : ""}
       `);
     return (result.recordset as Record<string, unknown>[]).map(mapEvent);
   },

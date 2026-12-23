@@ -15,6 +15,7 @@ export function usePlatformCompanies(enabled = true) {
   return useQuery({
     queryKey: ["platform-companies"],
     queryFn: getPlatformCompanies,
+    staleTime: 60_000,
     enabled: enabled && !authLoading && isPlatformAdmin,
   });
 }

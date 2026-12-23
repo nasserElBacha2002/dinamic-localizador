@@ -1,66 +1,36 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { buildCsv } from "../../utils/csv";
-import type { WhatsappMessageCostLedgerRow } from "../../repositories/whatsapp/whatsapp-message-cost-ledger.repository";
+import { it } from "node:test";
+import { whatsappMessageCostLedgerRepository } from "../../repositories/whatsapp/whatsapp-message-cost-ledger.repository";
+import { mapLedgerRow } from "../../repositories/whatsapp/whatsapp-message-cost-ledger.types";
+import { whatsappMessageCostQueryService } from "./whatsapp-message-cost-query.service";
 
-describe("whatsapp message cost CSV export shape", () => {
-  it("exports masked phones and cost quality without secrets", () => {
-    const row: Pick<
-      WhatsappMessageCostLedgerRow,
-      | "id"
-      | "companyId"
-      | "providerMessageSid"
-      | "sentAt"
-      | "recipientPhoneMasked"
-      | "messageKind"
-      | "priceAmount"
-      | "currency"
-      | "costQuality"
-      | "costSource"
-    > = {
-      id: "11111111-1111-1111-1111-111111111111",
-      companyId: "22222222-2222-2222-2222-222222222222",
-      providerMessageSid: "SMabc",
-      sentAt: new Date("2026-09-01T12:00:00.000Z"),
-      recipientPhoneMasked: "+54911******11",
-      messageKind: "TEMPLATE",
-      priceAmount: "0.005",
-      currency: "USD",
-      costQuality: "CONFIRMED",
-      costSource: "TWILIO_MESSAGE_RESOURCE",
-    };
-
-    const csv = buildCsv(
-      [
-        "id",
-        "companyId",
-        "providerMessageSid",
-        "sentAt",
-        "recipientPhoneMasked",
-        "messageKind",
-        "priceAmount",
-        "currency",
-        "costQuality",
-        "costSource",
-      ],
-      [
-        [
-          row.id,
-          row.companyId,
-          row.providerMessageSid,
-          row.sentAt.toISOString(),
-          row.recipientPhoneMasked,
-          row.messageKind,
-          row.priceAmount,
-          row.currency,
-          row.costQuality,
-          row.costSource,
-        ],
-      ],
-    );
-
-    assert.match(csv, /CONFIRMED/);
-    assert.match(csv, /\+54911\*{6}11/);
-    assert.doesNotMatch(csv, /AuthToken|auth_token/i);
+it("keeps the WhatsApp cost export byte-for-byte compatible", async (t) => {
+  const row = mapLedgerRow({
+    id: "ledger-1",
+    company_id: "company-1",
+    company_name_snapshot: 'Dinamic, "AR"',
+    provider_message_sid: "SMabc",
+    sent_at: new Date("2026-09-01T12:00:00Z"),
+    recipient_phone_masked: "+54911******11",
+    message_kind: "TEMPLATE",
+    template_sid: "HXabc",
+    template_name: "Bienvenida",
+    flow_label: "Alta",
+    provider_status: "delivered",
+    pricing_category: "utility",
+    price_amount: "0.005",
+    currency: "USD",
+    cost_quality: "CONFIRMED",
+    cost_source: "TWILIO_MESSAGE_RESOURCE",
+    last_synced_at: new Date("2026-09-01T13:00:00Z"),
+    sync_attempt_count: 2,
+    last_sync_error_code: "EXAMPLE",
   });
+  const exportRows = t.mock.method(whatsappMessageCostLedgerRepository, "listForExport", async () => [row]);
+  const csv = await whatsappMessageCostQueryService.exportCsv({ year: 2026, month: 9 });
+  assert.equal(exportRows.mock.callCount(), 1);
+  assert.equal(csv, [
+    "\uFEFFid,companyId,companyNameSnapshot,providerMessageSid,sentAt,recipientPhoneMasked,messageKind,templateSid,templateName,flowLabel,providerStatus,pricingCategory,priceAmount,currency,costQuality,costSource,lastSyncedAt,syncAttemptCount,lastSyncErrorCode",
+    'ledger-1,company-1,"Dinamic, ""AR""",SMabc,2026-09-01T12:00:00.000Z,"\'+54911******11",TEMPLATE,HXabc,Bienvenida,Alta,delivered,utility,0.005,USD,CONFIRMED,TWILIO_MESSAGE_RESOURCE,2026-09-01T13:00:00.000Z,2,EXAMPLE',
+  ].join("\n"));
 });

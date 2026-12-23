@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import type { ObservabilityListMessagesQuery } from "../schemas/whatsapp-observability.schema";
+import type { ObservabilityListMessagesQuery, ObservabilityProviderEventsQuery } from "../schemas/whatsapp-observability.schema";
 import { whatsappObservabilityService } from "../services/whatsapp/whatsapp-observability.service";
 import { whatsappConversationExportService } from "../services/whatsapp/whatsapp-conversation-export.service";
 
@@ -79,11 +79,15 @@ export const whatsappObservabilityController = {
   },
 
   async listProviderEvents(req: Request, res: Response) {
+    const { limit, offset } = req.validatedQuery as ObservabilityProviderEventsQuery;
     const events = await whatsappObservabilityService.listProviderEvents(
       String(req.params.conversationId),
       req.auth!.userId,
+      limit === undefined ? undefined : { offset, limit: limit + 1 },
     );
-    res.status(200).json({ data: events });
+    res.status(200).json(limit === undefined
+      ? { data: events }
+      : { data: events.slice(0, limit), meta: { hasMore: events.length > limit } });
   },
 
   async getMessage(req: Request, res: Response) {

@@ -17,7 +17,6 @@ import {
 import {
   useCompanyCommercialBenefits,
   useCompanyCommercialContracts,
-  useCompanyCommercialPolicy,
   useConvertCompanyTrial,
   useCreateNegotiatedAgreement,
   useExtendCompanyTrial,
@@ -154,7 +153,6 @@ export function CompanyCommercialPage({
 
   const catalogQuery = useCommercialCatalog(undefined, isPlatformAdmin);
   const contractsQuery = useCompanyCommercialContracts(companyId, isPlatformAdmin);
-  const policyQuery = useCompanyCommercialPolicy(companyId, isPlatformAdmin);
   const benefitsQuery = useCompanyCommercialBenefits(companyId, isPlatformAdmin);
   const financialSuspensionsQuery = useQuery({
     queryKey: billingFinancialQueryKeys.suspensions(
@@ -194,7 +192,7 @@ export function CompanyCommercialPage({
 
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
   const contracts = contractsQuery.data;
-  const billingPolicy = policyQuery.data ?? contracts?.billingPolicy;
+  const billingPolicy = contracts?.billingPolicy;
   const benefits = benefitsQuery.data;
   const commercialModality = billingPolicy?.commercialModality;
 
@@ -605,9 +603,9 @@ export function CompanyCommercialPage({
                 </Text>
                 <Text size="sm">
                   Restricción operativa efectiva:{" "}
-                  {policyQuery.data?.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED"
+                  {billingPolicy?.operationalRestriction === "FINANCIAL_PAYMENT_SUSPENDED"
                     ? "Suspendido por mora"
-                    : policyQuery.data?.operationalRestriction ?? "—"}
+                    : billingPolicy?.operationalRestriction ?? "—"}
                 </Text>
                 {financialSuspensionsQuery.data?.active?.obligations.length ? (
                   <Stack gap={4}>

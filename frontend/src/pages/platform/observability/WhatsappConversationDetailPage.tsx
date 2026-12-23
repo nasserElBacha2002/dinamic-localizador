@@ -241,24 +241,36 @@ function ConversationChatPanel({
   );
 }
 
+const PROVIDER_EVENTS_PAGE_SIZE = 50;
+
 export function WhatsappConversationDetailPage() {
+  const { conversationId } = useParams<{ conversationId: string }>();
+  return <WhatsappConversationDetail key={conversationId} />;
+}
+
+function WhatsappConversationDetail() {
   const { conversationId } = useParams<{ conversationId: string }>();
   const { user } = useAuth();
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
   const uiEnabled = isWhatsappObservabilityUiEnabled();
+  const [activeTab, setActiveTab] = useState<string | null>("chat");
+  const [eventsOffset, setEventsOffset] = useState(0);
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
   const [revealedPhone, setRevealedPhone] = useState<string | null>(null);
 
   const conversationQuery = useWhatsappConversation(conversationId, isPlatformAdmin && uiEnabled);
   const providerEventsQuery = useWhatsappConversationProviderEvents(
     conversationId,
-    isPlatformAdmin && uiEnabled,
+    eventsOffset,
+    PROVIDER_EVENTS_PAGE_SIZE,
+    isPlatformAdmin && uiEnabled && activeTab === "twilio",
   );
   const revealMutation = useRevealWhatsappPhone(conversationId);
 
   const recentExecutions = conversationQuery.data?.recentExecutions ?? [];
   const activeFlowId = selectedFlowId ?? recentExecutions[0]?.id ?? null;
-  const flowQuery = useWhatsappFlowExecution(activeFlowId, isPlatformAdmin && uiEnabled);
+  const flowTabOpen = activeTab === "timeline" || activeTab === "candidates" || activeTab === "technical";
+  const flowQuery = useWhatsappFlowExecution(activeFlowId, isPlatformAdmin && uiEnabled && flowTabOpen);
 
   const candidateColumns = useMemo<DataTableColumn<WhatsappFlowCandidate>[]>(
     () => [
@@ -342,7 +354,7 @@ export function WhatsappConversationDetailPage() {
 
   const conversation = conversationQuery.data;
   const displayPhone = revealedPhone ?? conversation.phoneMasked;
-  const providerEvents = providerEventsQuery.data ?? [];
+  const providerEvents = providerEventsQuery.data?.data ?? [];
 
   const handleRevealPhone = async () => {
     try {
@@ -453,7 +465,7 @@ export function WhatsappConversationDetailPage() {
         />
       </SectionCard>
 
-      <Tabs defaultValue="chat" variant="outline" mt="md">
+      <Tabs value={activeTab} onChange={setActiveTab} variant="outline" mt="md">
         <Tabs.List style={{ flexWrap: "wrap" }}>
           <Tabs.Tab value="chat">Chat</Tabs.Tab>
           <Tabs.Tab value="timeline">Ejecuciones</Tabs.Tab>
@@ -496,7 +508,7 @@ export function WhatsappConversationDetailPage() {
 
             <Box style={{ flex: 2, minWidth: 320 }}>
               <SectionCard title="Pasos del flujo">
-              {flowQuery.isPending ? <LoadingState /> : null}
+              {flowQuery.isLoading ? <LoadingState /> : null}
               {flowQuery.isError ? (
                 <ErrorState message={getApiErrorMessage(flowQuery.error)} />
               ) : null}
@@ -517,7 +529,7 @@ export function WhatsappConversationDetailPage() {
 
         <Tabs.Panel value="candidates" pt="md">
           <SectionCard title="Candidatos evaluados">
-            {flowQuery.isPending ? <LoadingState /> : null}
+            {flowQuery.isLoading ? <LoadingState /> : null}
             {flowQuery.data ? (
               <DataTable
                 rows={flowQuery.data.candidates}
@@ -554,6 +566,16 @@ export function WhatsappConversationDetailPage() {
                 aria-label="Eventos Twilio de la conversación"
               />
             ) : null}
+            <Group mt="sm">
+              <Button variant="subtle" disabled={eventsOffset === 0 || providerEventsQuery.isPending}
+                onClick={() => setEventsOffset((offset) => offset - PROVIDER_EVENTS_PAGE_SIZE)}>
+                Anterior
+              </Button>
+              <Button variant="subtle" disabled={!providerEventsQuery.data?.meta?.hasMore}
+                onClick={() => setEventsOffset((offset) => offset + PROVIDER_EVENTS_PAGE_SIZE)}>
+                Siguiente
+              </Button>
+            </Group>
           </SectionCard>
         </Tabs.Panel>
 

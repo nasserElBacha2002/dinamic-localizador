@@ -3,6 +3,8 @@ import { getPool } from "../../database/connection";
 import { normalizeDecimalString } from "../../utils/money-decimal";
 import {
   mapLedgerRow,
+  mapCostDetailRow,
+  type WhatsappMessageCostDetailRow,
   toDate,
   type CompanyBreakdownRow,
   type CostLedgerFilters,
@@ -359,7 +361,7 @@ export const whatsappMessageCostLedgerQueryRepository = {
     filters: CostLedgerFilters,
     page: number,
     limit: number,
-  ): Promise<{ rows: WhatsappMessageCostLedgerRow[]; total: number }> {
+  ): Promise<{ rows: WhatsappMessageCostDetailRow[]; total: number }> {
     const pool = getPool();
     const countRequest = pool.request();
     const where = applyFilters(countRequest, filters);
@@ -376,7 +378,8 @@ export const whatsappMessageCostLedgerQueryRepository = {
     listRequest.input("offset", sql.Int, offset);
     listRequest.input("limit", sql.Int, limit);
     const listResult = await listRequest.query(`
-      SELECT *
+      SELECT id, direction, sent_at, recipient_phone_masked, message_kind, flow_label, provider_status, price_amount,
+        currency, meta_billing_category, meta_price_amount, meta_currency, meta_cost_quality, cost_quality, cost_source
       FROM dbo.whatsapp_message_cost_ledger l
       WHERE ${listWhere}
       ORDER BY l.sent_at DESC, l.id DESC
@@ -384,7 +387,7 @@ export const whatsappMessageCostLedgerQueryRepository = {
     `);
 
     return {
-      rows: (listResult.recordset as Array<Record<string, unknown>>).map(mapLedgerRow),
+      rows: (listResult.recordset as Array<Record<string, unknown>>).map(mapCostDetailRow),
       total,
     };
   },

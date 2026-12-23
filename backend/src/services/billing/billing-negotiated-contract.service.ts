@@ -110,14 +110,16 @@ const buildCatalogComparison = async (
   if (!tierId) {
     return compareTermToCatalogPrice(term, null, null);
   }
-  const catalogPrice = await billingPlanPriceRepository.findActiveAt({
-    billingPlanTierId: tierId,
-    currency: term.currency,
-    billingPeriod: term.billingPeriod,
-    priceKind: term.priceKind,
-    at,
-  });
-  const tier = await billingPlanTierRepository.findById(tierId);
+  const [catalogPrice, tier] = await Promise.all([
+    billingPlanPriceRepository.findActiveAt({
+      billingPlanTierId: tierId,
+      currency: term.currency,
+      billingPeriod: term.billingPeriod,
+      priceKind: term.priceKind,
+      at,
+    }),
+    billingPlanTierRepository.findById(tierId),
+  ]);
   return compareTermToCatalogPrice(term, catalogPrice, tier?.seatMax ?? null);
 };
 
@@ -131,26 +133,19 @@ export const billingNegotiatedContractService = {
     at?: Date,
   ): Promise<CompanyCommercialContractView> {
     const referenceAt = at ?? new Date();
-    const billingPolicy = await billingPolicyService.getCompanyBillingPolicy(companyId);
-    const subscriptions = await billingCommercialAdminService.listCompanySubscriptions(companyId);
-    const currentSubscription = await billingSubscriptionService.getCurrentSubscription(
-      companyId,
-      referenceAt,
-    );
-    let currentTerms: BillingSubscriptionTerm | null = null;
-    let termsHistory: BillingSubscriptionTerm[] = [];
-    let isCustomPlan = false;
-
-    if (currentSubscription) {
-      currentTerms = await billingSubscriptionService.getCurrentTerms(
-        currentSubscription.id,
-        referenceAt,
-      );
-      termsHistory = await billingSubscriptionService.listTermsHistory(currentSubscription.id);
-      const plan = await billingPlanRepository.findById(currentSubscription.billingPlanId);
-      isCustomPlan = plan?.planKind === "CUSTOM";
-    }
-
+    const [billingPolicy, subscriptions, currentSubscription] = await Promise.all([
+      billingPolicyService.getCompanyBillingPolicy(companyId),
+      billingCommercialAdminService.listCompanySubscriptions(companyId),
+      billingSubscriptionService.getCurrentSubscription(companyId, referenceAt),
+    ]);
+    const [currentTerms, termsHistory, plan] = currentSubscription
+      ? await Promise.all([
+          billingSubscriptionService.getCurrentTerms(currentSubscription.id, referenceAt),
+          billingSubscriptionService.listTermsHistory(currentSubscription.id),
+          billingPlanRepository.findById(currentSubscription.billingPlanId),
+        ])
+      : [null, [], null];
+    const isCustomPlan = plan?.planKind === "CUSTOM";
     const catalogComparison = currentSubscription
       ? await buildCatalogComparison(currentSubscription, currentTerms, referenceAt)
       : null;

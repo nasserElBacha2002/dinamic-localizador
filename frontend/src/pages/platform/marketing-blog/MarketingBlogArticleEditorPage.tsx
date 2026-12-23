@@ -24,6 +24,7 @@ import {
   useMarketingBlogRevisions,
 } from "../../../hooks/useMarketingBlog";
 import type { MarketingBlogContentInput } from "../../../types/marketing-blog";
+import { getMarketingBlogRevision } from "../../../api/marketing-blog.api";
 import { getApiErrorCode, getApiErrorMessage } from "../../../utils/errors";
 import { formatDateTime } from "../../../utils/dates";
 import { renderSanitizedMarkdownPreview } from "../../../utils/sanitize-markdown-preview";
@@ -134,6 +135,7 @@ function MarketingBlogArticleEditorWorkspace({
   const navigate = useNavigate();
   const caps = useMarketingBlogCapabilities(isPlatformAdmin);
   const [logsOffset, setLogsOffset] = useState(0);
+  const [inspectionId, setInspectionId] = useState<string | null>(null);
   const [revisionsOffset, setRevisionsOffset] = useState(0);
   const logs = useMarketingBlogActionLogs(
     isNew ? undefined : articleId,
@@ -238,6 +240,27 @@ function MarketingBlogArticleEditorWorkspace({
       return;
     }
     dispatchSession({ type: "reload_success" });
+  };
+
+  const inspectRevision = async (revisionId: string) => {
+    if (!articleId) return;
+    if (isDirty && !window.confirm(
+      "Se descartarán los cambios locales sin guardar para inspeccionar esta revisión. ¿Continuar?",
+    )) return;
+
+    const editEpochAtStart = localEditEpochRef.current;
+    setInspectionId(revisionId);
+    try {
+      const revision = [pendingRevision, publishedRevision].find((item) => item?.id === revisionId)
+        ?? await getMarketingBlogRevision(articleId, revisionId);
+      if (localEditEpochRef.current === editEpochAtStart) {
+        dispatchSession({ type: "select_historical", revision, discardLocalEdits: true });
+      }
+    } catch (error) {
+      notifications.show({ color: "red", message: getApiErrorMessage(error) });
+    } finally {
+      setInspectionId(null);
+    }
   };
 
   const previewHtml = renderSanitizedMarkdownPreview(content.bodyMarkdown);
@@ -810,23 +833,9 @@ function MarketingBlogArticleEditorWorkspace({
                         <Button
                           size="compact-xs"
                           variant="subtle"
-                          disabled={!canReloadOrChangeRevisionInspect({ isMutationPending })}
-                          onClick={() => {
-                            let discardLocalEdits = true;
-                            if (isDirty) {
-                              discardLocalEdits = window.confirm(
-                                "Se descartarán los cambios locales sin guardar para inspeccionar esta revisión. ¿Continuar?",
-                              );
-                              if (!discardLocalEdits) {
-                                return;
-                              }
-                            }
-                            dispatchSession({
-                              type: "select_historical",
-                              revision: rev,
-                              discardLocalEdits,
-                            });
-                          }}
+                          disabled={Boolean(inspectionId) || !canReloadOrChangeRevisionInspect({ isMutationPending })}
+                          loading={inspectionId === rev.id}
+                          onClick={() => void inspectRevision(rev.id)}
                         >
                           Inspeccionar
                         </Button>

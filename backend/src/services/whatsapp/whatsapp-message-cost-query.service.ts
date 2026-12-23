@@ -3,7 +3,6 @@ import { env } from "../../config/env";
 import {
   whatsappMessageCostLedgerRepository,
   type CostLedgerFilters,
-  type WhatsappMessageCostLedgerRow,
 } from "../../repositories/whatsapp/whatsapp-message-cost-ledger.repository";
 import type {
   MessageCostDetailQuery,
@@ -30,49 +29,34 @@ const buildFilters = (query: MessageCostMonthQuery): CostLedgerFilters => {
   };
 };
 
-const mapDetailRow = (row: WhatsappMessageCostLedgerRow) => ({
+const mapDetailRow = (row: Awaited<ReturnType<typeof whatsappMessageCostLedgerRepository.listDetail>>["rows"][number]) => ({
   id: row.id,
-  companyId: row.companyId,
-  companyNameSnapshot: row.companyNameSnapshot,
   direction: row.direction,
-  providerMessageSid: row.providerMessageSid,
   sentAt: row.sentAt.toISOString(),
   recipientPhoneMasked: row.recipientPhoneMasked,
-  senderPhoneMasked: row.senderPhoneMasked,
-  destinationCountryCode: row.destinationCountryCode,
   messageKind: row.messageKind,
-  templateSid: row.templateSid,
-  templateName: row.templateName,
   flowLabel: row.flowLabel,
   providerStatus: row.providerStatus,
-  providerStatusAt: row.providerStatusAt?.toISOString() ?? null,
-  pricingCategory: row.pricingCategory,
   priceAmount: row.priceAmount,
   currency: row.currency,
   metaBillingCategory: row.metaBillingCategory,
   metaPriceAmount: row.metaPriceAmount,
   metaCurrency: row.metaCurrency,
   metaCostQuality: row.metaCostQuality,
-  metaCostSource: row.metaCostSource,
-  serviceMonthRank: row.serviceMonthRank,
-  metaCostNote: row.metaCostNote,
   costQuality: row.costQuality,
   costSource: row.costSource,
-  lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
-  syncAttemptCount: row.syncAttemptCount,
-  lastSyncErrorCode: row.lastSyncErrorCode,
 });
 
 export const whatsappMessageCostQueryService = {
   async getMonthlySummary(query: MessageCostMonthQuery) {
     const filters = buildFilters(query);
-    const [twilioByCurrency, metaByCurrency, aggregateCounts] = await Promise.all([
+    const [twilioByCurrency, metaByCurrency, aggregateCounts, lastSyncedAt, heartbeat] = await Promise.all([
       whatsappMessageCostLedgerRepository.summarizeTwilioByCurrency(filters),
       whatsappMessageCostLedgerRepository.summarizeMetaByCurrency(filters),
       whatsappMessageCostLedgerRepository.summarizeAggregateCounts(filters),
+      whatsappMessageCostLedgerRepository.getLastSyncedAt(filters),
+      whatsappMessageCostLedgerRepository.getHeartbeat(),
     ]);
-    const lastSyncedAt = await whatsappMessageCostLedgerRepository.getLastSyncedAt(filters);
-    const heartbeat = await whatsappMessageCostLedgerRepository.getHeartbeat();
 
     const twilioConfirmedCount = twilioByCurrency.reduce((acc, row) => acc + row.confirmedCount, 0);
     const twilioEstimatedCount = twilioByCurrency.reduce((acc, row) => acc + row.estimatedCount, 0);

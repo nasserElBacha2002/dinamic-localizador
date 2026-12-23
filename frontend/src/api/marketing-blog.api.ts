@@ -144,11 +144,23 @@ export async function archiveMarketingBlogArticle(articleId: string): Promise<Ma
   return data.data;
 }
 
+export async function getMarketingBlogRevision(
+  articleId: string,
+  revisionId: string,
+): Promise<MarketingBlogRevision> {
+  const { data } = await apiClient.get<{ data: MarketingBlogRevision }>(
+    `platform/marketing/blog/articles/${articleId}/revisions/${revisionId}`,
+  );
+  return data.data;
+}
+
+type MarketingBlogRevisionSummary = Omit<MarketingBlogRevision, "bodyMarkdown">;
+
 export async function listMarketingBlogRevisions(
   articleId: string,
   params: { limit: number; offset: number },
-): Promise<{ items: MarketingBlogRevision[]; total: number }> {
-  const { data } = await apiClient.get<{ data: { items: MarketingBlogRevision[]; total: number } }>(
+): Promise<{ items: MarketingBlogRevisionSummary[]; total: number }> {
+  const { data } = await apiClient.get<{ data: { items: MarketingBlogRevisionSummary[]; total: number } }>(
     `platform/marketing/blog/articles/${articleId}/revisions`,
     { params },
   );

@@ -103,14 +103,16 @@ export function useWhatsappConversationMessagesInfinite(
 
 export function useWhatsappConversationProviderEvents(
   conversationId: string | undefined,
+  offset: number,
+  limit: number,
   enabled = true,
 ) {
   const canFetch = usePlatformObservabilityEnabled(enabled && Boolean(conversationId));
   const companyId = getActiveCompanyId();
 
   return useQuery({
-    queryKey: [BASE_KEY, "conversation-provider-events", companyId, conversationId],
-    queryFn: () => getWhatsappConversationProviderEvents(conversationId!),
+    queryKey: [BASE_KEY, "conversation-provider-events", companyId, conversationId, offset, limit],
+    queryFn: () => getWhatsappConversationProviderEvents(conversationId!, offset, limit),
     enabled: canFetch,
   });
 }

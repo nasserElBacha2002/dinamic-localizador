@@ -171,27 +171,32 @@ export const decimalFromRow = (value: unknown): string | null => {
   return normalizeDecimalString(String(value));
 };
 
-export const mapLedgerRow = (row: Record<string, unknown>): WhatsappMessageCostLedgerRow => ({
+export type WhatsappMessageCostDetailRow = Pick<WhatsappMessageCostLedgerRow,
+  | "id"
+  | "direction"
+  | "sentAt"
+  | "recipientPhoneMasked"
+  | "messageKind"
+  | "flowLabel"
+  | "providerStatus"
+  | "priceAmount"
+  | "currency"
+  | "metaBillingCategory"
+  | "metaPriceAmount"
+  | "metaCurrency"
+  | "metaCostQuality"
+  | "costQuality"
+  | "costSource"
+>;
+
+export const mapCostDetailRow = (row: Record<string, unknown>): WhatsappMessageCostDetailRow => ({
   id: String(row.id),
-  companyId: row.company_id ? String(row.company_id) : null,
-  companyNameSnapshot: row.company_name_snapshot ? String(row.company_name_snapshot) : null,
-  whatsappMessageId: row.whatsapp_message_id ? String(row.whatsapp_message_id) : null,
-  providerMessageSid: row.provider_message_sid ? String(row.provider_message_sid) : null,
-  channel: String(row.channel),
   direction: String(row.direction) as "INBOUND" | "OUTBOUND",
   sentAt: toDate(row.sent_at),
   recipientPhoneMasked: row.recipient_phone_masked ? String(row.recipient_phone_masked) : null,
-  senderPhoneMasked: row.sender_phone_masked ? String(row.sender_phone_masked) : null,
-  destinationCountryCode: row.destination_country_code
-    ? String(row.destination_country_code)
-    : null,
   messageKind: String(row.message_kind) as MessageCostKind,
-  templateSid: row.template_sid ? String(row.template_sid) : null,
-  templateName: row.template_name ? String(row.template_name) : null,
   flowLabel: row.flow_label ? String(row.flow_label) : null,
   providerStatus: row.provider_status ? String(row.provider_status) : null,
-  providerStatusAt: toNullableDate(row.provider_status_at),
-  pricingCategory: row.pricing_category ? String(row.pricing_category) : null,
   priceAmount: decimalFromRow(row.price_amount),
   currency: row.currency ? String(row.currency) : null,
   metaBillingCategory: row.meta_billing_category
@@ -202,6 +207,25 @@ export const mapLedgerRow = (row: Record<string, unknown>): WhatsappMessageCostL
   metaCostQuality: row.meta_cost_quality
     ? (String(row.meta_cost_quality) as MessageCostQuality)
     : null,
+  costQuality: String(row.cost_quality) as MessageCostQuality,
+  costSource: String(row.cost_source) as MessageCostSource,
+});
+
+export const mapLedgerRow = (row: Record<string, unknown>): WhatsappMessageCostLedgerRow => ({
+  ...mapCostDetailRow(row),
+  companyId: row.company_id ? String(row.company_id) : null,
+  companyNameSnapshot: row.company_name_snapshot ? String(row.company_name_snapshot) : null,
+  whatsappMessageId: row.whatsapp_message_id ? String(row.whatsapp_message_id) : null,
+  providerMessageSid: row.provider_message_sid ? String(row.provider_message_sid) : null,
+  channel: String(row.channel),
+  senderPhoneMasked: row.sender_phone_masked ? String(row.sender_phone_masked) : null,
+  destinationCountryCode: row.destination_country_code
+    ? String(row.destination_country_code)
+    : null,
+  templateSid: row.template_sid ? String(row.template_sid) : null,
+  templateName: row.template_name ? String(row.template_name) : null,
+  providerStatusAt: toNullableDate(row.provider_status_at),
+  pricingCategory: row.pricing_category ? String(row.pricing_category) : null,
   metaCostSource: row.meta_cost_source
     ? (String(row.meta_cost_source) as MessageCostSource)
     : null,
@@ -218,8 +242,6 @@ export const mapLedgerRow = (row: Record<string, unknown>): WhatsappMessageCostL
       ? null
       : Boolean(row.meta_csw_open),
   metaPricingLocked: Boolean(row.meta_pricing_locked),
-  costQuality: String(row.cost_quality) as MessageCostQuality,
-  costSource: String(row.cost_source) as MessageCostSource,
   tariffId: row.tariff_id ? String(row.tariff_id) : null,
   lastSyncedAt: toNullableDate(row.last_synced_at),
   syncAttemptCount: Number(row.sync_attempt_count ?? 0),

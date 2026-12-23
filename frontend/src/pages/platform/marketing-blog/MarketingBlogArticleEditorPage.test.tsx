@@ -107,11 +107,22 @@ const platformAdminAuth = {
   logout: () => undefined,
 };
 
-function mockMarketingBlogEditorHooks(detailData: {
+type EditorDetail = {
   article: MarketingBlogArticle;
   pendingRevision: MarketingBlogRevision;
   publishedRevision: MarketingBlogRevision | null;
-}) {
+};
+type RevisionSummary = Omit<MarketingBlogRevision, "bodyMarkdown">;
+
+let editorDetail: EditorDetail;
+let revisionHistory: RevisionSummary[];
+
+function mockMarketingBlogEditorHooks(
+  detail: EditorDetail,
+  history: RevisionSummary[] = detail.publishedRevision ? [detail.publishedRevision] : [],
+) {
+  editorDetail = detail;
+  revisionHistory = history;
   mock.module("../../../hooks/useMarketingBlog", {
     namedExports: {
       useMarketingBlogCapabilities: () => ({
@@ -119,18 +130,18 @@ function mockMarketingBlogEditorHooks(detailData: {
         isLoading: false,
       }),
       useMarketingBlogArticle: () => ({
-        data: detailData,
+        data: editorDetail,
         isLoading: false,
         isError: false,
         error: null,
-        refetch: async () => ({ data: detailData, isError: false, error: null }),
+        refetch: async () => ({ data: editorDetail, isError: false, error: null }),
       }),
       useMarketingBlogActionLogs: () => ({
         data: { items: [], total: 0 },
         isLoading: false,
       }),
       useMarketingBlogRevisions: () => ({
-        data: { items: detailData.publishedRevision ? [detailData.publishedRevision] : [], total: 1 },
+        data: { items: revisionHistory, total: revisionHistory.length },
         isLoading: false,
       }),
       useMarketingBlogMutations: () => ({
@@ -312,4 +323,44 @@ describe("MarketingBlogArticleEditorPage", () => {
 
     clearActiveTestQueryClients();
   });
+
+  it("loads only the inspected historical revision and displays its full Markdown", async () => {
+    const historical = revision({
+      id: "rev-historical",
+      revisionNumber: 1,
+      workflowStatus: "APPROVED",
+      bodyMarkdown: "Markdown histórico completo",
+    });
+    const { bodyMarkdown, ...summary } = historical;
+    mockMarketingBlogEditorHooks({
+      article: articleRow,
+      pendingRevision: revision({ id: articleRow.pendingRevisionId! }),
+      publishedRevision,
+    }, [summary]);
+    const { apiClient } = await import("../../../api/client");
+    const loadRevision = mock.method(apiClient, "get", async () => ({ data: { data: historical } }));
+
+    const { renderPage, clearActiveTestQueryClients } = await import("../../../test/render-page");
+    const { MarketingBlogArticleEditorPage } = await import("./MarketingBlogArticleEditorPage");
+    const view = renderPage(
+      <Routes>
+        <Route
+          path="/platform/marketing/blog/articles/:articleId"
+          element={<MarketingBlogArticleEditorPage />}
+        />
+      </Routes>,
+      {
+        initialEntries: ["/platform/marketing/blog/articles/art-1"],
+        auth: platformAdminAuth,
+      },
+    );
+
+    assert.equal(loadRevision.mock.callCount(), 0);
+    fireEvent.click(view.getByRole("button", { name: "Inspeccionar" }));
+    await waitFor(() => assert.ok(view.getByText(/Inspeccionando v1.*rev-hist/)));
+    assert.equal((view.getByLabelText(/Cuerpo/) as HTMLTextAreaElement).value, bodyMarkdown);
+    assert.deepEqual(loadRevision.mock.calls.map((call) => call.arguments), [[`platform/marketing/blog/articles/art-1/revisions/${historical.id}`]]);
+    clearActiveTestQueryClients();
+  });
+
 });

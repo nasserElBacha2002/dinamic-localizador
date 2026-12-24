@@ -84,6 +84,13 @@ export const observabilityListMessagesQuerySchema = z
     }
   });
 
+export const observabilityProviderEventsQuerySchema = z.object({
+  offset: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export type ObservabilityProviderEventsQuery = z.infer<typeof observabilityProviderEventsQuerySchema>;
+
 export type ObservabilityListMessagesQuery = z.infer<typeof observabilityListMessagesQuerySchema>;
 
 export const observabilityListErrorsQuerySchema = z

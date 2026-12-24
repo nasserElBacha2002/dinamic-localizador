@@ -156,7 +156,11 @@ export const whatsappObservabilityService = {
     };
   },
 
-  async listProviderEvents(conversationId: string, userId: string) {
+  async listProviderEvents(
+    conversationId: string,
+    userId: string,
+    pagination?: { offset: number; limit: number },
+  ) {
     this.assertUiEnabled();
     const detail = await whatsappObservabilityRepository.getConversationDetail(conversationId);
     if (!detail) {
@@ -169,7 +173,7 @@ export const whatsappObservabilityService = {
       entityId: conversationId,
       action: "OBSERVABILITY_VIEW_PROVIDER_EVENTS",
     });
-    return whatsappProviderEventRepository.listByConversation(conversationId);
+    return whatsappProviderEventRepository.listByConversation(conversationId, pagination);
   },
 
   async getMessage(messageId: string, userId: string) {

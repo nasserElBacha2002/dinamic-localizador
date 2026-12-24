@@ -69,15 +69,32 @@ const resolveOverallStatus = (
   return "ok";
 };
 
+const PROBE_CACHE_TTL_MS = 15_000;
+
+function runProbes(timeoutMs: number) {
+  return Promise.all([checkDatabase(timeoutMs), attachmentStorageHealthProbe.check(timeoutMs)]);
+}
+
+let probeCache: { expiresAt: number; result: ReturnType<typeof runProbes> } | undefined;
+
+function getProbes(timeoutMs: number) {
+  if (probeCache && Date.now() < probeCache.expiresAt) return probeCache.result;
+
+  const entry = { expiresAt: Infinity, result: runProbes(timeoutMs) };
+  probeCache = entry;
+  void entry.result.then(
+    () => { entry.expiresAt = Date.now() + PROBE_CACHE_TTL_MS; },
+    () => { if (probeCache === entry) probeCache = undefined; },
+  );
+  return entry.result;
+}
+
 export const serverStatusService = {
   async getPlatformStatus(): Promise<PlatformServerStatus> {
     const timeoutMs = env.PLATFORM_SERVER_STATUS_CHECK_TIMEOUT_MS;
     const timestamp = new Date().toISOString();
 
-    const [database, storage] = await Promise.all([
-      checkDatabase(timeoutMs),
-      attachmentStorageHealthProbe.check(timeoutMs),
-    ]);
+    const [database, storage] = await getProbes(timeoutMs);
 
     const gcs: PlatformServerStatus["gcs"] = {
       status: storage.status,

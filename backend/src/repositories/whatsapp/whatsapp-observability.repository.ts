@@ -18,13 +18,12 @@ export interface ConversationListFilters extends ConversationListFilterCriteria 
   limit: number;
 }
 
-const mapConversation = (row: Record<string, unknown>): WhatsappConversation => ({
+const mapConversationListRow = (row: Record<string, unknown>): Omit<WhatsappConversation, "phoneNormalized"> => ({
   id: String(row.id),
   companyId: row.company_id ? String(row.company_id) : null,
   employeeId: row.employee_id ? String(row.employee_id) : null,
   phoneHash: String(row.phone_hash),
   phoneMasked: String(row.phone_masked),
-  phoneNormalized: String(row.phone_normalized),
   startedAt: new Date(row.started_at as Date | string).toISOString(),
   lastActivityAt: new Date(row.last_activity_at as Date | string).toISOString(),
   status: String(row.status) as WhatsappConversation["status"],
@@ -59,18 +58,16 @@ export const whatsappObservabilityRepository = {
     listRequest.input("limit", sql.Int, filters.limit);
 
     const listResult = await listRequest.query(`
-      SELECT c.*
+      SELECT c.id, c.company_id, c.employee_id, c.phone_hash, c.phone_masked,
+        c.started_at, c.last_activity_at, c.status, c.last_flow_type, c.last_result_code,
+        c.message_count, c.error_count, c.created_at, c.updated_at
       FROM whatsapp_conversations c
       ${whereSql || "WHERE 1=1"}
       ORDER BY c.last_activity_at DESC
       OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
     `);
 
-    const data = (listResult.recordset as Record<string, unknown>[]).map((row) => {
-      const conversation = mapConversation(row);
-      const { phoneNormalized: _hidden, ...rest } = conversation;
-      return rest;
-    });
+    const data = (listResult.recordset as Record<string, unknown>[]).map(mapConversationListRow);
 
     return { data, total };
   },

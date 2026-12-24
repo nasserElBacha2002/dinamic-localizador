@@ -3,7 +3,7 @@ import { getPlatformServerStatus } from "../api/platform-server-status.api";
 import { shouldRetryRequest } from "../lib/query-client";
 import { useAuth } from "./useAuth";
 
-const REFETCH_INTERVAL_MS = 30_000;
+const REFETCH_INTERVAL_MS = 60_000;
 const STALE_TIME_MS = 10_000;
 
 const viteMode = (import.meta as ImportMeta & { env?: { MODE?: string } }).env?.MODE;

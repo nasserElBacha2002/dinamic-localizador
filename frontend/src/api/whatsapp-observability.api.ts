@@ -140,11 +140,14 @@ export async function getWhatsappNotificationById(
 
 export async function getWhatsappConversationProviderEvents(
   conversationId: string,
-): Promise<WhatsappProviderEvent[]> {
-  const { data } = await apiClient.get<SingleResponse<WhatsappProviderEvent[]>>(
+  offset: number,
+  limit: number,
+): Promise<{ data: WhatsappProviderEvent[]; meta: { hasMore: boolean } }> {
+  const { data } = await apiClient.get<{ data: WhatsappProviderEvent[]; meta: { hasMore: boolean } }>(
     `platform/observability/whatsapp/conversations/${conversationId}/provider-events`,
+    { params: { offset, limit } },
   );
-  return data.data;
+  return data;
 }
 
 export async function revealWhatsappConversationPhone(

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getPlatformCompanyLookups } from "../../api/platform-companies.api";
 import { useAsyncSearchOptions } from "../../hooks/useAsyncSearchOptions";
 import { useAuth } from "../../hooks/useAuth";
@@ -39,6 +39,7 @@ export function PlatformCompanyLookupAutocomplete({
   required = false,
   placeholder = "Nombre de la empresa",
 }: PlatformCompanyLookupAutocompleteProps) {
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const isPlatformAdmin = Boolean(user?.isPlatformAdmin);
 
@@ -70,20 +71,29 @@ export function PlatformCompanyLookupAutocomplete({
     minSearchLength: 0,
   });
 
-  const { data: selectedRow } = useQuery({
+  const listedOption = options.find((option) => option.id === value);
+  const { data: selectedOptions } = useQuery({
     queryKey: [...lookupKeyBase, "selected", value] as const,
-    queryFn: ({ signal }) => getPlatformCompanyLookups({ id: value! }, { signal }),
-    enabled: Boolean(value) && isPlatformAdmin,
+    queryFn: ({ signal }) => getPlatformCompanyLookups({ id: value! }, { signal }).then((items) =>
+      items.map(mapPlatformCompanyToOption),
+    ),
+    enabled: Boolean(value) && isPlatformAdmin && !listedOption,
     staleTime: LOOKUP_STALE_TIME_MS,
   });
 
-  const selectedOption = selectedRow?.[0] ? mapPlatformCompanyToOption(selectedRow[0]) : null;
+  const selectedOption = listedOption ?? selectedOptions?.[0] ?? null;
 
   return (
     <SearchAutocomplete
       label={label}
       value={value}
-      onChange={onChange}
+      onChange={(id) => {
+        const option = options.find((item) => item.id === id);
+        if (option) {
+          queryClient.setQueryData([...lookupKeyBase, "selected", id], [option]);
+        }
+        onChange(id);
+      }}
       options={options}
       inputValue={inputValue}
       onInputChange={setInputValue}

@@ -15,7 +15,7 @@ import {
   type DataTableColumn,
 } from "../../../design-system";
 import { useAuth } from "../../../hooks/useAuth";
-import { usePlatformCompanies } from "../../../hooks/usePlatformCompanies";
+import { PlatformCompanyLookupAutocomplete } from "../../../components/lookups/PlatformCompanyLookupAutocomplete";
 import {
   downloadWhatsappMessageCostCsv,
   useWhatsappMessageCostByCompany,
@@ -119,7 +119,6 @@ export function WhatsappMessageCostsPage() {
   const companyQuery = useWhatsappMessageCostByCompany(monthFilters, enabled);
   const templateQuery = useWhatsappMessageCostByTemplate(monthFilters, enabled);
   const detailQuery = useWhatsappMessageCostDetail(filters, enabled);
-  const companiesQuery = usePlatformCompanies();
   const resyncMutation = useWhatsappMessageCostResync();
 
   const yearOptions = useMemo(() => {
@@ -129,17 +128,6 @@ export function WhatsappMessageCostsPage() {
       return { value, label: value };
     });
   }, [now]);
-
-  const companyOptions = useMemo(
-    () => [
-      { value: "", label: "Todas las empresas" },
-      ...(companiesQuery.data ?? []).map((company) => ({
-        value: company.id,
-        label: company.name,
-      })),
-    ],
-    [companiesQuery.data],
-  );
 
   const companyColumns = useMemo<DataTableColumn<MessageCostCompanyBreakdownItem>[]>(
     () => [
@@ -357,12 +345,11 @@ export function WhatsappMessageCostsPage() {
             }
           }}
         />
-        <FilterSelect
-          label="Empresa"
-          data={companyOptions}
-          value={companyId ?? ""}
+        <PlatformCompanyLookupAutocomplete
+          placeholder="Todas las empresas"
+          value={companyId}
           onChange={(value) => {
-            setCompanyId(value || null);
+            setCompanyId(value);
             setPage(1);
           }}
         />

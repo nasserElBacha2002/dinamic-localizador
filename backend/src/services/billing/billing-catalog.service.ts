@@ -185,23 +185,25 @@ export const billingCatalogService = {
   async getCatalog(input?: { at?: Date; activeOnly?: boolean }): Promise<BillingPlanCatalogEntry[]> {
     const at = input?.at ?? new Date();
     const plans = await billingPlanRepository.list({ activeOnly: input?.activeOnly });
-    const entries: BillingPlanCatalogEntry[] = [];
+    const tiers = await billingPlanTierRepository.listByPlanIds(plans.map((plan) => plan.id));
+    const prices = await billingPlanPriceRepository.listByTierIds(tiers.map((tier) => tier.id));
 
-    for (const plan of plans) {
-      const tiers = await billingPlanTierRepository.listByPlanId(plan.id);
-      const tiersWithPrices = await Promise.all(
-        tiers.map(async (tier) => {
-          const prices = await billingPlanPriceRepository.listByTierId(tier.id);
-          return {
-            ...tier,
-            prices: prices.filter((price) => isPriceActiveAt(price, at)),
-          };
-        }),
-      );
-      entries.push({ ...plan, tiers: tiersWithPrices });
+    const pricesByTier = new Map<string, BillingPlanPrice[]>();
+    for (const price of prices) {
+      if (!isPriceActiveAt(price, at)) continue;
+      const tierPrices = pricesByTier.get(price.billingPlanTierId) ?? [];
+      tierPrices.push(price);
+      pricesByTier.set(price.billingPlanTierId, tierPrices);
     }
 
-    return entries;
+    const tiersByPlan = new Map<string, BillingPlanCatalogEntry["tiers"]>();
+    for (const tier of tiers) {
+      const planTiers = tiersByPlan.get(tier.billingPlanId) ?? [];
+      planTiers.push({ ...tier, prices: pricesByTier.get(tier.id) ?? [] });
+      tiersByPlan.set(tier.billingPlanId, planTiers);
+    }
+
+    return plans.map((plan) => ({ ...plan, tiers: tiersByPlan.get(plan.id) ?? [] }));
   },
 
   async createPlan(input: {

@@ -14,6 +14,7 @@ import {
   observabilityListMessagesQuerySchema,
   observabilityMessageIdParamSchema,
   observabilityNotificationIdParamSchema,
+  observabilityProviderEventsQuerySchema,
 } from "../schemas/whatsapp-observability.schema";
 import {
   messageCostDetailQuerySchema,
@@ -61,6 +62,7 @@ whatsappObservabilityRouter.get(
 whatsappObservabilityRouter.get(
   "/conversations/:conversationId/provider-events",
   validate(observabilityConversationIdParamSchema, "params"),
+  validate(observabilityProviderEventsQuerySchema, "query"),
   asyncHandler(whatsappObservabilityController.listProviderEvents),
 );
 whatsappObservabilityRouter.get(

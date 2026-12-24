@@ -30,14 +30,15 @@ export const mapOptionalNvarchar = (value: unknown): string | null => {
   return String(value);
 };
 
-export const mapMarketingBlogRevisionRow = (row: Record<string, unknown>): MarketingBlogRevision => ({
+type MarketingBlogRevisionSummary = Omit<MarketingBlogRevision, "bodyMarkdown">;
+
+const mapRevisionSummary = (row: Record<string, unknown>): MarketingBlogRevisionSummary => ({
   id: String(row.id),
   articleId: String(row.article_id),
   revisionNumber: Number(row.revision_number),
   workflowStatus: String(row.workflow_status) as MarketingBlogWorkflowStatus,
   title: String(row.title),
   summary: mapOptionalNvarchar(row.summary),
-  bodyMarkdown: String(row.body_markdown),
   heroImageObjectKey: mapOptionalNvarchar(row.hero_image_object_key),
   heroImageAlt: mapOptionalNvarchar(row.hero_image_alt),
   metaTitle: mapOptionalNvarchar(row.meta_title),
@@ -57,6 +58,11 @@ export const mapMarketingBlogRevisionRow = (row: Record<string, unknown>): Marke
   approvedByUserId: row.approved_by_user_id ? String(row.approved_by_user_id) : null,
   createdAt: toIso(row.created_at as Date | string),
   updatedAt: toIso(row.updated_at as Date | string),
+});
+
+export const mapMarketingBlogRevisionRow = (row: Record<string, unknown>): MarketingBlogRevision => ({
+  ...mapRevisionSummary(row),
+  bodyMarkdown: String(row.body_markdown),
 });
 
 export const mapMarketingBlogPublicArticleRevisionRow = (
@@ -293,7 +299,7 @@ export const marketingBlogRevisionRepository = {
       limit: number;
       offset: number;
     },
-  ): Promise<{ items: MarketingBlogRevision[]; total: number }> {
+  ): Promise<{ items: MarketingBlogRevisionSummary[]; total: number }> {
     const pool = getPool();
     const countResult = await pool
       .request()
@@ -316,7 +322,11 @@ export const marketingBlogRevisionRepository = {
       .input("limit", sql.Int, limit)
       .input("offset", sql.Int, offset)
       .query(`
-        SELECT *
+        SELECT id, article_id, revision_number, workflow_status, title, summary,
+          hero_image_object_key, hero_image_alt, meta_title, meta_description, content_sha256,
+          author_user_id, author_credential_id, submitted_at, changes_requested_at,
+          changes_requested_by_user_id, changes_request_note, approved_at, approved_by_user_id,
+          created_at, updated_at
         FROM dbo.marketing_blog_article_revisions
         WHERE article_id = @articleId
           AND (@workflowStatus IS NULL OR workflow_status = @workflowStatus)
@@ -326,7 +336,7 @@ export const marketingBlogRevisionRepository = {
 
     return {
       total,
-      items: result.recordset.map((row) => mapMarketingBlogRevisionRow(row as Record<string, unknown>)),
+      items: result.recordset.map((row) => mapRevisionSummary(row as Record<string, unknown>)),
     };
   },
 

@@ -54,6 +54,8 @@ let lastMessagesRequest: {
 } | null = null;
 let allMessagesNewestFirst: Msg[] = [];
 let messagesShouldFail = false;
+const eventRequests: Array<{ offset: number; limit: number }> = [];
+const flowRequests: string[] = [];
 
 function buildMsg(n: number): Msg {
   const minutes = n % 60;
@@ -119,7 +121,16 @@ mockApiModule(
     errorCount: 0,
     createdAt: "2026-08-01T10:00:00.000Z",
     updatedAt: "2026-08-01T10:05:00.000Z",
-    recentExecutions: [],
+    recentExecutions: [{
+      id: "flow-1",
+      flowType: "CHECKIN",
+      status: "COMPLETED",
+      startedAt: "2026-08-01T10:00:00.000Z",
+      finishedAt: null,
+      durationMs: null,
+      resultCode: null,
+      errorCode: null,
+    }],
   }),
   getWhatsappConversationMessages: async (
     _id: string,
@@ -167,12 +178,16 @@ mockApiModule(
       },
     };
   },
-  getWhatsappConversationProviderEvents: async () => [],
+  getWhatsappConversationProviderEvents: async (_id: string, offset: number, limit: number) => {
+    eventRequests.push({ offset, limit });
+    return { data: [], meta: { hasMore: offset === 0 } };
+  },
   getWhatsappMessageById: async () => {
     throw new Error("not used");
   },
-  getWhatsappFlowExecutionById: async () => {
-    throw new Error("not used");
+  getWhatsappFlowExecutionById: async (id: string) => {
+    flowRequests.push(id);
+    return { steps: [], candidates: [], metadataJson: null };
   },
   getWhatsappErrors: async () => ({ data: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } }),
   getWhatsappErrorByCode: async () => {
@@ -262,6 +277,28 @@ function renderDetail() {
 describe("WhatsappConversationDetailPage chat", () => {
   beforeEach(() => {
     resetMessagesFixture(0);
+    eventRequests.length = 0;
+    flowRequests.length = 0;
+  });
+
+  it("defers flow details and paged Twilio events until their tabs are opened", async () => {
+    const view = renderDetail();
+    await waitFor(() => assert.ok(view.getByText("****1234")));
+    assert.deepEqual(eventRequests, []);
+    assert.deepEqual(flowRequests, []);
+
+    fireEvent.click(view.getByRole("tab", { name: "Twilio" }));
+    const next = view.getByRole<HTMLButtonElement>("button", { name: "Siguiente" });
+    await waitFor(() => assert.equal(next.disabled, false));
+    fireEvent.click(next);
+    await waitFor(() => assert.deepEqual(eventRequests, [
+      { offset: 0, limit: 50 },
+      { offset: 50, limit: 50 },
+    ]));
+    assert.deepEqual(flowRequests, []);
+
+    fireEvent.click(view.getByRole("tab", { name: "Ejecuciones" }));
+    await waitFor(() => assert.deepEqual(flowRequests, ["flow-1"]));
   });
 
   it("never requests a messages limit above 100", async () => {

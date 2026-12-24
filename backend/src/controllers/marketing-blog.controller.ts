@@ -307,6 +307,18 @@ export const marketingBlogController = {
     res.status(200).json({ data: updated });
   },
 
+  async getRevision(req: Request, res: Response) {
+    const actor = requireActor(req);
+    await marketingBlogAuthzService.assertHumanPlatformEditor(actor);
+    const { articleId, revisionId } = req.params as { articleId: string; revisionId: string };
+    await marketingBlogAuthzService.assertCanAccessArticle(actor, articleId);
+    const revision = await marketingBlogRevisionRepository.findById(revisionId);
+    if (!revision || revision.articleId !== articleId) {
+      throw new AppError(404, "NOT_FOUND", "Revisión no encontrada.");
+    }
+    res.status(200).json({ data: revision });
+  },
+
   async listRevisions(req: Request, res: Response) {
     const actor = requireActor(req);
     await marketingBlogAuthzService.assertHumanPlatformEditor(actor);

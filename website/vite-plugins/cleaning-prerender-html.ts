@@ -7,6 +7,7 @@ import {
   CLEANING_LANDING_HERO,
   CLEANING_LANDING_INTERNAL_LINKS,
   CLEANING_LANDING_PROBLEMS,
+  CLEANING_LANDING_SEO,
   CLEANING_LANDING_TEAM_WORKFLOW,
   CLEANING_LANDING_USE_CASE,
 } from "../src/content/cleaning-landing-content";
@@ -79,7 +80,32 @@ ${renderCleaningFaqHtml()}
 </article>`;
 }
 
-export const CLEANING_PRERENDER_HEAD_SNIPPET = `<script>document.documentElement.classList.add("has-js");</script>
+const cleaningUrl = CLEANING_LANDING_SEO.canonicalUrl;
+const cleaningJsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": cleaningUrl,
+      url: cleaningUrl,
+      name: CLEANING_LANDING_SEO.title,
+      description: CLEANING_LANDING_SEO.description,
+      inLanguage: "es-AR",
+      mainEntity: { "@id": `${cleaningUrl}#software` },
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${cleaningUrl}#software`,
+      url: cleaningUrl,
+      name: "Dinamic Operations",
+      description: CLEANING_LANDING_SEO.description,
+      applicationCategory: "BusinessApplication",
+    },
+  ],
+}).replace(/</g, "\\u003c");
+
+export const CLEANING_PRERENDER_HEAD_SNIPPET = `<script type="application/ld+json">${cleaningJsonLd}</script>
+<script>document.documentElement.classList.add("has-js");</script>
 <style>
   html.has-js #cleaning-seo-prerender { display: none !important; }
   .cleaning-seo-prerender { font-family: Inter, system-ui, sans-serif; color: #082433; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }

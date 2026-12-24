@@ -26,8 +26,8 @@ function link(href: string, text: string) {
   return `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
 }
 
-function demoCta() {
-  return `<a class="cta" href="${escapeHtml(demoLink)}">Solicitar una demo</a>`;
+function demoCta(href: string = demoLink) {
+  return `<a class="cta" href="${escapeHtml(href)}">Solicitar una demo</a>`;
 }
 
 function layout({
@@ -36,12 +36,14 @@ function layout({
   description,
   body,
   schema,
+  demoHref,
 }: {
   pathname: string;
   title: string;
   description: string;
   body: string;
   schema: object;
+  demoHref?: string;
 }) {
   const canonical = `${origin}${pathname}`;
   const socialTitle = `${title} | ${BRAND_PRODUCT_NAME}`;
@@ -70,7 +72,7 @@ function layout({
   <header class="site-header">
     <div class="frame header-inner">
       <a href="/" aria-label="Inicio Dinamic Operations"><img src="${BRAND_LOGO_HORIZONTAL_SRC}" alt="Dinamic Operations" width="480" height="150"></a>
-      ${demoCta()}
+      ${demoCta(demoHref)}
     </div>
   </header>
   <main class="frame">${body}</main>
@@ -94,6 +96,8 @@ function layout({
 export function buildEditorialPage(page: EditorialPage) {
   const pathname = editorialPath(page);
   const details = page.maintenanceDetails;
+  const securityDemo = pathname === "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/";
+  const demoHref = securityDemo ? "#solicitar-demo" : demoLink;
   const related = page.related.map((slug) => {
     const target = editorialPages.find((candidate) => candidate.slug === slug);
     if (!target || target === page) throw new Error(`Enlace editorial inválido: ${page.slug} → ${slug}`);
@@ -105,6 +109,7 @@ export function buildEditorialPage(page: EditorialPage) {
     pathname,
     title: page.title,
     description: page.description,
+    demoHref,
     body: `
     <nav class="breadcrumbs" aria-label="Ruta de navegación">${link("/", "Inicio")} <span aria-hidden="true">/</span> ${link(EDITORIAL_INDEX_PATH, resourcesLabel)}</nav>
     <article>
@@ -112,7 +117,7 @@ export function buildEditorialPage(page: EditorialPage) {
         <p class="category">${editorialCategories[page.category]}</p>
         <h1>${escapeHtml(page.heading)}</h1>
         <p class="lead">${escapeHtml(page.introduction)}</p>
-        ${details ? `<div class="hero-actions">${demoCta()}${link(`${OPERATIONS_APP_PUBLIC_ORIGIN}/registro/prueba-gratis`, "Probá gratis 15 días")}</div>` : demoCta()}
+        ${details ? `<div class="hero-actions">${demoCta()}${link(`${OPERATIONS_APP_PUBLIC_ORIGIN}/registro/prueba-gratis`, "Probá gratis 15 días")}</div>` : demoCta(demoHref)}
       </header>${details ? `
       <section><h2>Qué cubre y qué no</h2>${details.coverage.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>` : ""}
       <section><h2>El problema operativo</h2><p>${escapeHtml(page.problem)}</p></section>
@@ -124,7 +129,9 @@ export function buildEditorialPage(page: EditorialPage) {
         ${page.faq.map(([question, answer]) => `<div><h3>${escapeHtml(question)}</h3><p>${escapeHtml(answer)}</p></div>`).join("\n")}
       </section>
       <section><h2>También te puede interesar</h2><ul>${related}</ul></section>
-      <section class="demo"><h2>Probá este flujo con un servicio tuyo</h2>${demoCta()}</section>
+      <section class="demo"${securityDemo ? ' id="solicitar-demo"' : ""}><h2>Probá este flujo con un servicio tuyo</h2>${securityDemo
+        ? `<div id="security-demo-form-root">${demoCta()}</div>`
+        : demoCta()}</section>
     </article>`,
     schema: {
       "@context": schemaContext,

@@ -25,6 +25,17 @@ export function captureInitialCampaign(): URLSearchParams {
   return current;
 }
 
+export function readDemoCampaign(): Record<string, string> | undefined {
+  const current = campaignParams(new URLSearchParams(window.location.search));
+  const campaign = current.size ? current : captureInitialCampaign();
+  // Keep marketing metadata within the bounds accepted by the lead API.
+  const attribution: Record<string, string> = {};
+  campaign.forEach((value, key) => {
+    if (value.length <= 512) attribution[key] = value;
+  });
+  return Object.keys(attribution).length ? attribution : undefined;
+}
+
 export function replayCampaignPageView(initial: URLSearchParams): void {
   const loader = document.querySelector<HTMLScriptElement>('script[data-dop-gtag="1"]');
   const measurementId = loader && new URL(loader.src).searchParams.get("id");

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
+import { DemoRequestForm } from "../components/DemoRequestForm";
 import { MarketingFooter } from "../components/MarketingFooter";
 import { MarketingHeader } from "../components/MarketingHeader";
 import {
@@ -50,7 +51,7 @@ export function CleaningCompaniesLandingPage() {
 
   return (
     <div className={`marketing-root ${classes.page}`}>
-      <MarketingHeader marketingRoot="/" demoHref={CLEANING_LANDING_HERO.ctaPrimary.href} />
+      <MarketingHeader marketingRoot="/" demoHref="#solicitar-demo" />
       <main>
         <section className={classes.hero} aria-labelledby="cleaning-hero-title">
           <div className={classes.heroInner}>
@@ -64,7 +65,7 @@ export function CleaningCompaniesLandingPage() {
             <p className={classes.heroActions}>
               <a
                 className={shared.btnPrimary}
-                href={CLEANING_LANDING_HERO.ctaPrimary.href}
+                href="#solicitar-demo"
                 onClick={() => trackMarketingEvent("cta_demo_click", { location: "cleaning_hero" })}
               >
                 {CLEANING_LANDING_HERO.ctaPrimary.label}
@@ -206,7 +207,7 @@ export function CleaningCompaniesLandingPage() {
             <p className={classes.finalActions}>
               <a
                 className={shared.btnPrimary}
-                href={CLEANING_LANDING_HERO.ctaPrimary.href}
+                href="#solicitar-demo"
                 onClick={() => trackMarketingEvent("cta_demo_click", { location: "cleaning_footer_cta" })}
               >
                 {CLEANING_LANDING_HERO.ctaPrimary.label}
@@ -217,8 +218,15 @@ export function CleaningCompaniesLandingPage() {
             </p>
           </div>
         </section>
+
+        <section id="solicitar-demo" className={classes.contentSectionAlt} aria-labelledby="cleaning-demo-title">
+          <div className={shared.sectionInner}>
+            <h2 id="cleaning-demo-title" className={classes.sectionTitle}>{CLEANING_LANDING_HERO.ctaPrimary.label}</h2>
+            <DemoRequestForm defaultIndustry="limpieza" />
+          </div>
+        </section>
       </main>
-      <MarketingFooter marketingRoot="/" demoHref={CLEANING_LANDING_HERO.ctaPrimary.href} />
+      <MarketingFooter marketingRoot="/" demoHref="#solicitar-demo" />
     </div>
   );
 }

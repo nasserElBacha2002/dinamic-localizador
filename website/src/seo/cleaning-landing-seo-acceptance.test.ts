@@ -99,7 +99,7 @@ describe("cleaning landing SEO acceptance (DIN-523)", () => {
     }
 
     const demoCtas = getAllByText(CLEANING_LANDING_HERO.ctaPrimary.label).filter(
-      (node) => node.closest("a")?.getAttribute("href") === CLEANING_LANDING_HERO.ctaPrimary.href,
+      (node) => node.closest("a")?.getAttribute("href") === "#solicitar-demo",
     );
     assert.ok(demoCtas.length >= 2);
 

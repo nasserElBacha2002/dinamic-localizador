@@ -256,7 +256,9 @@ export function useOperationAttendanceSummary(
     queryKey: operationAttendanceKeys.summary(companyId, operationId, filters),
     queryFn: () => getOperationAttendanceSummary(operationId!, filters),
     enabled,
-    refetchInterval: enabled ? 30000 : false,
+    refetchInterval: enabled ? 60_000 : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 }
 

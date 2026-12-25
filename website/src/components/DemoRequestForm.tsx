@@ -3,6 +3,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { readDemoCampaign } from "../analytics/campaign-attribution";
+import { DEMO_INDUSTRIES, type DemoIndustry } from "../api/DemoRequestForm.types";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { isDemoSubmitEnabled, submitDemoRequest } from "../api/demo-request.api";
 import { EMPLOYEE_COUNT_RANGES } from "../content/landing-content";
@@ -22,17 +24,19 @@ const demoSchema = z.object({
   employeeRange: z.string().min(1, "Seleccioná un rango"),
   phone: z.string().trim().optional(),
   serviceLocations: z.string().trim().optional(),
+  industry: z.enum(["limpieza", "seguridad_privada"]).optional(),
 });
 
 type DemoRequestFormValues = z.infer<typeof demoSchema>;
 
 type DemoRequestFormProps = {
   id?: string;
+  defaultIndustry?: DemoIndustry;
 };
 
 type SubmitState = "idle" | "loading" | "success" | "error";
 
-export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormProps) {
+export function DemoRequestForm({ id = "solicitar-demo-form", defaultIndustry }: DemoRequestFormProps) {
   const startedRef = useRef(false);
   const submitLock = useRef(false);
   const honeypotRef = useRef<HTMLInputElement>(null);
@@ -56,6 +60,7 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
       employeeRange: "",
       phone: "",
       serviceLocations: "",
+      industry: defaultIndustry,
     },
   });
 
@@ -82,6 +87,8 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
           ? values.serviceLocations.trim()
           : undefined,
         companyWebsite,
+        industry: values.industry,
+        attribution: defaultIndustry ? readDemoCampaign() : undefined,
         selectedPlanId: readSelectedCommercialPlan(),
       });
       if (isMeasurableDemoSuccess(result)) {
@@ -96,6 +103,7 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
         employeeRange: "",
         phone: "",
         serviceLocations: "",
+        industry: defaultIndustry,
       });
       if (honeypotRef.current) {
         honeypotRef.current.value = "";
@@ -221,6 +229,16 @@ export function DemoRequestForm({ id = "solicitar-demo-form" }: DemoRequestFormP
               </span>
             ) : null}
           </label>
+          {defaultIndustry ? (
+            <label className={classes.field}>
+              <span>Industria</span>
+              <select defaultValue={defaultIndustry} disabled={submitState === "loading" || !submitEnabled} {...register("industry")}>
+                {Object.entries(DEMO_INDUSTRIES).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className={classes.field}>
             <span>Teléfono / WhatsApp</span>
             <input

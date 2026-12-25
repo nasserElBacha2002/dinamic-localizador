@@ -22,7 +22,7 @@ describe("CleaningCompaniesLandingPage", () => {
     cleanup();
   });
 
-  it("expone un único H1 y CTAs hacia el formulario comercial de la home", () => {
+  it("expone un único H1 y CTAs hacia el formulario embebido", () => {
     const { getAllByRole, container } = renderPage(<CleaningCompaniesLandingPage />);
     const h1 = getAllByRole("heading", { level: 1 });
     assert.equal(h1.length, 1);
@@ -34,7 +34,8 @@ describe("CleaningCompaniesLandingPage", () => {
       .filter((link) => link.textContent === CLEANING_PRIMARY_CTA_LABEL)
       .map((link) => link.getAttribute("href"));
     assert.equal(demoLinks.length, 2);
-    assert.ok(demoLinks.every((href) => href === CLEANING_LANDING_HERO.ctaPrimary.href));
+    assert.ok(demoLinks.every((href) => href === "#solicitar-demo"));
+    assert.equal((getAllByRole("combobox", { name: "Industria" })[0] as HTMLSelectElement).value, "limpieza");
   });
 
   it("incluye secciones editoriales, FAQ e H2 mínimos", () => {
@@ -57,7 +58,7 @@ describe("CleaningCompaniesLandingPage", () => {
     const { container } = renderPage(<CleaningCompaniesLandingPage />);
     assert.ok(container.querySelector(`a[href="${CLEANING_LANDING_INTERNAL_LINKS.comoFunciona}"]`));
     assert.ok(container.querySelector(`a[href="${CLEANING_LANDING_INTERNAL_LINKS.situaciones}"]`));
-    assert.ok(container.querySelector(`a[href="${CLEANING_LANDING_INTERNAL_LINKS.solicitarDemo}"]`));
+    assert.ok(container.querySelector("#solicitar-demo form"));
   });
 
   it("incluye el caso de uso del tablero operativo", () => {

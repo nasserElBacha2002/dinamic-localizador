@@ -35,6 +35,17 @@ export function buildDemoLeadEmail(input: {
 
   const subject = `Solicitud de demo — ${input.lead.company}`;
 
+  const industryLabels = { limpieza: "Limpieza", seguridad_privada: "Seguridad privada" };
+  const metadataRows: [string, string][] = [];
+  if (input.lead.industry) {
+    metadataRows.push(["Industria", industryLabels[input.lead.industry]]);
+  }
+  for (const [key, value] of Object.entries(input.lead.attribution ?? {})) {
+    if (value) {
+      metadataRows.push([key, value]);
+    }
+  }
+
   const textLines = [
     "Nueva solicitud de demo desde la landing de Dinamic Operations.",
     "",
@@ -48,6 +59,7 @@ export function buildDemoLeadEmail(input: {
       : []),
     ...(input.lead.selectedPlanId ? [formatLine("Plan seleccionado", input.lead.selectedPlanId)] : []),
     "",
+    ...metadataRows.map(([label, value]) => formatLine(label, value)),
     formatLine("Recibida", submittedLabel),
   ];
 
@@ -65,6 +77,7 @@ export function buildDemoLeadEmail(input: {
     ...(input.lead.selectedPlanId
       ? [["Plan seleccionado", input.lead.selectedPlanId] as const]
       : []),
+    ...metadataRows,
     ["Recibida", submittedLabel],
   ] as const;
 

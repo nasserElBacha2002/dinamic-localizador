@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildCleaningPrerenderHtml } from "../../vite-plugins/cleaning-prerender-html";
-import { CLEANING_LANDING_DASHBOARD_IMAGE, CLEANING_LANDING_HERO } from "../content/cleaning-landing-content";
+import { CLEANING_LANDING_DASHBOARD_IMAGE, CLEANING_LANDING_HERO, CLEANING_LANDING_SEO } from "../content/cleaning-landing-content";
 import { isDin506GateEnabled, requireDistOrGate } from "../test/din-506-gate";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -40,6 +40,15 @@ describe("cleaning landing prerender modules", () => {
       return;
     }
     const built = readFileSync(distPath, "utf8");
+    const schema = JSON.parse(built.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
+    assert.equal(schema["@context"], "https://schema.org");
+    const [page, software] = schema["@graph"];
+    assert.equal(page["@type"], "WebPage");
+    assert.equal(page.url, CLEANING_LANDING_SEO.canonicalUrl);
+    assert.equal(page.name, CLEANING_LANDING_SEO.title);
+    assert.equal(page.description, CLEANING_LANDING_SEO.description);
+    assert.equal(software["@type"], "SoftwareApplication");
+    assert.equal(page.mainEntity["@id"], software["@id"]);
     assert.match(built, /id="cleaning-seo-prerender"/);
     assert.match(built, new RegExp(escapeRegex(CLEANING_LANDING_HERO.title)));
   });

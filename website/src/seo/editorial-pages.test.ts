@@ -10,6 +10,7 @@ import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage } from 
 import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 
 const origin = "https://dinamicoperations.com";
+const securityPath = "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/";
 const maintenancePath = "/casos-de-uso/gestion-de-servicios-de-mantenimiento/";
 const trialUrl = "https://app.dinamicoperations.com/registro/prueba-gratis";
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -113,6 +114,7 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
           "/", LANDING_INTERNAL_LINKS.solicitarDemo, LANDING_INTERNAL_LINKS.privacidad, LANDING_INTERNAL_LINKS.limpieza,
           LANDING_INTERNAL_LINKS.faq, LINKEDIN_COMPANY_URL, ...(path === EDITORIAL_INDEX_PATH ? blogPaths : ["/blog/"]),
           ...(path === maintenancePath ? [trialUrl] : []),
+          ...(path === securityPath ? ["#solicitar-demo"] : []),
         ].includes(href)), `${path}: ${href}`);
       }
       assert.equal(parse(html).querySelector('footer a[href="/blog/"]')?.textContent, "Blog de gestión operativa");
@@ -133,6 +135,19 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
         const related = [...parse(html).querySelectorAll("main article li a")].map((a) => a.getAttribute("href")!);
         assert.equal(new Set(related).size, 2, path);
         assert.ok(related.every((href) => published.has(href) && href !== path), path);
+      }
+    }
+  });
+
+  it("mantiene el contenido de seguridad legible y ofrece un enlace de demo antes de montar el formulario", () => {
+    for (const [path, html] of pages) {
+      const doc = parse(html);
+      const mount = doc.querySelector("#solicitar-demo #security-demo-form-root");
+      assert.equal(Boolean(mount), path === securityPath, path);
+      if (mount) {
+        assert.ok(doc.querySelector('main h1')?.textContent?.includes("seguridad privada"));
+        assert.equal(mount.querySelector("a")?.getAttribute("href"), LANDING_INTERNAL_LINKS.solicitarDemo);
+        assert.equal(doc.querySelector("header a.cta")?.getAttribute("href"), "#solicitar-demo");
       }
     }
   });

@@ -3,6 +3,7 @@ import { setupDomEnvironment } from "../test/setup-dom";
 setupDomEnvironment();
 
 import assert from "node:assert/strict";
+import postcss from "postcss";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { resetCookieBannerForTests } from "./cookie-consent-banner";
 import { COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent";
@@ -58,6 +59,28 @@ describe("cookie consent avanzado", () => {
     assert.equal(html.includes("GTM-N7NS8Z47"), false);
     assert.equal(html.includes("generate_lead"), false);
     assert.equal(html.includes("send_to"), false);
+  });
+
+  it("usa una barra fija, compacta y con safe area en el breakpoint móvil", () => {
+    startCookieConsent();
+
+    const css = document.getElementById("dop-cookie-consent-style")?.textContent;
+    assert.ok(css);
+    const mobileRules = postcss.parse(css).nodes.find(
+      (node) => node.type === "atrule" && node.name === "media" && node.params === "(max-width: 640px)",
+    );
+    assert.ok(mobileRules?.type === "atrule");
+
+    const declarations = new Map<string, string>();
+    mobileRules.walkDecls((declaration) => {
+      if (declaration.parent?.type === "rule") {
+        declarations.set(`${declaration.parent.selector} ${declaration.prop}`, declaration.value);
+      }
+    });
+    assert.equal(declarations.get("#dop-cookie-banner position"), "fixed");
+    assert.equal(declarations.get("#dop-cookie-banner inset"), "auto 0 0");
+    assert.equal(declarations.get("#dop-cookie-banner padding-bottom"), "env(safe-area-inset-bottom)");
+    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__inner padding-block"), "0.5rem");
   });
 
   it("sin elección concede analítica, deniega publicidad y no ejecuta un update", () => {

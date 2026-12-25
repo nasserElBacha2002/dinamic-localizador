@@ -68,6 +68,10 @@ for (const { industry, path, firstTouch } of [
     fireEvent.change(page.getByLabelText(/Email laboral/), { target: { value: "ana@example.test" } });
     fireEvent.change(page.getByLabelText(/Cantidad de empleados/), { target: { value: "1-25" } });
 
+    assert.equal(page.queryByLabelText(/Servicios\s*\/\s*ubicaciones/i), null);
+    const phone = page.getByLabelText(/Teléfono\s*\/\s*WhatsApp/i);
+    fireEvent.change(phone, { target: { value: "+54 11 5555 1234" } });
+
     const form = page.container.querySelector("form")!;
     fireEvent.submit(form);
     await page.findByText("Reintentá el envío");
@@ -79,6 +83,8 @@ for (const { industry, path, firstTouch } of [
     assert.equal(requests.length, 2);
     for (const body of requests) {
       assert.equal(body.industry, industry);
+      assert.equal(body.phone, "+54 11 5555 1234");
+      assert.equal(Object.hasOwn(body, "serviceLocations"), false);
       assert.deepEqual(body.attribution, campaigns);
     }
     await waitFor(() => assert.deepEqual(demoRequests(), [

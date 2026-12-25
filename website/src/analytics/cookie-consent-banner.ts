@@ -74,6 +74,28 @@ const BANNER_CSS = `
     flex: 1 1 0;
   }
 }
+@media (max-width: 640px) {
+  #dop-cookie-banner {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1000;
+    border-top: 1px solid #e9ecef;
+    border-bottom: 0;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+  #dop-cookie-banner .dop-consent__inner {
+    padding-block: 0.5rem;
+    gap: 0.375rem;
+  }
+  #dop-cookie-banner .dop-consent__action {
+    min-width: 0;
+    padding: 0.375rem 0.5rem;
+    font-size: inherit;
+  }
+}
 `;
 
 let onChoice: ((choice: CookieConsentChoice) => void) | null = null;

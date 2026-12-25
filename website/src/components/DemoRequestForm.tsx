@@ -23,7 +23,6 @@ const demoSchema = z.object({
   email: z.string().trim().email("Ingresá un email laboral válido"),
   employeeRange: z.string().min(1, "Seleccioná un rango"),
   phone: z.string().trim().optional(),
-  serviceLocations: z.string().trim().optional(),
   industry: z.enum(["limpieza", "seguridad_privada"]).optional(),
 });
 
@@ -59,7 +58,6 @@ export function DemoRequestForm({ id = "solicitar-demo-form", defaultIndustry }:
       email: "",
       employeeRange: "",
       phone: "",
-      serviceLocations: "",
       industry: defaultIndustry,
     },
   });
@@ -83,9 +81,6 @@ export function DemoRequestForm({ id = "solicitar-demo-form", defaultIndustry }:
         email: values.email,
         employeeRange: values.employeeRange,
         phone: values.phone?.trim() ? values.phone.trim() : undefined,
-        serviceLocations: values.serviceLocations?.trim()
-          ? values.serviceLocations.trim()
-          : undefined,
         companyWebsite,
         industry: values.industry,
         attribution: defaultIndustry ? readDemoCampaign() : undefined,
@@ -102,7 +97,6 @@ export function DemoRequestForm({ id = "solicitar-demo-form", defaultIndustry }:
         email: "",
         employeeRange: "",
         phone: "",
-        serviceLocations: "",
         industry: defaultIndustry,
       });
       if (honeypotRef.current) {
@@ -246,13 +240,6 @@ export function DemoRequestForm({ id = "solicitar-demo-form", defaultIndustry }:
               autoComplete="tel"
               disabled={submitState === "loading" || !submitEnabled}
               {...register("phone")}
-            />
-          </label>
-          <label className={classes.field}>
-            <span>Servicios / ubicaciones (aprox.)</span>
-            <input
-              disabled={submitState === "loading" || !submitEnabled}
-              {...register("serviceLocations")}
             />
           </label>
         </div>

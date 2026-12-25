@@ -1,6 +1,7 @@
 import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { SECURITY_PRIVATE_PATH } from "../content/home-faq-content";
 import { DemoRequestForm } from "../components/DemoRequestForm";
+import { WhatsAppContactLink } from "../components/WhatsAppContactLink";
 import { CLEANING_LANDING_SEO } from "../content/cleaning-landing-content";
 import shared from "../styles/landing-shared.module.css";
 import classes from "./sections.module.css";
@@ -62,6 +63,9 @@ export function DemoSection() {
             <div className={classes.demoCard}>
               <DemoRequestForm />
             </div>
+            <p className={classes.demoFormLead}>
+              <WhatsAppContactLink location="contact" className={classes.heroTextLink} />
+            </p>
           </div>
         </div>
       </div>

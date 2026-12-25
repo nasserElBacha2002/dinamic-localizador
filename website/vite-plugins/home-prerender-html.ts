@@ -15,6 +15,8 @@ import {
   renderLandingPdrHtml,
 } from "../src/content/landing-prerender-blocks";
 
+import { whatsappContactLinkHtml } from "../src/content/whatsapp-contact";
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -34,6 +36,8 @@ export function buildHomePrerenderHtml(): string {
       <a href="${escapeHtml(HERO_CONTENT.ctaPrimary.href)}">${escapeHtml(HERO_CONTENT.ctaPrimary.label)}</a>
       ·
       <a href="${escapeHtml(HERO_CONTENT.ctaSecondary.href)}">${escapeHtml(HERO_CONTENT.ctaSecondary.label)}</a>
+      ·
+      ${whatsappContactLinkHtml("hero")}
     </p>
     <p><strong>${escapeHtml(HOME_SETUP_FACT)}</strong></p>
     <p><small>${escapeHtml(HERO_CONTENT.trialNote)}</small></p>
@@ -80,7 +84,9 @@ ${SITUATIONS.map(({ id, title, line }) => `    <article id="situation-${escapeHt
       <li>Equipos distribuidos</li>
     </ul>
     <p>${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.body)} <a href="mailto:${escapeHtml(LANDING_PUBLIC_CONTACT_EMAIL)}">${escapeHtml(LANDING_PUBLIC_CONTACT_EMAIL)}</a> ${escapeHtml(LANDING_PRERENDER_FALLBACK.solicitarDemo.emailSuffix)} <a href="${escapeHtml(LANDING_INTERNAL_LINKS.privacidad)}">Política de privacidad</a>.</p>
+    <p>${whatsappContactLinkHtml("contact")}</p>
   </section>
+  <footer>
   <nav aria-label="Enlaces del sitio (contenido estático)">
     <a href="${escapeHtml(LANDING_INTERNAL_LINKS.comoFunciona)}">Cómo funciona</a>
     ·
@@ -95,7 +101,10 @@ ${SITUATIONS.map(({ id, title, line }) => `    <article id="situation-${escapeHt
     <a href="/blog/">Blog de gestión operativa</a>
     ·
     <a href="${LANDING_INTERNAL_LINKS.faq}">${LANDING_FAQ.sectionTitle}</a>
+    ·
+    ${whatsappContactLinkHtml("footer")}
   </nav>
+  </footer>
 </article>`;
 }
 

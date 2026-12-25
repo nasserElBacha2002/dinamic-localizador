@@ -140,6 +140,34 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
   click("[data-testid='trial-registration-cta']");
   assertEvent("cta_trial_click", "commercial");
 
+  const { trackWhatsAppContactClick } = await import("../analytics/marketing-events");
+  document.addEventListener("click", trackWhatsAppContactClick);
+  t.after(() => document.removeEventListener("click", trackWhatsAppContactClick));
+
+  const whatsAppUrl = "https://wa.me/541139526563";
+  const whatsAppLinks = container.querySelectorAll(`a[href='${whatsAppUrl}']`);
+  assert.equal(whatsAppLinks.length, 3);
+  for (const [scope, origin] of [
+    ["section[aria-labelledby='hero-title']", "hero"],
+    ["#solicitar-demo", "contact"],
+    [".marketing-root > footer", "footer"],
+  ]) {
+    const selector = `${scope} a[href='${whatsAppUrl}']`;
+    const link = container.querySelector(selector);
+    assert.ok(link);
+    assert.equal(link.textContent?.trim(), "WhatsApp +54 11 3952-6563");
+    assert.equal(link.getAttribute("target"), "_blank");
+    assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const beforeClick = events.length;
+      click(selector);
+      assert.deepEqual(events.slice(beforeClick), [[
+        "event", "whatsapp_click", { page_path: "/", cta_origin: origin },
+      ]]);
+    }
+  }
+  assert.doesNotMatch(container.innerHTML, /4426[\s-]*3813/);
+
   const name = getByLabelText(/Nombre y apellido/);
   fireEvent.focus(name);
   assertEvent("demo_form_start");

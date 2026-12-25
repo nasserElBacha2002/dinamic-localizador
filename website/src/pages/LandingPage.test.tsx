@@ -162,7 +162,7 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
       const beforeClick = events.length;
       click(selector);
       assert.deepEqual(events.slice(beforeClick), [[
-        "event", "whatsapp_click", { page_path: "/", cta_origin: origin, send_to: "G-1H3KHWMSHE" },
+        "event", "whatsapp_click", { page_path: "/", cta_origin: origin },
       ]]);
     }
   }

@@ -1,5 +1,4 @@
 import { EMPLOYEE_COUNT_RANGES } from "../content/landing-content";
-import { GA4_MEASUREMENT_ID } from "./gtag-snippet";
 import { trackLinkedInDemoRequestConversion } from "./linkedin-insight";
 
 export type MarketingEventName =
@@ -132,7 +131,7 @@ export function trackMarketingEvent(name: MarketingEventName, payload?: Marketin
       return;
     }
     case "whatsapp_click":
-      send(name, { page_path: path, cta_origin: origin, send_to: GA4_MEASUREMENT_ID });
+      send(name, { page_path: path, cta_origin: origin });
       return;
     case "cta_demo_click":
     case "cta_how_it_works_click":

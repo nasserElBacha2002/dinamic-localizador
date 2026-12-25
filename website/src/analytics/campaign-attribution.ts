@@ -26,8 +26,8 @@ export function captureInitialCampaign(): URLSearchParams {
 }
 
 export function readDemoCampaign(): Record<string, string> | undefined {
-  const current = campaignParams(new URLSearchParams(window.location.search));
-  const campaign = current.size ? current : captureInitialCampaign();
+  const initial = captureInitialCampaign();
+  const campaign = initial.size ? initial : campaignParams(new URLSearchParams(window.location.search));
   // Keep marketing metadata within the bounds accepted by the lead API.
   const attribution: Record<string, string> = {};
   campaign.forEach((value, key) => {

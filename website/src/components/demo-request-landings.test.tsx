@@ -20,11 +20,13 @@ const campaigns = {
 };
 const query = new URLSearchParams(campaigns);
 
-for (const { industry, path, firstTouch } of [
-  { industry: "limpieza", path: "/software-empresas-limpieza/", firstTouch: false },
-  { industry: "seguridad_privada", path: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", firstTouch: true },
+for (const { industry, path, firstTouch, landingQuery, expectedAttribution, scenario } of [
+  { industry: "limpieza", path: "/software-empresas-limpieza/", firstTouch: false, scenario: "campaña en la URL", landingQuery: `?${query}`, expectedAttribution: campaigns },
+  { industry: "seguridad_privada", path: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", firstTouch: true, scenario: "campaña en sesión", landingQuery: "", expectedAttribution: campaigns },
+  { industry: "seguridad_privada", path: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", firstTouch: true, scenario: "UTM interno después de campaña paga", landingQuery: "?utm_source=interno", expectedAttribution: campaigns },
+  { industry: "limpieza", path: "/software-empresas-limpieza/", firstTouch: false, scenario: "sin campaña", landingQuery: "", expectedAttribution: undefined },
 ] as const) {
-  it(`envía industria y atribución para ${industry} y mide solo una entrega exitosa`, async (t) => {
+  it(`envía industria y atribución para ${industry} (${scenario}) y mide solo una entrega exitosa`, async (t) => {
     const { cleanup, fireEvent, render, waitFor } = await import("@testing-library/react");
     const env = globalThis as { __VITE_API_URL__?: string };
     const originalUrl = window.location.href;
@@ -41,10 +43,10 @@ for (const { industry, path, firstTouch } of [
       resetMarketingEventsForTests();
     });
 
-    window.history.replaceState(null, "", firstTouch ? `/?${query}` : `${path}?${query}`);
+    window.history.replaceState(null, "", firstTouch ? `/?${query}` : `${path}${landingQuery}`);
     if (firstTouch) {
       captureInitialCampaign();
-      window.history.replaceState(null, "", path);
+      window.history.replaceState(null, "", `${path}${landingQuery}`);
     }
 
     const events: unknown[][] = [];
@@ -79,7 +81,8 @@ for (const { industry, path, firstTouch } of [
     assert.equal(requests.length, 2);
     for (const body of requests) {
       assert.equal(body.industry, industry);
-      assert.deepEqual(body.attribution, campaigns);
+      assert.deepEqual(body.attribution, expectedAttribution);
+      assert.equal("attribution" in body, expectedAttribution !== undefined);
     }
     await waitFor(() => assert.deepEqual(demoRequests(), [
       ["event", "demo_request", { page_path: path, cta_origin: "form", employee_range: "1-25" }],

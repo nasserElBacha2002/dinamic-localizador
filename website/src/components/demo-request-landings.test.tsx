@@ -1,1 +1,91 @@
-aW1wb3J0IHsgc2V0dXBEb21FbnZpcm9ubWVudCB9IGZyb20gIi4uL3Rlc3Qvc2V0dXAtZG9tIjsKCnNldHVwRG9tRW52aXJvbm1lbnQoKTsKCmltcG9ydCBhc3NlcnQgZnJvbSAibm9kZTphc3NlcnQvc3RyaWN0IjsKaW1wb3J0IHsgaXQgfSBmcm9tICJub2RlOnRlc3QiOwppbXBvcnQgUmVhY3QgZnJvbSAicmVhY3QiOwppbXBvcnQgeyBjYXB0dXJlSW5pdGlhbENhbXBhaWduIH0gZnJvbSAiLi4vYW5hbHl0aWNzL2NhbXBhaWduLWF0dHJpYnV0aW9uIjsKaW1wb3J0IHsgcmVzZXRNYXJrZXRpbmdFdmVudHNGb3JUZXN0cyB9IGZyb20gIi4uL2FuYWx5dGljcy9tYXJrZXRpbmctZXZlbnRzIjsKaW1wb3J0IHsgRGVtb1JlcXVlc3RGb3JtIH0gZnJvbSAiLi9EZW1vUmVxdWVzdEZvcm0iOwoKY29uc3QgY2FtcGFpZ25zID0gewogIGdjbGlkOiAiR0NMSUQtMTIzIiwKICB1dG1fc291cmNlOiAiZ29vZ2xlIiwKICB1dG1fbWVkaXVtOiAiY3BjIiwKICB1dG1fY2FtcGFpZ246ICJkZW1vIiwKICB1dG1fdGVybTogImVxdWlwb3MgZW4gdGVycmVubyIsCiAgdXRtX2NvbnRlbnQ6ICJ2YXJpYW50ZSIsCiAgdXRtX2lkOiAiY2FtcC0xIiwKfTsKY29uc3QgcXVlcnkgPSBuZXcgVVJMU2VhcmNoUGFyYW1zKGNhbXBhaWducyk7Cgpmb3IgKGNvbnN0IHsgaW5kdXN0cnksIHBhdGgsIGZpcnN0VG91Y2gsIGxhbmRpbmdRdWVyeSwgZXhwZWN0ZWRBdHRyaWJ1dGlvbiwgc2NlbmFyaW8gfSBvZiBbCiAgeyBpbmR1c3RyeTogImxpbXBpZXphIiwgcGF0aDogIi9zb2Z0d2FyZS1lbXByZXNhcy1saW1waWV6YS8iLCBmaXJzdFRvdWNoOiBmYWxzZSwgc2NlbmFyaW86ICJjYW1wYcOxYSBlbiBsYSBVUkwiLCBsYW5kaW5nUXVlcnk6IGA/JHtxdWVyeX1gLCBleHBlY3RlZEF0dHJpYnV0aW9uOiBjYW1wYWlnbnMgfSwKICB7IGluZHVzdHJ5OiAic2VndXJpZGFkX3ByaXZhZGEiLCBwYXRoOiAiL2Nhc29zLWRlLXVzby9nZXN0aW9uLWRlLWVtcHJlc2FzLWRlLXNlZ3VyaWRhZC1wcml2YWRhLyIsIGZpcnN0VG91Y2g6IHRydWUsIHNjZW5hcmlvOiAiY2FtcGHDsWEgZW4gc2VzacOzbiIsIGxhbmRpbmdRdWVyeTogIiIsIGV4cGVjdGVkQXR0cmlidXRpb246IGNhbXBhaWducyB9LAogIHsgaW5kdXN0cnk6ICJzZWd1cmlkYWRfcHJpdmFkYSIsIHBhdGg6ICIvY2Fzb3MtZGUtdXNvL2dlc3Rpb24tZGUtZW1wcmVzYXMtZGUtc2VndXJpZGFkLXByaXZhZGEvIiwgZmlyc3RUb3VjaDogdHJ1ZSwgc2NlbmFyaW86ICJVVE0gaW50ZXJubyBkZXNwdcOpcyBkZSBjYW1wYcOxYSBwYWdhIiwgbGFuZGluZ1F1ZXJ5OiAiP3V0bV9zb3VyY2U9aW50ZXJubyIsIGV4cGVjdGVkQXR0cmlidXRpb246IGNhbXBhaWducyB9LAogIHsgaW5kdXN0cnk6ICJsaW1waWV6YSIsIHBhdGg6ICIvc29mdHdhcmUtZW1wcmVzYXMtbGltcGllemEvIiwgZmlyc3RUb3VjaDogZmFsc2UsIHNjZW5hcmlvOiAic2luIGNhbXBhw7FhIiwgbGFuZGluZ1F1ZXJ5OiAiIiwgZXhwZWN0ZWRBdHRyaWJ1dGlvbjogdW5kZWZpbmVkIH0sCl0gYXMgY29uc3QpIHsKICBpdChgZW52w61hIGluZHVzdHJpYSB5IGF0cmlidWNpw7NuIHBhcmEgJHtpbmR1c3RyeX0gKCR7c2NlbmFyaW99KSB5IG1pZGUgc29sbyB1bmEgZW50cmVnYSBleGl0b3NhYCwgYXN5bmMgKHQpID0+IHsKICAgIGNvbnN0IHsgY2xlYW51cCwgZmlyZUV2ZW50LCByZW5kZXIsIHdhaXRGb3IgfSA9IGF3YWl0IGltcG9ydCgiQHRlc3RpbmctbGlicmFyeS9yZWFjdCIpOwogICAgY29uc3QgZW52ID0gZ2xvYmFsVGhpcyBhcyB7IF9fVklURV9BUElfVVJMX18/OiBzdHJpbmcgfTsKICAgIGNvbnN0IG9yaWdpbmFsVXJsID0gd2luZG93LmxvY2F0aW9uLmhyZWY7CiAgICBjb25zdCBvcmlnaW5hbEd0YWcgPSB3aW5kb3cuZ3RhZzsKICAgIGVudi5fX1ZJVEVfQVBJX1VSTF9fID0gImh0dHBzOi8vYXBpLnRlc3QubG9jYWwvYXBpIjsKICAgIHdpbmRvdy5zZXNzaW9uU3RvcmFnZS5jbGVhcigpOwogICAgcmVzZXRNYXJrZXRpbmdFdmVudHNGb3JUZXN0cygpOwogICAgdC5hZnRlcigoKSA9PiB7CiAgICAgIGNsZWFudXAoKTsKICAgICAgZGVsZXRlIGVudi5fX1ZJVEVfQVBJX1VSTF9fOwogICAgICB3aW5kb3cuc2Vzc2lvblN0b3JhZ2UuY2xlYXIoKTsKICAgICAgd2luZG93Lmhpc3RvcnkucmVwbGFjZVN0YXRlKG51bGwsICIiLCBvcmlnaW5hbFVybCk7CiAgICAgIHdpbmRvdy5ndGFnID0gb3JpZ2luYWxHdGFnOwogICAgICByZXNldE1hcmtldGluZ0V2ZW50c0ZvclRlc3RzKCk7CiAgICB9KTsKCiAgICB3aW5kb3cuaGlzdG9yeS5yZXBsYWNlU3RhdGUobnVsbCwgIiIsIGZpcnN0VG91Y2ggPyBgLz8ke3F1ZXJ5fWAgOiBgJHtwYXRofSR7bGFuZGluZ1F1ZXJ5fWApOwogICAgaWYgKGZpcnN0VG91Y2gpIHsKICAgICAgY2FwdHVyZUluaXRpYWxDYW1wYWlnbigpOwogICAgICB3aW5kb3cuaGlzdG9yeS5yZXBsYWNlU3RhdGUobnVsbCwgIiIsIGAke3BhdGh9JHtsYW5kaW5nUXVlcnl9YCk7CiAgICB9CgogICAgY29uc3QgZXZlbnRzOiB1bmtub3duW11bXSA9IFtdOwogICAgd2luZG93Lmd0YWcgPSAoLi4uYXJncykgPT4geyBldmVudHMucHVzaChhcmdzKTsgfTsKICAgIGNvbnN0IGRlbW9SZXF1ZXN0cyA9ICgpID0+IGV2ZW50cy5maWx0ZXIoKFtjb21tYW5kLCBldmVudF0pID0+IGNvbW1hbmQgPT09ICJldmVudCIgJiYgZXZlbnQgPT09ICJkZW1vX3JlcXVlc3QiKTsKCiAgICBjb25zdCByZXF1ZXN0czogUmVjb3JkPHN0cmluZywgdW5rbm93bj5bXSA9IFtdOwogICAgdC5tb2NrLm1ldGhvZChnbG9iYWxUaGlzLCAiZmV0Y2giLCBhc3luYyAodXJsOiBzdHJpbmcsIGluaXQ/OiBSZXF1ZXN0SW5pdCkgPT4gewogICAgICBhc3NlcnQuZXF1YWwodXJsLCAiaHR0cHM6Ly9hcGkudGVzdC5sb2NhbC9hcGkvbWFya2V0aW5nL2RlbW8tcmVxdWVzdHMiKTsKICAgICAgcmVxdWVzdHMucHVzaChKU09OLnBhcnNlKFN0cmluZyhpbml0Py5ib2R5KSkpOwogICAgICBpZiAocmVxdWVzdHMubGVuZ3RoID09PSAxKSB7CiAgICAgICAgcmV0dXJuIFJlc3BvbnNlLmpzb24oeyBlcnJvcjogeyBtZXNzYWdlOiAiUmVpbnRlbnTDoSBlbCBlbnbDrW8iIH0gfSwgeyBzdGF0dXM6IDUwMyB9KTsKICAgICAgfQogICAgICByZXR1cm4gUmVzcG9uc2UuanNvbih7IGRhdGE6IHsgZGVsaXZlcmVkOiB0cnVlLCBvdXRjb21lOiAiZGVsaXZlcmVkIiwgbWVzc2FnZTogIlJlY2liaW1vcyB0dSBzb2xpY2l0dWQiIH0gfSk7CiAgICB9KTsKCiAgICBjb25zdCBwYWdlID0gcmVuZGVyKDxEZW1vUmVxdWVzdEZvcm0gZGVmYXVsdEluZHVzdHJ5PXtpbmR1c3RyeX0gLz4pOwogICAgYXNzZXJ0LmVxdWFsKChwYWdlLmdldEJ5TGFiZWxUZXh0KCJJbmR1c3RyaWEiKSBhcyBIVE1MU2VsZWN0RWxlbWVudCkudmFsdWUsIGluZHVzdHJ5KTsKICAgIGZpcmVFdmVudC5jaGFuZ2UocGFnZS5nZXRCeUxhYmVsVGV4dCgvTm9tYnJlIHkgYXBlbGxpZG8vKSwgeyB0YXJnZXQ6IHsgdmFsdWU6ICJBbmEgUMOpcmV6IiB9IH0pOwogICAgZmlyZUV2ZW50LmNoYW5nZShwYWdlLmdldEJ5TGFiZWxUZXh0KC9FbXByZXNhLyksIHsgdGFyZ2V0OiB7IHZhbHVlOiAiRW1wcmVzYSBkZSBwcnVlYmEiIH0gfSk7CiAgICBmaXJlRXZlbnQuY2hhbmdlKHBhZ2UuZ2V0QnlMYWJlbFRleHQoL0VtYWlsIGxhYm9yYWwvKSwgeyB0YXJnZXQ6IHsgdmFsdWU6ICJhbmFAZXhhbXBsZS50ZXN0IiB9IH0pOwogICAgZmlyZUV2ZW50LmNoYW5nZShwYWdlLmdldEJ5TGFiZWxUZXh0KC9DYW50aWRhZCBkZSBlbXBsZWFkb3MvKSwgeyB0YXJnZXQ6IHsgdmFsdWU6ICIxLTI1IiB9IH0pOwoKICAgIGNvbnN0IGZvcm0gPSBwYWdlLmNvbnRhaW5lci5xdWVyeVNlbGVjdG9yKCJmb3JtIikhOwogICAgZmlyZUV2ZW50LnN1Ym1pdChmb3JtKTsKICAgIGF3YWl0IHBhZ2UuZmluZEJ5VGV4dCgiUmVpbnRlbnTDoSBlbCBlbnbDrW8iKTsKICAgIGFzc2VydC5lcXVhbChkZW1vUmVxdWVzdHMoKS5sZW5ndGgsIDApOwoKICAgIGZpcmVFdmVudC5zdWJtaXQoZm9ybSk7CiAgICBmaXJlRXZlbnQuc3VibWl0KGZvcm0pOwogICAgYXdhaXQgcGFnZS5maW5kQnlUZXh0KC9SZWNpYmltb3MgdHUgc29saWNpdHVkLyk7CiAgICBhc3NlcnQuZXF1YWwocmVxdWVzdHMubGVuZ3RoLCAyKTsKICAgIGZvciAoY29uc3QgYm9keSBvZiByZXF1ZXN0cykgewogICAgICBhc3NlcnQuZXF1YWwoYm9keS5pbmR1c3RyeSwgaW5kdXN0cnkpOwogICAgICBhc3NlcnQuZGVlcEVxdWFsKGJvZHkuYXR0cmlidXRpb24sIGV4cGVjdGVkQXR0cmlidXRpb24pOwogICAgICBhc3NlcnQuZXF1YWwoImF0dHJpYnV0aW9uIiBpbiBib2R5LCBleHBlY3RlZEF0dHJpYnV0aW9uICE9PSB1bmRlZmluZWQpOwogICAgfQogICAgYXdhaXQgd2FpdEZvcigoKSA9PiBhc3NlcnQuZGVlcEVxdWFsKGRlbW9SZXF1ZXN0cygpLCBbCiAgICAgIFsiZXZlbnQiLCAiZGVtb19yZXF1ZXN0IiwgeyBwYWdlX3BhdGg6IHBhdGgsIGN0YV9vcmlnaW46ICJmb3JtIiwgZW1wbG95ZWVfcmFuZ2U6ICIxLTI1IiB9XSwKICAgIF0pKTsKICB9KTsKfQo=
+import { setupDomEnvironment } from "../test/setup-dom";
+
+setupDomEnvironment();
+
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import React from "react";
+import { captureInitialCampaign } from "../analytics/campaign-attribution";
+import { resetMarketingEventsForTests } from "../analytics/marketing-events";
+import { DemoRequestForm } from "./DemoRequestForm";
+
+const campaigns = {
+  gclid: "GCLID-123",
+  utm_source: "google",
+  utm_medium: "cpc",
+  utm_campaign: "demo",
+  utm_term: "equipos en terreno",
+  utm_content: "variante",
+  utm_id: "camp-1",
+};
+const query = new URLSearchParams(campaigns);
+
+for (const { industry, path, firstTouch, landingQuery, expectedAttribution, scenario } of [
+  { industry: "limpieza", path: "/software-empresas-limpieza/", firstTouch: false, scenario: "campaña en la URL", landingQuery: `?${query}`, expectedAttribution: campaigns },
+  { industry: "seguridad_privada", path: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", firstTouch: true, scenario: "campaña en sesión", landingQuery: "", expectedAttribution: campaigns },
+  { industry: "seguridad_privada", path: "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", firstTouch: true, scenario: "UTM interno después de campaña paga", landingQuery: "?utm_source=interno", expectedAttribution: campaigns },
+  { industry: "limpieza", path: "/software-empresas-limpieza/", firstTouch: false, scenario: "sin campaña", landingQuery: "", expectedAttribution: undefined },
+] as const) {
+  it(`envía industria y atribución para ${industry} (${scenario}) y mide solo una entrega exitosa`, async (t) => {
+    const { cleanup, fireEvent, render, waitFor } = await import("@testing-library/react");
+    const env = globalThis as { __VITE_API_URL__?: string };
+    const originalUrl = window.location.href;
+    const originalGtag = window.gtag;
+    env.__VITE_API_URL__ = "https://api.test.local/api";
+    window.sessionStorage.clear();
+    resetMarketingEventsForTests();
+    t.after(() => {
+      cleanup();
+      delete env.__VITE_API_URL__;
+      window.sessionStorage.clear();
+      window.history.replaceState(null, "", originalUrl);
+      window.gtag = originalGtag;
+      resetMarketingEventsForTests();
+    });
+
+    window.history.replaceState(null, "", firstTouch ? `/?${query}` : `${path}${landingQuery}`);
+    if (firstTouch) {
+      captureInitialCampaign();
+      window.history.replaceState(null, "", `${path}${landingQuery}`);
+    }
+
+    const events: unknown[][] = [];
+    window.gtag = (...args) => { events.push(args); };
+    const demoRequests = () => events.filter(([command, event]) => command === "event" && event === "demo_request");
+
+    const requests: Record<string, unknown>[] = [];
+    t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+      assert.equal(url, "https://api.test.local/api/marketing/demo-requests");
+      requests.push(JSON.parse(String(init?.body)));
+      if (requests.length === 1) {
+        return Response.json({ error: { message: "Reintentá el envío" } }, { status: 503 });
+      }
+      return Response.json({ data: { delivered: true, outcome: "delivered", message: "Recibimos tu solicitud" } });
+    });
+
+    const page = render(<DemoRequestForm defaultIndustry={industry} />);
+    assert.equal((page.getByLabelText("Industria") as HTMLSelectElement).value, industry);
+    fireEvent.change(page.getByLabelText(/Nombre y apellido/), { target: { value: "Ana Pérez" } });
+    fireEvent.change(page.getByLabelText(/Empresa/), { target: { value: "Empresa de prueba" } });
+    fireEvent.change(page.getByLabelText(/Email laboral/), { target: { value: "ana@example.test" } });
+    fireEvent.change(page.getByLabelText(/Cantidad de empleados/), { target: { value: "1-25" } });
+
+    const form = page.container.querySelector("form")!;
+    fireEvent.submit(form);
+    await page.findByText("Reintentá el envío");
+    assert.equal(demoRequests().length, 0);
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await page.findByText(/Recibimos tu solicitud/);
+    assert.equal(requests.length, 2);
+    for (const body of requests) {
+      assert.equal(body.industry, industry);
+      assert.deepEqual(body.attribution, expectedAttribution);
+      assert.equal("attribution" in body, expectedAttribution !== undefined);
+    }
+    await waitFor(() => assert.deepEqual(demoRequests(), [
+      ["event", "demo_request", { page_path: path, cta_origin: "form", employee_range: "1-25" }],
+    ]));
+  });
+}

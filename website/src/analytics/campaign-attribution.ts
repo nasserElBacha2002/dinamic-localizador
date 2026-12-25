@@ -1,1 +1,53 @@
-Y29uc3QgU1RPUkFHRV9LRVkgPSAiZG9wX2luaXRpYWxfY2FtcGFpZ24iOwpjb25zdCBDQU1QQUlHTl9LRVlTID0gWwogICJ1dG1fc291cmNlIiwgInV0bV9tZWRpdW0iLCAidXRtX2NhbXBhaWduIiwgInV0bV9jb250ZW50IiwgInV0bV90ZXJtIiwgInV0bV9pZCIsCiAgImdjbGlkIiwgImdicmFpZCIsICJ3YnJhaWQiLApdIGFzIGNvbnN0OwoKZnVuY3Rpb24gY2FtcGFpZ25QYXJhbXMoc291cmNlOiBVUkxTZWFyY2hQYXJhbXMpOiBVUkxTZWFyY2hQYXJhbXMgewogIGNvbnN0IHBhcmFtcyA9IG5ldyBVUkxTZWFyY2hQYXJhbXMoKTsKICBmb3IgKGNvbnN0IGtleSBvZiBDQU1QQUlHTl9LRVlTKSB7CiAgICBjb25zdCB2YWx1ZSA9IHNvdXJjZS5nZXQoa2V5KTsKICAgIGlmICh2YWx1ZSkgcGFyYW1zLnNldChrZXksIHZhbHVlKTsKICB9CiAgcmV0dXJuIHBhcmFtczsKfQoKZXhwb3J0IGZ1bmN0aW9uIGNhcHR1cmVJbml0aWFsQ2FtcGFpZ24oKTogVVJMU2VhcmNoUGFyYW1zIHsKICBjb25zdCBjdXJyZW50ID0gY2FtcGFpZ25QYXJhbXMobmV3IFVSTFNlYXJjaFBhcmFtcyh3aW5kb3cubG9jYXRpb24uc2VhcmNoKSk7CiAgdHJ5IHsKICAgIGNvbnN0IHNhdmVkID0gd2luZG93LnNlc3Npb25TdG9yYWdlLmdldEl0ZW0oU1RPUkFHRV9LRVkpOwogICAgaWYgKHNhdmVkICE9PSBudWxsKSByZXR1cm4gY2FtcGFpZ25QYXJhbXMobmV3IFVSTFNlYXJjaFBhcmFtcyhzYXZlZCkpOwogICAgd2luZG93LnNlc3Npb25TdG9yYWdlLnNldEl0ZW0oU1RPUkFHRV9LRVksIGN1cnJlbnQudG9TdHJpbmcoKSk7CiAgfSBjYXRjaCB7CiAgICAvLyBFbCBiYW5uZXIgeSBlbCByZWVudsOtbyBkZSBsYSBVUkwgYWN0dWFsIGZ1bmNpb25hbiBzaW4gYWxtYWNlbmFtaWVudG8uCiAgfQogIHJldHVybiBjdXJyZW50Owp9CgpleHBvcnQgZnVuY3Rpb24gcmVhZERlbW9DYW1wYWlnbigpOiBSZWNvcmQ8c3RyaW5nLCBzdHJpbmc+IHwgdW5kZWZpbmVkIHsKICBjb25zdCBpbml0aWFsID0gY2FwdHVyZUluaXRpYWxDYW1wYWlnbigpOwogIGNvbnN0IGNhbXBhaWduID0gaW5pdGlhbC5zaXplID8gaW5pdGlhbCA6IGNhbXBhaWduUGFyYW1zKG5ldyBVUkxTZWFyY2hQYXJhbXMod2luZG93LmxvY2F0aW9uLnNlYXJjaCkpOwogIC8vIEtlZXAgbWFya2V0aW5nIG1ldGFkYXRhIHdpdGhpbiB0aGUgYm91bmRzIGFjY2VwdGVkIGJ5IHRoZSBsZWFkIEFQSS4KICBjb25zdCBhdHRyaWJ1dGlvbjogUmVjb3JkPHN0cmluZywgc3RyaW5nPiA9IHt9OwogIGNhbXBhaWduLmZvckVhY2goKHZhbHVlLCBrZXkpID0+IHsKICAgIGlmICh2YWx1ZS5sZW5ndGggPD0gNTEyKSBhdHRyaWJ1dGlvbltrZXldID0gdmFsdWU7CiAgfSk7CiAgcmV0dXJuIE9iamVjdC5rZXlzKGF0dHJpYnV0aW9uKS5sZW5ndGggPyBhdHRyaWJ1dGlvbiA6IHVuZGVmaW5lZDsKfQoKZXhwb3J0IGZ1bmN0aW9uIHJlcGxheUNhbXBhaWduUGFnZVZpZXcoaW5pdGlhbDogVVJMU2VhcmNoUGFyYW1zKTogdm9pZCB7CiAgY29uc3QgbG9hZGVyID0gZG9jdW1lbnQucXVlcnlTZWxlY3RvcjxIVE1MU2NyaXB0RWxlbWVudD4oJ3NjcmlwdFtkYXRhLWRvcC1ndGFnPSIxIl0nKTsKICBjb25zdCBtZWFzdXJlbWVudElkID0gbG9hZGVyICYmIG5ldyBVUkwobG9hZGVyLnNyYykuc2VhcmNoUGFyYW1zLmdldCgiaWQiKTsKICBpZiAoIW1lYXN1cmVtZW50SWQpIHJldHVybjsKCiAgY29uc3QgdXJsID0gbmV3IFVSTCh3aW5kb3cubG9jYXRpb24uaHJlZik7CiAgaWYgKCFjYW1wYWlnblBhcmFtcyh1cmwuc2VhcmNoUGFyYW1zKS50b1N0cmluZygpKSB7CiAgICBpbml0aWFsLmZvckVhY2goKHZhbHVlLCBrZXkpID0+IHVybC5zZWFyY2hQYXJhbXMuc2V0KGtleSwgdmFsdWUpKTsKICB9CgogIHdpbmRvdy5ndGFnPy4oImV2ZW50IiwgInBhZ2VfdmlldyIsIHsKICAgIHNlbmRfdG86IG1lYXN1cmVtZW50SWQsCiAgICBwYWdlX2xvY2F0aW9uOiB1cmwuaHJlZiwKICB9KTsKfQo=
+const STORAGE_KEY = "dop_initial_campaign";
+const CAMPAIGN_KEYS = [
+  "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id",
+  "gclid", "gbraid", "wbraid",
+] as const;
+
+function campaignParams(source: URLSearchParams): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const key of CAMPAIGN_KEYS) {
+    const value = source.get(key);
+    if (value) params.set(key, value);
+  }
+  return params;
+}
+
+export function captureInitialCampaign(): URLSearchParams {
+  const current = campaignParams(new URLSearchParams(window.location.search));
+  try {
+    const saved = window.sessionStorage.getItem(STORAGE_KEY);
+    if (saved !== null) return campaignParams(new URLSearchParams(saved));
+    window.sessionStorage.setItem(STORAGE_KEY, current.toString());
+  } catch {
+    // El banner y el reenvío de la URL actual funcionan sin almacenamiento.
+  }
+  return current;
+}
+
+export function readDemoCampaign(): Record<string, string> | undefined {
+  const initial = captureInitialCampaign();
+  const campaign = initial.size ? initial : campaignParams(new URLSearchParams(window.location.search));
+  // Keep marketing metadata within the bounds accepted by the lead API.
+  const attribution: Record<string, string> = {};
+  campaign.forEach((value, key) => {
+    if (value.length <= 512) attribution[key] = value;
+  });
+  return Object.keys(attribution).length ? attribution : undefined;
+}
+
+export function replayCampaignPageView(initial: URLSearchParams): void {
+  const loader = document.querySelector<HTMLScriptElement>('script[data-dop-gtag="1"]');
+  const measurementId = loader && new URL(loader.src).searchParams.get("id");
+  if (!measurementId) return;
+
+  const url = new URL(window.location.href);
+  if (!campaignParams(url.searchParams).toString()) {
+    initial.forEach((value, key) => url.searchParams.set(key, value));
+  }
+
+  window.gtag?.("event", "page_view", {
+    send_to: measurementId,
+    page_location: url.href,
+  });
+}

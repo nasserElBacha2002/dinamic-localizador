@@ -2,6 +2,9 @@ import type { CookieConsentChoice } from "./cookie-consent";
 
 const BANNER_ID = "dop-cookie-banner";
 const STYLE_ID = "dop-cookie-consent-style";
+const MOBILE_QUERY = "(max-width: 640px)";
+const BANNER_HEIGHT = "--dop-cookie-banner-height";
+const BANNER_VISIBLE = "dop-cookie-banner-visible";
 
 const BANNER_CSS = `
 #dop-cookie-banner {
@@ -74,7 +77,13 @@ const BANNER_CSS = `
     flex: 1 1 0;
   }
 }
-@media (max-width: 640px) {
+@media ${MOBILE_QUERY} {
+  html.${BANNER_VISIBLE} {
+    scroll-padding-bottom: var(${BANNER_HEIGHT});
+  }
+  html.${BANNER_VISIBLE} body {
+    padding-bottom: var(${BANNER_HEIGHT});
+  }
   #dop-cookie-banner {
     position: fixed;
     inset: auto 0 0;
@@ -100,6 +109,7 @@ const BANNER_CSS = `
 
 let onChoice: ((choice: CookieConsentChoice) => void) | null = null;
 let preferencesBound = false;
+let stopBannerSpacing: (() => void) | null = null;
 let preferencesListener: ((event: Event) => void) | null = null;
 
 function ensureStyles(): void {
@@ -176,10 +186,54 @@ export function initCookieBanner(choose: (choice: CookieConsentChoice) => void):
   preferencesBound = true;
 }
 
+function trackBannerSpacing(banner: HTMLElement): void {
+  if (stopBannerSpacing) {
+    return;
+  }
+
+  const root = document.documentElement;
+  const syncHeight = () => {
+    if (!banner.hidden && banner.isConnected) {
+      root.style.setProperty(BANNER_HEIGHT, `${Math.ceil(banner.getBoundingClientRect().height)}px`);
+    }
+  };
+
+  const revealFocusedElement = (event: FocusEvent) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || banner.contains(target) || !window.matchMedia(MOBILE_QUERY).matches) {
+      return;
+    }
+    const bounds = target.getBoundingClientRect();
+    if (bounds.bottom > banner.getBoundingClientRect().top) {
+      target.scrollIntoView({ block: "end" });
+    }
+  };
+
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(syncHeight) : null;
+  if (observer) {
+    observer.observe(banner, { box: "border-box" });
+  } else {
+    window.addEventListener("resize", syncHeight);
+  }
+  document.addEventListener("focusin", revealFocusedElement);
+  syncHeight();
+  root.classList.add(BANNER_VISIBLE);
+
+  stopBannerSpacing = () => {
+    observer?.disconnect();
+    window.removeEventListener("resize", syncHeight);
+    document.removeEventListener("focusin", revealFocusedElement);
+    root.classList.remove(BANNER_VISIBLE);
+    root.style.removeProperty(BANNER_HEIGHT);
+    stopBannerSpacing = null;
+  };
+}
+
 export function showCookieBanner(options: { focus: boolean }): void {
   ensureStyles();
   const banner = ensureBanner();
   banner.hidden = false;
+  trackBannerSpacing(banner);
   if (!options.focus) {
     return;
   }
@@ -188,6 +242,7 @@ export function showCookieBanner(options: { focus: boolean }): void {
 }
 
 export function hideCookieBanner(): void {
+  stopBannerSpacing?.();
   const banner = document.getElementById(BANNER_ID);
   if (banner) {
     banner.hidden = true;
@@ -195,6 +250,7 @@ export function hideCookieBanner(): void {
 }
 
 export function resetCookieBannerForTests(): void {
+  stopBannerSpacing?.();
   if (preferencesListener) {
     document.removeEventListener("click", preferencesListener);
     preferencesListener = null;

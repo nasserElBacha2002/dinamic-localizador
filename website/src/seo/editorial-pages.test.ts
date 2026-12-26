@@ -5,6 +5,7 @@ import { Window } from "happy-dom";
 import { EDITORIAL_INDEX_PATH, editorialPages, editorialPath } from "../content/editorial";
 import { LANDING_INTERNAL_LINKS } from "../content/landing-editorial";
 import { LINKEDIN_COMPANY_URL, LINKEDIN_FOLLOW_LABEL } from "../content/linkedin-follow";
+import { WHATSAPP_CONTACT_URL } from "../content/whatsapp-contact";
 import { GA4_MEASUREMENT_ID, GOOGLE_ADS_ID, GTAG_SCRIPT_SRC } from "../analytics/gtag-snippet";
 import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage } from "../../vite-plugins/editorial-html";
 import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
@@ -112,7 +113,8 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       for (const href of links) {
         assert.ok(href && (published.has(href) || [
           "/", LANDING_INTERNAL_LINKS.solicitarDemo, LANDING_INTERNAL_LINKS.privacidad, LANDING_INTERNAL_LINKS.limpieza,
-          LANDING_INTERNAL_LINKS.faq, LINKEDIN_COMPANY_URL, ...(path === EDITORIAL_INDEX_PATH ? blogPaths : ["/blog/"]),
+          LANDING_INTERNAL_LINKS.faq, LINKEDIN_COMPANY_URL, WHATSAPP_CONTACT_URL,
+          ...(path === EDITORIAL_INDEX_PATH ? blogPaths : ["/blog/"]),
           ...(path === maintenancePath ? [trialUrl] : []),
           ...(path === securityPath ? ["#solicitar-demo"] : []),
         ].includes(href)), `${path}: ${href}`);

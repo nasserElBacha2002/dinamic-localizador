@@ -6,6 +6,7 @@ import { LANDING_FAQ, LANDING_INTERNAL_LINKS } from "../content/landing-editoria
 import { PRIVACY_POLICY_SEO } from "../content/privacy-policy-content";
 import classes from "../sections/sections.module.css";
 import { LinkedInFollowLink } from "./LinkedInFollowLink";
+import { WhatsAppContactLink } from "./WhatsAppContactLink";
 
 type MarketingFooterProps = {
   marketingRoot?: string;
@@ -33,6 +34,7 @@ export function MarketingFooter({ marketingRoot = "", demoHref = "#solicitar-dem
           >
             {DEMO_CTA_LABEL}
           </a>
+          <WhatsAppContactLink location="footer" />
           <a href={EDITORIAL_INDEX_PATH}>Recursos</a>
           <a href="/blog/">Blog de gestión operativa</a>
           <a href={LANDING_INTERNAL_LINKS.faq}>{LANDING_FAQ.sectionTitle}</a>

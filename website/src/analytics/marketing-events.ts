@@ -8,6 +8,7 @@ export type MarketingEventName =
   | "cta_register_plan_click"
   | "cta_trial_click"
   | "cta_launch_promotion_click"
+  | "whatsapp_click"
   | "demo_form_start"
   | "demo_form_submitted";
 
@@ -17,6 +18,7 @@ const CTA_ORIGINS = new Set([
   "header",
   "hero",
   "footer",
+  "contact",
   "final",
   "cleaning_hero",
   "cleaning_footer_cta",
@@ -128,6 +130,9 @@ export function trackMarketingEvent(name: MarketingEventName, payload?: Marketin
       trackLinkedInDemoRequestConversion();
       return;
     }
+    case "whatsapp_click":
+      send(name, { page_path: path, cta_origin: origin });
+      return;
     case "cta_demo_click":
     case "cta_how_it_works_click":
     case "cta_register_plan_click":
@@ -143,6 +148,15 @@ export function trackMarketingEvent(name: MarketingEventName, payload?: Marketin
       return;
     default:
       return;
+  }
+}
+
+export function trackWhatsAppContactClick(event: MouseEvent): void {
+  if (!(event.target instanceof Element)) return;
+  const link = event.target.closest("a[data-whatsapp-contact]");
+  const location = link?.getAttribute("data-whatsapp-contact");
+  if (location === "hero" || location === "contact" || location === "footer") {
+    trackMarketingEvent("whatsapp_click", { location });
   }
 }
 

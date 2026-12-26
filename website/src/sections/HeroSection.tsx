@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
+import { WhatsAppContactLink } from "../components/WhatsAppContactLink";
 import { HERO_CONTENT } from "../content/landing-content";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
@@ -48,6 +49,7 @@ export function HeroSection() {
                 >
                   {HERO_CONTENT.ctaSecondary.label}
                 </a>
+                <WhatsAppContactLink location="hero" className={classes.heroTextLink} />
               </div>
               <p className={classes.heroSetupFact} data-testid="home-setup-fact">
                 <span className={classes.heroSetupFactPill}>

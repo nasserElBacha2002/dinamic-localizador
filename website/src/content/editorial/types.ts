@@ -1,5 +1,7 @@
 export type EditorialCategory = "soluciones" | "casos-de-uso" | "recursos";
 
+export type EditorialContextualLink = readonly [href: string, label: string];
+
 export type EditorialPage = {
   category: EditorialCategory;
   slug: string;
@@ -7,6 +9,10 @@ export type EditorialPage = {
   heading: string;
   description: string;
   introduction: string;
+  /** Fragmentos de texto y enlaces internos para el párrafo lead (prerender SEO). */
+  introductionLinks?: {
+    parts: readonly (string | EditorialContextualLink)[];
+  };
   problem: string;
   workflow: readonly [string, string, string];
   benefits: readonly [string, string];

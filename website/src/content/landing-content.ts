@@ -9,9 +9,9 @@ export const PRODUCT_VIDEO = {
 } as const;
 
 export const LANDING_SEO = {
-  title: "Software de gestión operativa y asistencia por WhatsApp | Dinamic Operations",
+  title: "Software de gestión operativa | Dinamic Operations",
   description:
-    "Planificá servicios y equipos en cada ubicación. Registro de llegada por WhatsApp con ubicación y tablero para detectar ausencias y decidir cobertura.",
+    "Planificá servicios y equipos en cada ubicación, detectá ausencias en el momento y decidí la cobertura. Asistencia por WhatsApp incluida.",
   canonicalUrl: "https://dinamicoperations.com/",
 } as const;
 

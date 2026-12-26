@@ -31,6 +31,15 @@ function demoCta(href: string = demoLink) {
   return `<a class="cta" href="${escapeHtml(href)}">Solicitar una demo</a>`;
 }
 
+function renderLeadParagraph(page: EditorialPage) {
+  if (page.introductionLinks) {
+    return page.introductionLinks.parts
+      .map((part) => (typeof part === "string" ? escapeHtml(part) : link(part[0], part[1])))
+      .join("");
+  }
+  return escapeHtml(page.introduction);
+}
+
 function layout({
   pathname,
   title,
@@ -118,7 +127,7 @@ export function buildEditorialPage(page: EditorialPage) {
       <header class="hero">
         <p class="category">${editorialCategories[page.category]}</p>
         <h1>${escapeHtml(page.heading)}</h1>
-        <p class="lead">${escapeHtml(page.introduction)}</p>
+        <p class="lead">${renderLeadParagraph(page)}</p>
         ${details ? `<div class="hero-actions">${demoCta()}${link(`${OPERATIONS_APP_PUBLIC_ORIGIN}/registro/prueba-gratis`, "Probá gratis 15 días")}</div>` : demoCta(demoHref)}
       </header>${details ? `
       <section><h2>Qué cubre y qué no</h2>${details.coverage.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>` : ""}

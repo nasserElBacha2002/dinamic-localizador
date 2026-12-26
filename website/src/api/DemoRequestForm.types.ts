@@ -11,7 +11,6 @@ export type DemoRequestValues = {
   email: string;
   employeeRange: string;
   phone?: string;
-  serviceLocations?: string;
   selectedPlanId?: string;
   industry?: DemoIndustry;
   attribution?: Record<string, string>;

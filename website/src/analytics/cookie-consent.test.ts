@@ -3,8 +3,9 @@ import { setupDomEnvironment } from "../test/setup-dom";
 setupDomEnvironment();
 
 import assert from "node:assert/strict";
+import postcss from "postcss";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { resetCookieBannerForTests } from "./cookie-consent-banner";
+import { hideCookieBanner, resetCookieBannerForTests, showCookieBanner } from "./cookie-consent-banner";
 import { COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent";
 import { startCookieConsent } from "./cookie-consent-controller";
 import { CONSENT_DEFAULT, CONSENT_DENIED, CONSENT_GRANTED } from "./gtag-consent-state";
@@ -60,6 +61,117 @@ describe("cookie consent avanzado", () => {
     assert.equal(html.includes("send_to"), false);
   });
 
+  it("usa una barra fija, compacta y con safe area en el breakpoint móvil", () => {
+    startCookieConsent();
+
+    const css = document.getElementById("dop-cookie-consent-style")?.textContent;
+    assert.ok(css);
+    const stylesheet = postcss.parse(css);
+    const mobileRules = stylesheet.nodes.find(
+      (node) => node.type === "atrule" && node.name === "media" && node.params === "(max-width: 640px)",
+    );
+    assert.ok(mobileRules?.type === "atrule");
+
+    const styles = stylesheet.nodes.find(
+      (node) => node.type === "rule" && node.selector === "#dop-cookie-banner",
+    );
+    assert.ok(styles?.type === "rule");
+    const basePositions: string[] = [];
+    styles.walkDecls("position", ({ value }) => { basePositions.push(value); });
+    assert.deepEqual(basePositions, ["static"]);
+
+    let fixedRules = 0;
+    stylesheet.walkDecls("position", ({ parent, value }) => {
+      if (value === "fixed") {
+        assert.equal(parent?.type === "rule" && parent.selector, "#dop-cookie-banner");
+        assert.equal(parent?.parent, mobileRules);
+        fixedRules++;
+      }
+    });
+    assert.equal(fixedRules, 1);
+
+    const declarations = new Map<string, string>();
+    mobileRules.walkDecls((declaration) => {
+      if (declaration.parent?.type === "rule") {
+        declarations.set(`${declaration.parent.selector} ${declaration.prop}`, declaration.value);
+      }
+    });
+    assert.equal(declarations.get("#dop-cookie-banner position"), "fixed");
+    assert.equal(declarations.get("#dop-cookie-banner inset"), "auto 0 0");
+    assert.equal(declarations.get("#dop-cookie-banner padding-bottom"), "env(safe-area-inset-bottom)");
+    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__inner padding-block"), "0.5rem");
+    assert.equal(declarations.get("html.dop-cookie-banner-visible scroll-padding-bottom"), "var(--dop-cookie-banner-height)");
+    assert.equal(declarations.get("html.dop-cookie-banner-visible body padding-bottom"), "var(--dop-cookie-banner-height)");
+  });
+
+  it("mide y limpia el espacio del banner al mostrar, redimensionar, ocultar y reabrir", (t) => {
+    const originalObserver = globalThis.ResizeObserver;
+    let observed = 0;
+    let disconnected = 0;
+    let notifyResize: () => void = () => assert.fail("El banner todavía no tiene observador");
+    class TestResizeObserver {
+      constructor(callback: () => void) {
+        notifyResize = callback;
+      }
+
+      observe(target: Element, options: ResizeObserverOptions): void {
+        assert.equal(target.id, "dop-cookie-banner");
+        assert.deepEqual(options, { box: "border-box" });
+        observed++;
+      }
+
+      disconnect(): void {
+        disconnected++;
+      }
+    }
+    globalThis.ResizeObserver = TestResizeObserver as unknown as typeof ResizeObserver;
+    t.after(() => {
+      resetCookieBannerForTests();
+      globalThis.ResizeObserver = originalObserver;
+    });
+
+    let height = 126;
+    const getBounds = HTMLElement.prototype.getBoundingClientRect;
+    t.mock.method(HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+      const bounds = getBounds.call(this);
+      if (this.id === "dop-cookie-banner") {
+        Object.defineProperty(bounds, "height", { value: height });
+      }
+      return bounds;
+    });
+
+    const root = document.documentElement;
+    const spacing = () => root.style.getPropertyValue("--dop-cookie-banner-height");
+    const spacingEnabled = () => root.classList.contains("dop-cookie-banner-visible");
+    showCookieBanner({ focus: false });
+    showCookieBanner({ focus: false });
+    assert.equal(observed, 1);
+    assert.equal(spacingEnabled(), true);
+    assert.equal(spacing(), "126px");
+
+    height = 154;
+    notifyResize();
+    assert.equal(spacing(), "154px");
+
+    hideCookieBanner();
+    assert.equal(disconnected, 1);
+    assert.equal(spacingEnabled(), false);
+    assert.equal(spacing(), "");
+    notifyResize();
+    assert.equal(spacing(), "");
+
+    height = 108;
+    showCookieBanner({ focus: false });
+    assert.equal(observed, 2);
+    assert.equal(spacingEnabled(), true);
+    assert.equal(spacing(), "108px");
+
+    resetCookieBannerForTests();
+    assert.equal(disconnected, 2);
+    assert.equal(spacingEnabled(), false);
+    assert.equal(spacing(), "");
+  });
+
   it("sin elección concede analítica, deniega publicidad y no ejecuta un update", () => {
     installGtagSnippet();
     startCookieConsent();
@@ -91,8 +203,6 @@ describe("cookie consent avanzado", () => {
     );
     assert.equal(actions[0]?.className, actions[1]?.className);
     assert.equal(banner?.querySelector("a")?.getAttribute("href"), "/privacidad/");
-    assert.match(document.getElementById("dop-cookie-consent-style")?.textContent ?? "", /position:\s*static/);
-    assert.doesNotMatch(document.getElementById("dop-cookie-consent-style")?.textContent ?? "", /position:\s*fixed/);
   });
 
   it("con rechazo guardado no concede y el clic en Rechazar niega y borra cookies", () => {

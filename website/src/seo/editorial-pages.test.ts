@@ -182,6 +182,46 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
     assert.equal(article.querySelector('p a[href="/soluciones/gestion-de-ausencias-y-reemplazos/"]')?.textContent, "si falta un técnico, evaluá un reemplazo");
   });
 
+  it("DIN-609: páginas de asistencia enlazan planificación/cobertura y evitan fichaje en title y H1", () => {
+    const attendancePaths = [
+      "/soluciones/control-de-asistencia/",
+      "/soluciones/control-de-asistencia-por-whatsapp/",
+      "/soluciones/validacion-de-asistencia-con-geolocalizacion/",
+      "/soluciones/reportes-de-presentismo/",
+    ] as const;
+    const whatsappPath = attendancePaths[1];
+    for (const path of attendancePaths) {
+      const html = pages.find(([candidate]) => candidate === path)?.[1];
+      assert.ok(html, path);
+      const doc = parse(html);
+      const title = doc.title ?? "";
+      const h1 = doc.querySelector("main h1")?.textContent ?? "";
+      assert.doesNotMatch(title, /fichaje/i, path);
+      assert.doesNotMatch(h1, /fichaje/i, path);
+      assert.doesNotMatch(h1, /^control de asistencia$/i, path);
+      assert.doesNotMatch(h1, /^reportes de presentismo para revisar la asistencia$/i, path);
+      const lead = doc.querySelector("article .lead");
+      assert.ok(lead, path);
+      assert.ok(
+        lead.querySelector('a[href="/soluciones/gestion-de-ausencias-y-reemplazos/"]'),
+        path,
+      );
+      assert.ok(
+        lead.querySelector('a[href="/soluciones/planificacion-de-turnos-y-servicios/"]'),
+        path,
+      );
+    }
+    const whatsapp = parse(pages.find(([path]) => path === whatsappPath)![1]);
+    assert.equal(
+      whatsapp.querySelector("main h1")?.textContent,
+      "Asistencia por WhatsApp conectada con la planificación del servicio",
+    );
+    assert.match(
+      whatsapp.querySelector("article .lead")?.textContent ?? "",
+      /registro de llegada por WhatsApp/i,
+    );
+  });
+
   it("emite el mismo HTML y sitemap en el build", (t) => {
     if (!existsSync(new URL("../../dist/index.html", import.meta.url))) {
       t.skip("Requiere npm run build");

@@ -155,9 +155,19 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
     const selector = `${scope} a[href='${whatsAppUrl}']`;
     const link = container.querySelector(selector);
     assert.ok(link);
-    assert.equal(link.textContent?.trim(), "WhatsApp +54 11 3952-6563");
     assert.equal(link.getAttribute("target"), "_blank");
     assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+    if (origin === "hero") {
+      assert.equal(link.getAttribute("aria-label"), "WhatsApp +54 11 3952-6563");
+      assert.match(link.textContent ?? "", /WhatsApp/);
+      assert.match(link.textContent ?? "", /\+54 11 3952-6563/);
+    } else if (origin === "contact") {
+      assert.equal(link.getAttribute("aria-label"), "Escribir por WhatsApp +54 11 3952-6563");
+      assert.match(link.textContent ?? "", /Escribir por WhatsApp/);
+      assert.match(link.textContent ?? "", /\+54 11 3952-6563/);
+    } else {
+      assert.equal(link.textContent?.trim(), "WhatsApp +54 11 3952-6563");
+    }
     for (let attempt = 0; attempt < 2; attempt++) {
       const beforeClick = events.length;
       click(selector);

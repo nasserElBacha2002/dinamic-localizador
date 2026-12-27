@@ -50,12 +50,16 @@ export function WhatsAppContactLink({
         className={[waClasses.demoFull, className].filter(Boolean).join(" ")}
         aria-label={`${WHATSAPP_DEMO_CTA_LABEL} ${WHATSAPP_CONTACT_PHONE_DISPLAY}`}
       >
-        <WhatsAppIcon className={waClasses.demoIcon} />
-        <span>{WHATSAPP_DEMO_CTA_LABEL}</span>
+        <span className={waClasses.demoFullLead}>
+          <WhatsAppIcon className={waClasses.demoIcon} />
+          <span>{WHATSAPP_DEMO_CTA_LABEL}</span>
+        </span>
         <span className={waClasses.demoSep} aria-hidden="true">
           ·
         </span>
-        <span className={waClasses.heroPhone}>{WHATSAPP_CONTACT_PHONE_DISPLAY}</span>
+        <span className={`${waClasses.demoFullPhone} ${waClasses.heroPhone}`}>
+          {WHATSAPP_CONTACT_PHONE_DISPLAY}
+        </span>
       </a>
     );
   }

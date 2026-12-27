@@ -68,6 +68,7 @@
 
 .demoFull {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
@@ -82,6 +83,19 @@
   font-weight: 600;
   box-sizing: border-box;
   text-decoration: none;
+  max-width: 100%;
+}
+
+.demoFullLead {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  white-space: nowrap;
+}
+
+.demoFullPhone {
+  white-space: nowrap;
 }
 
 .demoFull:hover {
@@ -114,8 +128,25 @@
   }
 
   .demoFull {
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
     font-size: 0.9rem;
-    gap: 0.45rem;
+    gap: 0.35rem 0.45rem;
     padding-inline: 0.75rem;
+  }
+
+  .demoFullLead {
+    gap: 0.45rem;
+  }
+
+  .demoSep {
+    display: none;
+  }
+
+  .demoFullPhone {
+    flex: 0 0 100%;
+    width: 100%;
+    text-align: center;
   }
 }

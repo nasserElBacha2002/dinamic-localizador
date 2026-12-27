@@ -2604,6 +2604,9 @@
 
 .heroLeadShort {
   max-width: 32rem;
+}
+
+.heroCopy .heroLeadShort {
   color: #55616d;
 }
 

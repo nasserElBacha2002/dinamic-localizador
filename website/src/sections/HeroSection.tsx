@@ -9,6 +9,37 @@ import shared from "../styles/landing-shared.module.css";
 import { ProblemChaosRoadmap } from "./problem/ProblemChaosRoadmap";
 import classes from "./sections.module.css";
 
+function HeroTrustCheckIcon() {
+  return (
+    <svg className={classes.heroTrustCheck} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="8" fill="#e8f6ee" />
+      <path
+        d="M4.6 8.2l2.2 2.2 4.6-4.7"
+        fill="none"
+        stroke="#0f7a3a"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function HeroTrustArrowIcon() {
+  return (
+    <svg className={classes.heroTrustArrow} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d="M3 8h9.5M9 4.5L12.5 8 9 11.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function HeroSection() {
   const trialRegistration = usePublicTrialRegistration();
 
@@ -40,29 +71,30 @@ export function HeroSection() {
                 >
                   {HERO_CONTENT.ctaPrimary.label}
                 </a>
+                <WhatsAppContactLink location="hero" variant="heroPill" />
+              </div>
+              <div className={classes.heroTrust}>
                 <a
-                  className={classes.heroTextLink}
+                  className={classes.heroTrustLink}
                   href={HERO_CONTENT.ctaSecondary.href}
                   onClick={() =>
                     trackMarketingEvent("cta_how_it_works_click", { location: "hero" })
                   }
                 >
                   {HERO_CONTENT.ctaSecondary.label}
+                  <HeroTrustArrowIcon />
                 </a>
-                <WhatsAppContactLink location="hero" className={classes.heroTextLink} />
-              </div>
-              <p className={classes.heroSetupFact} data-testid="home-setup-fact">
-                <span className={classes.heroSetupFactPill}>
-                  <span className={classes.heroSetupFactDot} aria-hidden="true" />
+                <span className={classes.heroTrustItem} data-testid="home-setup-fact">
+                  <HeroTrustCheckIcon />
                   {HOME_SETUP_FACT}
-                  <span className={classes.heroSetupFactShine} aria-hidden="true" />
                 </span>
-              </p>
-              {trialRegistration.ready ? (
-                <p className={classes.heroTrial} data-testid="hero-trial-cta">
-                  {HERO_CONTENT.trialNote}
-                </p>
-              ) : null}
+                {trialRegistration.ready ? (
+                  <p className={classes.heroTrustItem} data-testid="hero-trial-cta">
+                    <HeroTrustCheckIcon />
+                    {HERO_CONTENT.trialNote}
+                  </p>
+                ) : null}
+              </div>
             </div>
             <div className={classes.heroChaos}>
               <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />

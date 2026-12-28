@@ -1,4 +1,4 @@
-import { COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent-key";
+import { COOKIE_CONSENT_STORAGE_KEY, LEGACY_COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent-key";
 import { CONSENT_DEFAULT, CONSENT_DENIED, CONSENT_GRANTED } from "./gtag-consent-state";
 
 /** Únicos IDs de medición de Dinamic Operations. No agregar IDs de otros productos. */
@@ -17,14 +17,33 @@ window.gtag = window.gtag || function gtag(){window.dataLayer.push(arguments);};
 window.gtag('consent','default',${JSON.stringify(CONSENT_DEFAULT)});
 window.gtag('set','ads_data_redaction',true);
 window.gtag('set','url_passthrough',true);
-try {
-  const choice = localStorage.getItem(${JSON.stringify(COOKIE_CONSENT_STORAGE_KEY)});
+{
+  let choice = null;
+  try {
+    const storage = localStorage;
+    const canonicalKey = ${JSON.stringify(COOKIE_CONSENT_STORAGE_KEY)};
+    const legacyKey = ${JSON.stringify(LEGACY_COOKIE_CONSENT_STORAGE_KEY)};
+    const canonical = storage.getItem(canonicalKey);
+    if (canonical === 'accepted' || canonical === 'rejected') {
+      choice = canonical;
+      storage.removeItem(legacyKey);
+    } else {
+      const legacy = storage.getItem(legacyKey);
+      if (legacy === 'accepted' || legacy === 'rejected') {
+        choice = legacy;
+        storage.setItem(canonicalKey, legacy);
+        storage.removeItem(legacyKey);
+      }
+    }
+  } catch {
+    // Storage can be blocked or read-only.
+  }
   if (choice === 'accepted') {
     window.gtag('consent','update',${JSON.stringify(CONSENT_GRANTED)});
   } else if (choice === 'rejected') {
     window.gtag('consent','update',${JSON.stringify(CONSENT_DENIED)});
   }
-} catch (e) {}
+}
 window.gtag('js', new Date());
 window.gtag('config',${JSON.stringify(GA4_MEASUREMENT_ID)});
 window.gtag('config',${JSON.stringify(GOOGLE_ADS_ID)});

@@ -1,24 +1,36 @@
-import { COOKIE_CONSENT_STORAGE_KEY, type CookieConsentChoice } from "./cookie-consent-key";
+import { COOKIE_CONSENT_STORAGE_KEY, LEGACY_COOKIE_CONSENT_STORAGE_KEY, type CookieConsentChoice } from "./cookie-consent-key";
 
 export { COOKIE_CONSENT_STORAGE_KEY, type CookieConsentChoice };
 
 const MEASUREMENT_COOKIE_NAME = /^(?:_ga|_ga_.+|_gcl_.+|li_[a-z0-9_]+)$/;
 
 export function readCookieConsent(): CookieConsentChoice | null {
+  let choice: CookieConsentChoice | null = null;
   try {
-    const value = localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
-    if (value === "accepted" || value === "rejected") {
-      return value;
+    const storage = localStorage;
+    const canonical = storage.getItem(COOKIE_CONSENT_STORAGE_KEY);
+    if (canonical === "accepted" || canonical === "rejected") {
+      choice = canonical;
+      storage.removeItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY);
+    } else {
+      const legacy = storage.getItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY);
+      if (legacy === "accepted" || legacy === "rejected") {
+        choice = legacy;
+        storage.setItem(COOKIE_CONSENT_STORAGE_KEY, legacy);
+        storage.removeItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY);
+      }
     }
-    return null;
   } catch {
-    return null;
+    // Si falla la escritura, se conserva la elección leída para esta página.
   }
+  return choice;
 }
 
 export function writeCookieConsent(choice: CookieConsentChoice): void {
   try {
-    localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, choice);
+    const storage = localStorage;
+    storage.setItem(COOKIE_CONSENT_STORAGE_KEY, choice);
+    storage.removeItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY);
   } catch {
     // La elección se aplica a esta página aunque no se pueda guardar.
   }

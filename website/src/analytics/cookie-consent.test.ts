@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import postcss from "postcss";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { hideCookieBanner, resetCookieBannerForTests, showCookieBanner } from "./cookie-consent-banner";
-import { COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent";
+import { COOKIE_CONSENT_STORAGE_KEY, readCookieConsent, writeCookieConsent } from "./cookie-consent";
+import { LEGACY_COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent-key";
 import { startCookieConsent } from "./cookie-consent-controller";
 import { CONSENT_DEFAULT, CONSENT_DENIED, CONSENT_GRANTED } from "./gtag-consent-state";
 import { installGtagSnippet, resetGtagSnippetForTests } from "./gtag-snippet-dom";
@@ -60,6 +61,71 @@ describe("cookie consent avanzado", () => {
     assert.equal(html.includes("generate_lead"), false);
     assert.equal(html.includes("send_to"), false);
   });
+
+  for (const [canonical, legacy, choice, savedCanonical, savedLegacy] of [
+      [null, null, null, null, null],
+      ["accepted", null, "accepted", "accepted", null],
+      ["rejected", null, "rejected", "rejected", null],
+      [null, "accepted", "accepted", "accepted", null],
+      [null, "rejected", "rejected", "rejected", null],
+      ["accepted", "rejected", "accepted", "accepted", null],
+      ["rejected", "accepted", "rejected", "rejected", null],
+      ["rejected", "invalid", "rejected", "rejected", null],
+      ["invalid", "rejected", "rejected", "rejected", null],
+      ["invalid", "invalid", null, "invalid", "invalid"],
+  ] as const) {
+    for (const entryPoint of ["read", "head"] as const) {
+      it(`migra desde ${entryPoint}: canónica=${canonical}, legacy=${legacy}`, () => {
+        if (canonical !== null) localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, canonical);
+        if (legacy !== null) localStorage.setItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY, legacy);
+        window.history.replaceState(null, "", "/?gclid=TEST_MIGRATION");
+
+        if (entryPoint === "read") assert.equal(readCookieConsent(), choice);
+        for (let load = 0; load < 2; load++) {
+          resetGtagSnippetForTests();
+          installGtagSnippet();
+          const sequence = consentAndConfig();
+          const configAt = sequence.findIndex((command) => command[0] === "config");
+          assert.ok(configAt >= 3);
+          assert.deepEqual(sequence[0], ["consent", "default", CONSENT_DEFAULT]);
+          assert.deepEqual(sequence.filter((command) => command[1] === "update"), choice === null
+            ? []
+            : [["consent", "update", choice === "accepted" ? CONSENT_GRANTED : CONSENT_DENIED]]);
+          assert.equal(sequence.slice(configAt).some((command) => command[1] === "update"), false);
+          assert.equal(readCookieConsent(), choice);
+          assert.equal(localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY), savedCanonical);
+          assert.equal(localStorage.getItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY), savedLegacy);
+          if (choice !== null) startCookieConsent();
+          assert.equal(commands().some((command) => command[1] === "page_view"), false);
+        }
+      });
+    }
+  }
+
+  it("guarda una elección explícita y elimina la clave legacy", () => {
+    localStorage.setItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY, "accepted");
+    writeCookieConsent("rejected");
+    assert.equal(localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY), "rejected");
+    assert.equal(localStorage.getItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY), null);
+  });
+
+  for (const method of ["getItem", "setItem", "removeItem"] as const) {
+    it(`tolera una excepción de localStorage.${method}`, (t) => {
+      localStorage.setItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY, "rejected");
+      t.mock.method(localStorage, method, () => { throw new Error("Storage unavailable"); });
+
+      installGtagSnippet();
+      assert.equal(readCookieConsent(), method === "getItem" ? null : "rejected");
+      assert.doesNotThrow(() => writeCookieConsent("accepted"));
+      assert.deepEqual(commands()[0], ["consent", "default", CONSENT_DEFAULT]);
+      assert.equal(commands().filter((command) => command[0] === "config").length, 2);
+      assert.equal(commands().some((command) => command[1] === "page_view"), false);
+      if (method === "setItem") {
+        assert.equal(localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY), null);
+        assert.equal(localStorage.getItem(LEGACY_COOKIE_CONSENT_STORAGE_KEY), "rejected");
+      }
+    });
+  }
 
   it("usa una barra fija, compacta y con safe area en el breakpoint móvil", () => {
     startCookieConsent();

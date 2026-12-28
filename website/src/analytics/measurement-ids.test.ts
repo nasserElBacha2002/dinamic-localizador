@@ -3,7 +3,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LINKEDIN_DEMO_REQUEST_CONVERSION_ID, LINKEDIN_INSIGHT_PARTNER_ID } from "./linkedin-insight-ids";
+import {
+  LINKEDIN_DEMO_REQUEST_CONVERSION_ID,
+  LINKEDIN_INSIGHT_PARTNER_ID,
+  LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID,
+} from "./linkedin-insight-ids";
 import { GA4_MEASUREMENT_ID, GOOGLE_ADS_ID } from "./gtag-snippet";
 
 const GTAG_MARKER = "googletagmanager.com/gtag/js?id=";
@@ -12,6 +16,7 @@ const repoRoot = join(websiteRoot, "..");
 const FORBIDDEN = ["AW-18573101081", "GTM-N7NS8Z47"];
 const ALLOWED = [GA4_MEASUREMENT_ID, GOOGLE_ADS_ID];
 const LINKEDIN_IDS_FILE = "website/src/analytics/linkedin-insight-ids.ts";
+const LINKEDIN_IDS = [LINKEDIN_INSIGHT_PARTNER_ID, String(LINKEDIN_DEMO_REQUEST_CONVERSION_ID), String(LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID)];
 const ALLOWED_ID_FILES = ["website/src/analytics/gtag-snippet.ts", LINKEDIN_IDS_FILE];
 
 function filesUnder(root: string): string[] {
@@ -53,13 +58,17 @@ function sourceFiles(): string[] {
 }
 
 describe("measurement ids", () => {
+  it("conserva los dos IDs de conversión de demo de LinkedIn", () => {
+    assert.equal(LINKEDIN_DEMO_REQUEST_CONVERSION_ID, 33385601);
+    assert.equal(LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID, 33754753);
+  });
+
   it("deja los IDs de Dinamic Operations solo en los módulos de medición y no usa IDs ajenos", () => {
     const hits = new Map<string, string[]>();
     const trackedIds = [
       ...FORBIDDEN,
       ...ALLOWED,
-      LINKEDIN_INSIGHT_PARTNER_ID,
-      String(LINKEDIN_DEMO_REQUEST_CONVERSION_ID),
+      ...LINKEDIN_IDS,
     ];
     for (const file of sourceFiles()) {
       const text = readFileSync(file, "utf8");
@@ -72,7 +81,7 @@ describe("measurement ids", () => {
     assert.deepEqual(hits.get("website/src/analytics/gtag-snippet.ts")?.slice().sort(), ALLOWED.slice().sort());
     assert.deepEqual(
       hits.get(LINKEDIN_IDS_FILE)?.slice().sort(),
-      [LINKEDIN_INSIGHT_PARTNER_ID, String(LINKEDIN_DEMO_REQUEST_CONVERSION_ID)].sort(),
+      LINKEDIN_IDS.slice().sort(),
     );
   });
 

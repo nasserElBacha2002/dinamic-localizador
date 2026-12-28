@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { COOKIE_CONSENT_STORAGE_KEY } from "../analytics/cookie-consent";
 import { installGtagSnippet, resetGtagSnippetForTests } from "../analytics/gtag-snippet-dom";
-import { LINKEDIN_DEMO_REQUEST_CONVERSION_ID } from "../analytics/linkedin-insight-ids";
+import {
+  LINKEDIN_DEMO_REQUEST_CONVERSION_ID,
+  LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID,
+} from "../analytics/linkedin-insight-ids";
 import { resetLinkedInInsightForTests } from "../analytics/linkedin-insight";
 import { resetMarketingEventsForTests, trackMarketingEvent } from "../analytics/marketing-events";
 import { isMeasurableDemoSuccess } from "./demo-request-measurement";
@@ -52,12 +55,17 @@ describe("demo request measurement flow", () => {
     const apiResult = { delivered: true, outcome: "delivered" as const };
     if (isMeasurableDemoSuccess(apiResult)) {
       trackMarketingEvent("demo_form_submitted", { employee_range: "1-25" });
-      trackMarketingEvent("demo_form_submitted", { employee_range: "1-25" });
     }
 
     assert.equal(demoRequestEvents().length, 1);
-    assert.equal(linkedInTrackCalls.length, 1);
-    assert.deepEqual(linkedInTrackCalls[0], ["track", { conversion_id: LINKEDIN_DEMO_REQUEST_CONVERSION_ID }]);
+    assert.deepEqual(linkedInTrackCalls, [
+      ["track", { conversion_id: LINKEDIN_DEMO_REQUEST_CONVERSION_ID }],
+      ["track", { conversion_id: LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID }],
+    ]);
+
+    trackMarketingEvent("demo_form_submitted", { employee_range: "1-25" });
+    assert.equal(demoRequestEvents().length, 1);
+    assert.equal(linkedInTrackCalls.length, 2);
   });
 
   it("no dispara demo_request cuando el backend rechaza spam", () => {

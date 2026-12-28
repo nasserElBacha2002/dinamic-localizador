@@ -3,6 +3,7 @@ import {
   LINKEDIN_DEMO_REQUEST_CONVERSION_ID,
   LINKEDIN_INSIGHT_PARTNER_ID,
   LINKEDIN_INSIGHT_SCRIPT_SRC,
+  LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID,
 } from "./linkedin-insight-ids";
 
 const SCRIPT_SELECTOR = 'script[data-dop-linkedin-insight="1"]';
@@ -60,12 +61,13 @@ export function removeLinkedInInsightTag(): void {
   delete window._linkedin_data_partner_ids;
 }
 
-/** Un solo evento de conversión demo; requiere consentimiento y lintrk disponible. */
+/** Registra una conversión por cuenta para la demo, con consentimiento y lintrk disponible. */
 export function trackLinkedInDemoRequestConversion(): void {
   if (!hasMarketingMeasurementConsent() || typeof window.lintrk !== "function") {
     return;
   }
   window.lintrk("track", { conversion_id: LINKEDIN_DEMO_REQUEST_CONVERSION_ID });
+  window.lintrk("track", { conversion_id: LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID });
 }
 
 export function resetLinkedInInsightForTests(): void {

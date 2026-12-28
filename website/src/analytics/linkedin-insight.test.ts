@@ -7,7 +7,11 @@ import { beforeEach, describe, it } from "node:test";
 import { COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent";
 import { startCookieConsent } from "./cookie-consent-controller";
 import { resetCookieBannerForTests } from "./cookie-consent-banner";
-import { LINKEDIN_DEMO_REQUEST_CONVERSION_ID, LINKEDIN_INSIGHT_SCRIPT_SRC } from "./linkedin-insight-ids";
+import {
+  LINKEDIN_DEMO_REQUEST_CONVERSION_ID,
+  LINKEDIN_INSIGHT_SCRIPT_SRC,
+  LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID,
+} from "./linkedin-insight-ids";
 import {
   loadLinkedInInsightTag,
   resetLinkedInInsightForTests,
@@ -83,8 +87,22 @@ describe("LinkedIn Insight Tag", () => {
     trackLinkedInDemoRequestConversion();
     assert.equal(calls.length, 0);
 
+    localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, "rejected");
+    trackLinkedInDemoRequestConversion();
+    assert.equal(calls.length, 0);
+
     localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, "accepted");
     trackLinkedInDemoRequestConversion();
-    assert.deepEqual(calls, [["track", { conversion_id: LINKEDIN_DEMO_REQUEST_CONVERSION_ID }]]);
+    assert.deepEqual(calls, [
+      ["track", { conversion_id: LINKEDIN_DEMO_REQUEST_CONVERSION_ID }],
+      ["track", { conversion_id: LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID }],
+    ]);
+
+    delete window.lintrk;
+    trackLinkedInDemoRequestConversion();
+    assert.deepEqual(calls, [
+      ["track", { conversion_id: LINKEDIN_DEMO_REQUEST_CONVERSION_ID }],
+      ["track", { conversion_id: LINKEDIN_PAID_DEMO_REQUEST_CONVERSION_ID }],
+    ]);
   });
 });

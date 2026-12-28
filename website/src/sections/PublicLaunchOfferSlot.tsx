@@ -9,6 +9,9 @@ export function PublicLaunchOfferSlot({ ctaLocation }: { ctaLocation: "launch_ca
   const promotion = launchPromotion.ready ? launchPromotion.data?.promotion : null;
   if (!promotion) return null;
 
+  const promotionCurrencyDisplay =
+    promotion.referenceCurrency.trim().toUpperCase() === "ARS" ? "symbol" : "code";
+
   return (
     <div className={classes.campaignOffer}>
       <p className={classes.launchOfferEyebrow}>{promotion.displayName}</p>
@@ -20,7 +23,12 @@ export function PublicLaunchOfferSlot({ ctaLocation }: { ctaLocation: "launch_ca
       <p className={classes.launchOfferPrice}>
         Referencia{" "}
         <strong>
-          {formatPublicAmount(promotion.referenceMonthlyAmount, promotion.referenceCurrency, "code")}/mes
+          {formatPublicAmount(
+            promotion.referenceMonthlyAmount,
+            promotion.referenceCurrency,
+            promotionCurrencyDisplay,
+          )}
+          /mes
         </strong>
         . {promotion.settlementNote}
       </p>

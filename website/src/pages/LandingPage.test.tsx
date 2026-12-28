@@ -857,6 +857,64 @@ describe("LandingPage", () => {
   });
 });
 
+describe("promoción ARS en catálogo y oferta pública", () => {
+  it("muestra $ 500.000/mes y copy bancaria ARS sin mencionar FX", async (t) => {
+    const env = globalThis as { __VITE_API_URL__?: string };
+    env.__VITE_API_URL__ = "https://api.test.local/api";
+    t.after(() => {
+      delete env.__VITE_API_URL__;
+    });
+    const plan = {
+      planId: "launch",
+      planCode: "LANZAMIENTO",
+      planKind: "STANDARD",
+      displayName: "Plan Lanzamiento",
+      marketingFeatures: ["Soporte incluido"],
+      tiers: [{
+        tierId: "tier",
+        seatMin: 1,
+        seatMax: null,
+        priceOptions: [{ priceId: "price", billingPeriod: "MONTHLY", amount: "500000", currency: "ARS" }],
+      }],
+    };
+    const promotion = {
+      billingPlanId: plan.planId,
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+      displayName: "Lanzamiento Argentina 2027",
+      referenceMonthlyAmount: "500000",
+      referenceCurrency: "ARS",
+      settlementNote: "Pago de un importe fijo en pesos argentinos por transferencia bancaria.",
+      registrationEligible: true,
+      registrationPath: "https://app.dinamicoperations.com/registro/promocion?promotionCode=ARGENTINA_LAUNCH_2027",
+      stages: [
+        { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Mes 1: prueba gratuita sin compromiso." },
+        { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "Meses siguientes (2): bonificación completa." },
+        {
+          stageOrder: 3,
+          stageKind: "PAID_COMMITMENT",
+          periodCount: 12,
+          summary: "12 meses pagos con compromiso; pago en pesos argentinos por transferencia bancaria.",
+        },
+      ],
+    };
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      if (String(input).endsWith("/catalog")) {
+        return Response.json({ data: { plans: [plan] } });
+      }
+      if (String(input).endsWith("/launch-promotion")) {
+        return Response.json({ data: { available: true, promotion } });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const view = renderPage(<LandingPage />);
+    const card = await view.findByTestId("public-plan-card");
+    assert.equal(card.getAttribute("data-promo-active"), "true");
+    assert.match(view.container.textContent ?? "", /\$[\s\u00a0]*500\.?000\s*\/\s*mes/);
+    assert.ok(view.getByText("Pago de un importe fijo en pesos argentinos por transferencia bancaria."));
+    assert.doesNotMatch(view.container.textContent ?? "", /cotización FX|En ARS según la cotización/i);
+  });
+});
+
 describe("promoción integrada en el catálogo público", () => {
   for (const scenario of ["active", "unavailable", "other-plan"] as const) {
     it(`renderiza la tarjeta y CTA correctos con promoción ${scenario}`, async (t) => {

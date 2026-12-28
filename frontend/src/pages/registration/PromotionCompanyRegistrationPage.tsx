@@ -278,7 +278,8 @@ function PromotionOffer({ offer }: { offer: PublicPromotionRegistrationOffer }) 
     .filter((stage) => stage.stageKind === "PAID_COMMITMENT")
     .reduce((total, stage) => total + stage.periodCount, 0);
   const paidCommitment = `${paidMonths} ${paidMonths === 1 ? "mes pago" : "meses pagos"}`;
-  const monthlyPrice = formatPublicAmount(offer.amount, offer.currency, "code");
+  const currencyDisplay = offer.currency.trim().toUpperCase() === "ARS" ? "symbol" : "code";
+  const monthlyPrice = formatPublicAmount(offer.amount, offer.currency, currencyDisplay);
 
   return (
     <Stack className={classes.promotionOffer} gap="sm">
@@ -314,9 +315,7 @@ function PromotionOffer({ offer }: { offer: PublicPromotionRegistrationOffer }) 
             case "PAID_COMMITMENT":
               label = `Después · ${stage.periodCount} ${stage.periodCount === 1 ? "mes pago" : "meses pagos"}`;
               title = `${monthlyPrice}/mes`;
-              detail = offer.currency === "USD"
-                ? "En ARS según la cotización FX vigente. Pago por transferencia bancaria."
-                : promotion.settlementNote;
+              detail = promotion.settlementNote;
               break;
           }
           return (

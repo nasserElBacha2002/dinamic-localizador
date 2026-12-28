@@ -12,7 +12,9 @@ import { companyRegistrationRequestRepository } from "../../repositories/compani
 import { userRepository } from "../../repositories/identity/user.repository";
 import type { SubmitPublicPromotionRegistrationInput } from "../../schemas/public-company-registration-promotion.schema";
 import type { CompanyRegistrationRequest } from "../../types/company-registration-request";
+import { billingCommercialPromotionRepository } from "../../repositories/billing/billing-commercial-promotion.repository";
 import { billingCommercialPromotionService } from "../billing/billing-commercial-promotion.service";
+import { assertPromotionRegistrationOfferMatchesActive } from "../../utils/companies/public-promotion-registration-offer-match";
 import { derivePromotionAdhesionIdempotencyKey } from "../../utils/billing/billing-commercial-promotion-idempotency";
 import { billingSubscriptionService } from "../billing/billing-subscription.service";
 import { publicCommercialPromotionService } from "../billing/public-commercial-promotion.service";
@@ -621,6 +623,25 @@ export const publicCompanyRegistrationPromotionService = {
       if (existingCompany) {
         throw new AppError(409, "PUBLIC_REGISTRATION_COMPANY_EXISTS", GENERIC_ACK_MESSAGE);
       }
+
+      const activePromotion = await billingCommercialPromotionRepository.findById(
+        promotionContext.promotionId,
+        transaction,
+        false,
+      );
+      if (!activePromotion || activePromotion.status !== "ACTIVE" || !activePromotion.publicWebsiteEnabled) {
+        throw new AppError(
+          400,
+          "PUBLIC_PROMOTION_UNAVAILABLE",
+          "La promoción ya no está disponible. Solicitá una nueva adhesión.",
+        );
+      }
+      assertPromotionRegistrationOfferMatchesActive({
+        storedCurrency: locked.currency,
+        storedAgreedAmount: locked.agreedAmount,
+        activeReferenceCurrency: activePromotion.referenceCurrency,
+        activeReferenceMonthlyAmount: activePromotion.referenceMonthlyAmount,
+      });
 
       const actorUserId =
         env.PUBLIC_REGISTRATION_ACTOR_USER_ID ??

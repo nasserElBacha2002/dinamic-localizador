@@ -18,6 +18,7 @@ import { computePublicPromotionRegistrationDigest } from "../../utils/companies/
 import { setupUnitTestEnv } from "../../test-helpers/unit-test-env";
 import type { CompanyRegistrationRequest } from "../../types/company-registration-request";
 import { formatCuitDisplay } from "../../utils/companies/argentina-cuit";
+import { assertPromotionRegistrationOfferMatchesActive } from "../../utils/companies/public-promotion-registration-offer-match";
 
 const buildValidCuitDisplay = (dniSerial: number): string => {
   const multipliers = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2] as const;
@@ -279,6 +280,37 @@ describe("publicCompanyRegistrationPromotionService", () => {
       );
     }
     assert.equal(rotate.mock.calls.length, 1);
+  });
+
+  it("rejects verification when stored currency or amount no longer matches promotion", () => {
+    assert.throws(
+      () =>
+        assertPromotionRegistrationOfferMatchesActive({
+          storedCurrency: "USD",
+          storedAgreedAmount: "300",
+          activeReferenceCurrency: "ARS",
+          activeReferenceMonthlyAmount: "500000",
+        }),
+      (error: unknown) => (error as AppError).code === "PUBLIC_PROMOTION_OFFER_MISMATCH",
+    );
+    assert.throws(
+      () =>
+        assertPromotionRegistrationOfferMatchesActive({
+          storedCurrency: "ARS",
+          storedAgreedAmount: "300",
+          activeReferenceCurrency: "ARS",
+          activeReferenceMonthlyAmount: "500000",
+        }),
+      (error: unknown) => (error as AppError).code === "PUBLIC_PROMOTION_OFFER_MISMATCH",
+    );
+    assert.doesNotThrow(() =>
+      assertPromotionRegistrationOfferMatchesActive({
+        storedCurrency: "ARS",
+        storedAgreedAmount: "500000.000000",
+        activeReferenceCurrency: "ARS",
+        activeReferenceMonthlyAmount: "500000",
+      }),
+    );
   });
 
   it("rejects idempotent submit when CUIT changes with the same key", async () => {

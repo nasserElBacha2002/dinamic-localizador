@@ -90,6 +90,9 @@ export const publicCommercialController = {
       billingPlanPriceId: string;
     };
     const data = await publicCommercialOfferValidator.validatePublicCommercialOfferSelection(body);
+    if (publicCommercialCheckoutConfig.resolvePaymentModality() === "BANK_TRANSFER") {
+      billingFinancialBankTransferConfig.getBankInstructionsForCurrency(data.currency);
+    }
     res.status(200).json({
       data: {
         planDisplayName: data.planDisplayName,

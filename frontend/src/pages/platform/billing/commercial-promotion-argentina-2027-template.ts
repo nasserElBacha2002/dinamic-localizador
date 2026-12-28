@@ -5,9 +5,9 @@ export const ARGENTINA_2027_PROMOTION_TEMPLATE = {
   promotionCode: "ARGENTINA_LAUNCH_2027",
   displayName: "Lanzamiento Argentina 2027",
   description: "Borrador de referencia: 1 mes de prueba, 2 bonificados y 12 pagos.",
-  referenceCurrency: "USD",
-  referenceMonthlyAmount: "300",
-  termsVersion: "AR-2027-v1",
+  referenceCurrency: "ARS",
+  referenceMonthlyAmount: "500000",
+  termsVersion: "AR-2027-v2",
   stages: [
     {
       stageOrder: 1,

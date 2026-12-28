@@ -18,23 +18,40 @@ import { assertPromotionConditionsAcceptable } from "../../utils/billing/billing
 import { parseStoredPromotionSnapshot } from "../../utils/billing/billing-commercial-promotion-snapshot";
 import { buildOperationsRegistrationUrl } from "../../utils/public-operations-registration-url";
 
-const PUBLIC_STAGE_SUMMARY: Record<string, (periodCount: number) => string> = {
-  TRIAL_NO_COMMITMENT: () => "Mes 1: prueba gratuita sin compromiso.",
-  BONIFIED: (n) =>
-    `Meses siguientes (${n}): bonificación completa, con aceptación del compromiso comercial.`,
-  PAID_COMMITMENT: (n) =>
-    `${n} meses pagos con compromiso; liquidación en pesos según cotización FX vigente.`,
+const normalizeReferenceCurrency = (currency: string): string => currency.trim().toUpperCase();
+
+const paidCommitmentStageSummary = (periodCount: number, referenceCurrency: string): string => {
+  const paidLabel = `${periodCount} ${periodCount === 1 ? "mes pago" : "meses pagos"} con compromiso`;
+  if (normalizeReferenceCurrency(referenceCurrency) === "ARS") {
+    return `${paidLabel}; pago en pesos argentinos por transferencia bancaria.`;
+  }
+  return `${paidLabel}; liquidación en pesos según cotización FX vigente.`;
+};
+
+const publicSettlementNote = (referenceCurrency: string): string => {
+  if (normalizeReferenceCurrency(referenceCurrency) === "ARS") {
+    return "Pago de un importe fijo en pesos argentinos por transferencia bancaria.";
+  }
+  return "Precio de referencia en USD; los períodos pagos se liquidan en ARS con el mecanismo FX del producto. Pago por transferencia bancaria.";
 };
 
 const summarizeStages = (
   stages: BillingCommercialPromotionStageInput[],
+  referenceCurrency: string,
 ): PublicCommercialPromotionStageView[] =>
-  stages.map((stage) => ({
-    ...stage,
-    summary:
-      PUBLIC_STAGE_SUMMARY[stage.stageKind]?.(stage.periodCount) ??
-      `Etapa ${stage.stageOrder}`,
-  }));
+  stages.map((stage) => {
+    let summary: string;
+    if (stage.stageKind === "TRIAL_NO_COMMITMENT") {
+      summary = "Mes 1: prueba gratuita sin compromiso.";
+    } else if (stage.stageKind === "BONIFIED") {
+      summary = `Meses siguientes (${stage.periodCount}): bonificación completa, con aceptación del compromiso comercial.`;
+    } else if (stage.stageKind === "PAID_COMMITMENT") {
+      summary = paidCommitmentStageSummary(stage.periodCount, referenceCurrency);
+    } else {
+      summary = `Etapa ${stage.stageOrder}`;
+    }
+    return { ...stage, summary };
+  });
 
 const toPublicView = (input: {
   promotionCode: string;
@@ -74,9 +91,8 @@ const toPublicView = (input: {
     billingPlanId: input.billingPlanId,
     adhesionOpensAt: input.adhesionOpensAt,
     adhesionClosesAt: input.adhesionClosesAt,
-    settlementNote:
-      "Precio de referencia en USD; los períodos pagos se liquidan en ARS con el mecanismo FX del producto. Pago por transferencia bancaria.",
-    stages: summarizeStages(input.stages),
+    settlementNote: publicSettlementNote(input.referenceCurrency),
+    stages: summarizeStages(input.stages, input.referenceCurrency),
     registrationEligible,
     registrationPath: buildOperationsRegistrationUrl({ searchParams: query }),
   };

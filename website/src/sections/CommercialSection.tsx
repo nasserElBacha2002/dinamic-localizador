@@ -452,7 +452,13 @@ function PromotionPlanOffer({
 }: {
   promotion: PublicLaunchPromotion;
 }) {
-  const monthlyPrice = formatPublicAmount(promotion.referenceMonthlyAmount, promotion.referenceCurrency, "code");
+  const promotionCurrencyDisplay =
+    promotion.referenceCurrency.trim().toUpperCase() === "ARS" ? "symbol" : "code";
+  const monthlyPrice = formatPublicAmount(
+    promotion.referenceMonthlyAmount,
+    promotion.referenceCurrency,
+    promotionCurrencyDisplay,
+  );
   const freeMonths = formatFreeMonths(promotion.stages);
   const paidMonths = promotion.stages
     .filter((stage) => stage.stageKind === "PAID_COMMITMENT")
@@ -488,7 +494,13 @@ function PromotionPlanDetails({
   promotion: PublicLaunchPromotion;
   offering: PublicCommercialPlanOffering;
 }) {
-  const monthlyPrice = formatPublicAmount(promotion.referenceMonthlyAmount, promotion.referenceCurrency, "code");
+  const promotionCurrencyDisplay =
+    promotion.referenceCurrency.trim().toUpperCase() === "ARS" ? "symbol" : "code";
+  const monthlyPrice = formatPublicAmount(
+    promotion.referenceMonthlyAmount,
+    promotion.referenceCurrency,
+    promotionCurrencyDisplay,
+  );
   const paidMonths = promotion.stages
     .filter((stage) => stage.stageKind === "PAID_COMMITMENT")
     .reduce((total, stage) => total + stage.periodCount, 0);
@@ -519,9 +531,7 @@ function PromotionPlanDetails({
             case "PAID_COMMITMENT":
               kicker = `Después · ${stage.periodCount} ${stage.periodCount === 1 ? "mes pago" : "meses pagos"}`;
               title = `${monthlyPrice}/mes`;
-              detail = promotion.referenceCurrency === "USD"
-                ? "En ARS según la cotización FX vigente. Pago por transferencia bancaria."
-                : promotion.settlementNote;
+              detail = promotion.settlementNote;
               break;
           }
           return (

@@ -21,6 +21,36 @@ before(async () => {
 afterEach(() => testing.cleanup());
 
 describe("Adhesión promocional", () => {
+  it("formatea precio ARS con símbolo y copy sin FX", async (t) => {
+    const promotionCode = "ARGENTINA_LAUNCH_2027";
+    t.mock.method(apiClient, "get", async () => ({
+      data: {
+        data: {
+          planDisplayName: "Plan Lanzamiento",
+          amount: "500000",
+          currency: "ARS",
+          seatMax: null,
+          promotion: {
+            promotionCode,
+            displayName: "Lanzamiento Argentina 2027",
+            settlementNote: "Pago de un importe fijo en pesos argentinos por transferencia bancaria.",
+            stages: [
+              { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Prueba" },
+              { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "Bonificado" },
+              { stageOrder: 3, stageKind: "PAID_COMMITMENT", periodCount: 12, summary: "12 meses pagos con compromiso" },
+            ],
+          },
+        },
+      },
+    }));
+
+    const view = renderPage(<Page />, { route: `/registro/promocion?promotionCode=${promotionCode}` });
+    await view.findByRole("button", { name: "Continuar solicitud" });
+    assert.ok(view.getByText(/\$[\s\u00a0]*500\.?000\/mes/));
+    assert.ok(view.getByText("Pago de un importe fijo en pesos argentinos por transferencia bancaria."));
+    assert.doesNotMatch(view.container.textContent ?? "", /cotización FX|cotización FX vigente/i);
+  });
+
   for (const seatMax of [100, null, "unavailable"] as const) {
     const available = seatMax !== "unavailable";
     it(`usa la tarjeta centrada con alcance ${seatMax}`, async (t) => {
@@ -39,6 +69,8 @@ describe("Adhesión promocional", () => {
                 promotionCode,
                 displayName: "Lanzamiento Argentina 2027",
                 description: "Borrador de referencia",
+                settlementNote:
+                  "Precio de referencia en USD; los períodos pagos se liquidan en ARS con el mecanismo FX del producto. Pago por transferencia bancaria.",
                 stages: [
                   { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Resumen interno de prueba" },
                   { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "Resumen interno de bonificación" },
@@ -75,7 +107,11 @@ describe("Adhesión promocional", () => {
         assert.ok(view.getByText("Gratis si aceptás el compromiso comercial de 12 meses pagos."));
         assert.ok(view.getByText("Después · 12 meses pagos"));
         assert.ok(view.getByText(/USD\s*300\/mes/));
-        assert.ok(view.getByText("En ARS según la cotización FX vigente. Pago por transferencia bancaria."));
+        assert.ok(
+          view.getByText(
+            "Precio de referencia en USD; los períodos pagos se liquidan en ARS con el mecanismo FX del producto. Pago por transferencia bancaria.",
+          ),
+        );
         assert.ok(view.getByText(seatMax === null ? "Sin límite de colaboradores ni ubicaciones" : "Hasta 100 colaboradores"));
         assert.ok(view.getByText("Todas las funcionalidades y soporte incluidos"));
         assert.ok(view.getByText("En el paso siguiente completás los datos de tu empresa. Antes de confirmar vas a ver y aceptar las condiciones de la promoción."));

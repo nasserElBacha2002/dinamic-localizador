@@ -14,7 +14,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
   completePublicRegistrationAccess,
@@ -43,6 +43,10 @@ import {
   formatPublicPriceKind,
   formatSeatCapacity,
 } from "./public-commercial-labels";
+import {
+  filterPriceOptionsForBankTransfer,
+  resolveSanitizedRegistrationCatalogSelection,
+} from "./public-registration-bank-transfer-prices";
 
 type RegistrationStep = "plan" | "company" | "owner" | "review" | "checkout" | "done";
 
@@ -90,14 +94,52 @@ export function CompanyRegistrationPage() {
   const tierId = searchParams.get("tierId") ?? "";
   const priceId = searchParams.get("priceId") ?? "";
 
-  const hasCatalogSelection = Boolean(planId && tierId && priceId);
+  const checkoutCapabilities = checkoutCapabilitiesQuery.data;
+  const checkoutCapabilitiesReady =
+    checkoutCapabilitiesQuery.isSuccess && Boolean(checkoutCapabilities?.checkoutEnabled);
+  const bankTransferMode =
+    checkoutCapabilitiesReady && checkoutCapabilities?.paymentModality === "BANK_TRANSFER";
+  const checkoutCapabilitiesSettled =
+    checkoutCapabilitiesQuery.isSuccess || checkoutCapabilitiesQuery.isError;
+
+  const catalogSelection = useMemo(() => {
+    const current = { planId, tierId, priceId };
+    if (!catalogQuery.data || !checkoutCapabilitiesSettled || !bankTransferMode) {
+      return current;
+    }
+    return (
+      resolveSanitizedRegistrationCatalogSelection(
+        catalogQuery.data.plans,
+        current,
+        bankTransferMode,
+        checkoutCapabilities?.bankInstructions,
+      ) ?? current
+    );
+  }, [
+    bankTransferMode,
+    catalogQuery.data,
+    checkoutCapabilities?.bankInstructions,
+    checkoutCapabilitiesSettled,
+    planId,
+    priceId,
+    tierId,
+  ]);
+
+  const hasCatalogSelection = Boolean(
+    catalogSelection.planId && catalogSelection.tierId && catalogSelection.priceId,
+  );
 
   const selectedPreview = useMemo(() => {
     if (!catalogQuery.data || !hasCatalogSelection) {
       return null;
     }
-    return findPriceOption(catalogQuery.data.plans, planId, tierId, priceId);
-  }, [catalogQuery.data, hasCatalogSelection, planId, tierId, priceId]);
+    return findPriceOption(
+      catalogQuery.data.plans,
+      catalogSelection.planId,
+      catalogSelection.tierId,
+      catalogSelection.priceId,
+    );
+  }, [catalogQuery.data, catalogSelection, hasCatalogSelection]);
 
   const syncSelection = useCallback(
     (next: { planId: string; tierId: string; priceId: string }) => {
@@ -121,9 +163,9 @@ export function CompanyRegistrationPage() {
     setErrorMessage(null);
     try {
       const offer = await validatePublicCommercialOffer({
-        billingPlanId: planId,
-        billingPlanTierId: tierId,
-        billingPlanPriceId: priceId,
+        billingPlanId: catalogSelection.planId,
+        billingPlanTierId: catalogSelection.tierId,
+        billingPlanPriceId: catalogSelection.priceId,
       });
       setValidatedOffer(offer);
       return offer;
@@ -193,11 +235,6 @@ export function CompanyRegistrationPage() {
     setStep("checkout");
   };
 
-  const checkoutCapabilities = checkoutCapabilitiesQuery.data;
-  const checkoutCapabilitiesReady =
-    checkoutCapabilitiesQuery.isSuccess && Boolean(checkoutCapabilities?.checkoutEnabled);
-  const bankTransferMode =
-    checkoutCapabilitiesReady && checkoutCapabilities?.paymentModality === "BANK_TRANSFER";
   const simulationMode =
     checkoutCapabilitiesReady && checkoutCapabilities?.paymentModality === "SIMULATION";
   const checkoutUnavailable =
@@ -210,6 +247,21 @@ export function CompanyRegistrationPage() {
           (row) => row.currency === validatedOffer.currency.toUpperCase(),
         ) ?? null)
       : null;
+
+  useEffect(() => {
+    if (
+      catalogSelection.planId === planId &&
+      catalogSelection.tierId === tierId &&
+      catalogSelection.priceId === priceId
+    ) {
+      return;
+    }
+    const params = new URLSearchParams(searchParams);
+    params.set("planId", catalogSelection.planId);
+    params.set("tierId", catalogSelection.tierId);
+    params.set("priceId", catalogSelection.priceId);
+    setSearchParams(params, { replace: true });
+  }, [catalogSelection, planId, priceId, searchParams, setSearchParams, tierId]);
 
   const registrationTermsFingerprint = checkoutCapabilities?.registrationTermsFingerprint ?? null;
   const termsAcceptedForCurrentOffer =
@@ -317,6 +369,16 @@ export function CompanyRegistrationPage() {
         </Alert>
       );
     }
+    if (!checkoutCapabilitiesSettled) {
+      return (
+        <Group justify="center" py="xl">
+          <Loader size="sm" />
+          <Text size="sm" c="dimmed">
+            Cargando modalidad de checkout…
+          </Text>
+        </Group>
+      );
+    }
     const plans = (catalogQuery.data?.plans ?? []).filter((plan) => plan.planKind === "STANDARD");
     if (plans.length === 0) {
       return (
@@ -339,15 +401,25 @@ export function CompanyRegistrationPage() {
                   </Text>
                 ) : null}
               </div>
-              {plan.tiers.map((tier) => (
+              {plan.tiers.map((tier) => {
+                const tierPriceOptions = bankTransferMode
+                  ? filterPriceOptionsForBankTransfer(
+                      tier.priceOptions,
+                      checkoutCapabilities?.bankInstructions,
+                    )
+                  : tier.priceOptions;
+                if (tierPriceOptions.length === 0) {
+                  return null;
+                }
+                return (
                 <Stack key={tier.tierId} gap={6}>
                   <Text size="sm" fw={600}>
                     {tier.displayName} · {formatSeatCapacity(tier.seatMin, tier.seatMax)}
                   </Text>
                   <Radio.Group
-                    value={tier.tierId === tierId ? priceId : ""}
+                    value={tier.tierId === catalogSelection.tierId ? catalogSelection.priceId : ""}
                     onChange={(value) => {
-                      const option = tier.priceOptions.find((row) => row.priceId === value);
+                      const option = tierPriceOptions.find((row) => row.priceId === value);
                       if (!option) {
                         return;
                       }
@@ -355,7 +427,7 @@ export function CompanyRegistrationPage() {
                     }}
                   >
                     <Stack gap={6}>
-                      {tier.priceOptions.map((option) => (
+                      {tierPriceOptions.map((option) => (
                         <Radio
                           key={option.priceId}
                           value={option.priceId}
@@ -371,7 +443,8 @@ export function CompanyRegistrationPage() {
                     </Stack>
                   </Radio.Group>
                 </Stack>
-              ))}
+                );
+              })}
             </Stack>
           </Paper>
         ))}
@@ -389,7 +462,7 @@ export function CompanyRegistrationPage() {
   };
 
   const reviewOffer = validatedOffer;
-  const previewPlan = catalogQuery.data?.plans.find((row) => row.planId === planId);
+  const previewPlan = catalogQuery.data?.plans.find((row) => row.planId === catalogSelection.planId);
 
   return (
     <RegistrationLayout>

@@ -439,6 +439,62 @@ describe("LandingPage", () => {
     restoreMatchMedia();
   });
 
+  it("en viewport mobile reduce CTAs demo intermedios y muestra captura fija del tablero en el hero", async (t) => {
+    const env = globalThis as { __VITE_API_URL__?: string };
+    env.__VITE_API_URL__ = "http://api.test.local/api";
+    t.after(() => {
+      delete env.__VITE_API_URL__;
+    });
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith("/trial-registration")) {
+        return Response.json({ data: { enabled: true, available: true } });
+      }
+      if (url.endsWith("/catalog")) {
+        return Response.json({
+          data: {
+            plans: [{
+              planId: "test-custom",
+              planKind: "CUSTOM",
+              displayName: "Plan a medida",
+              marketingFeatures: [],
+              tiers: [],
+            }],
+          },
+        });
+      }
+      return Response.json({ data: {} });
+    });
+
+    const restoreMatchMedia = installMobileMatchMedia();
+    cleanup();
+    try {
+      const { container, getByTestId, queryByTestId, findAllByTestId } = renderPage(<LandingPage />);
+      assert.ok(getByTestId("hero-mobile-dashboard-still"));
+      assert.equal(container.querySelector(".chaosRoadmapHero"), null);
+      assert.equal(queryByTestId("cta-post-video"), null);
+      assert.equal(queryByTestId("cta-post-situations"), null);
+
+      await findAllByTestId("public-plan-card");
+
+      const demoNavLinks = [
+        ...container.querySelectorAll('main a[href="#solicitar-demo"], footer a[href="#solicitar-demo"]'),
+      ].filter((link) => link.textContent?.trim() === "Solicitá una demo");
+      assert.equal(demoNavLinks.length, 3, "hero, plan personalizado y footer (header aparte, p. ej. menú móvil)");
+      assert.ok(
+        demoNavLinks.some((link) => link.closest("section[aria-labelledby='hero-title']")),
+      );
+      assert.ok(demoNavLinks.some((link) => link.closest("[data-plan-kind='CUSTOM']")));
+      assert.ok(demoNavLinks.some((link) => link.closest("footer")));
+
+      const submit = container.querySelector('form#solicitar-demo-form button[type="submit"]');
+      assert.ok(submit);
+      assert.equal(submit.textContent?.trim(), "Solicitá una demo");
+    } finally {
+      restoreMatchMedia();
+    }
+  });
+
   it("en viewport mobile muestra carrusel del resumen de operación", () => {
     const restoreMatchMedia = installMobileMatchMedia();
     cleanup();

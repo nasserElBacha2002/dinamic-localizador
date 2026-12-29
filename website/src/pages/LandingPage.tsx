@@ -42,10 +42,10 @@ export function LandingPage() {
       {promotion && promotedPlan ? <PromotionBar promotion={promotion} planName={promotedPlan.displayName} /> : null}
       <main>
         <HeroSection />
-        <VideoSection />
+        <VideoSection hideDemoCtaOnMobile />
         <WhatsAppSection />
         <CommercialSection catalogQuery={catalogQuery} promotion={promotion} />
-        <SituationsCarousel />
+        <SituationsCarousel hideDemoCtaOnMobile />
         <DemoSection />
       </main>
       <MarketingFooter />

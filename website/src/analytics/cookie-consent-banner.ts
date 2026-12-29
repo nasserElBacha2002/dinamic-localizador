@@ -6,6 +6,11 @@ const MOBILE_QUERY = "(max-width: 640px)";
 const BANNER_HEIGHT = "--dop-cookie-banner-height";
 const BANNER_VISIBLE = "dop-cookie-banner-visible";
 
+const BANNER_COPY_DESKTOP =
+  "Usamos Google Analytics por defecto para medir el sitio, con cookies de analítica. Las cookies de Google Ads y el Insight Tag de LinkedIn se habilitan si aceptás. Podés desactivar también las cookies de analítica eligiendo Rechazar. Más info en la ";
+const BANNER_COPY_MOBILE =
+  "Analytics por defecto; Ads y LinkedIn si aceptás. Rechazar desactiva analítica. ";
+
 const BANNER_CSS = `
 #dop-cookie-banner {
   position: static;
@@ -34,6 +39,9 @@ const BANNER_CSS = `
 #dop-cookie-banner p {
   margin: 0;
   max-width: 46rem;
+}
+#dop-cookie-banner .dop-consent__copy--mobile {
+  display: none;
 }
 #dop-cookie-banner a {
   color: #9b3800;
@@ -95,17 +103,43 @@ const BANNER_CSS = `
     font-size: 0.8125rem;
     line-height: 1.35;
   }
+  #dop-cookie-banner .dop-consent__copy--desktop {
+    display: none;
+  }
+  #dop-cookie-banner .dop-consent__copy--mobile {
+    display: block;
+    max-width: none;
+  }
   #dop-cookie-banner .dop-consent__inner {
-    padding-block: 0.5rem;
+    flex-wrap: nowrap;
+    align-items: center;
+    padding-block: 0.375rem;
     gap: 0.375rem;
   }
+  #dop-cookie-banner .dop-consent__copy--mobile {
+    font-size: 0.6875rem;
+    line-height: 1.2;
+  }
+  #dop-cookie-banner .dop-consent__actions {
+    width: auto;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 0.125rem;
+  }
   #dop-cookie-banner .dop-consent__action {
-    min-width: 0;
-    padding: 0.375rem 0.5rem;
-    font-size: inherit;
+    flex: 0 0 auto;
+    min-width: 4.75rem;
+    min-height: 0;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.6875rem;
+    line-height: 1.15;
   }
 }
 `;
+
+export { BANNER_COPY_DESKTOP, BANNER_COPY_MOBILE };
 
 let onChoice: ((choice: CookieConsentChoice) => void) | null = null;
 let preferencesBound = false;
@@ -132,22 +166,25 @@ function createBanner(): HTMLElement {
   const inner = document.createElement("div");
   inner.className = "dop-consent__inner";
 
-  const copy = document.createElement("p");
-  copy.append(
-    document.createTextNode(
-      "Usamos Google Analytics por defecto para medir el sitio, con cookies de analítica. Las cookies de Google Ads y el Insight Tag de LinkedIn se habilitan si aceptás. Podés desactivar también las cookies de analítica eligiendo Rechazar. Más info en la ",
-    ),
-  );
-  const link = document.createElement("a");
-  link.href = "/privacidad/";
-  link.textContent = "Política de privacidad";
-  copy.append(link, document.createTextNode("."));
+  const privacyLink = document.createElement("a");
+  privacyLink.href = "/privacidad/";
+  privacyLink.textContent = "Política de privacidad";
+
+  const copyDesktop = document.createElement("p");
+  copyDesktop.className = "dop-consent__copy dop-consent__copy--desktop";
+  copyDesktop.append(document.createTextNode(BANNER_COPY_DESKTOP), privacyLink.cloneNode(true), document.createTextNode("."));
+
+  const copyMobile = document.createElement("p");
+  copyMobile.className = "dop-consent__copy dop-consent__copy--mobile";
+  const mobilePrivacy = privacyLink.cloneNode(true) as HTMLAnchorElement;
+  mobilePrivacy.textContent = "Privacidad";
+  copyMobile.append(document.createTextNode(BANNER_COPY_MOBILE), mobilePrivacy, document.createTextNode("."));
 
   const actions = document.createElement("div");
   actions.className = "dop-consent__actions";
   actions.append(createChoiceButton("Aceptar", "accepted"), createChoiceButton("Rechazar", "rejected"));
 
-  inner.append(copy, actions);
+  inner.append(copyDesktop, copyMobile, actions);
   banner.append(inner);
   document.body.insertBefore(banner, document.body.firstChild);
   return banner;

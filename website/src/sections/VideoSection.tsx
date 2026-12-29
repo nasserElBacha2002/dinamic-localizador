@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RevealOnView } from "../components/RevealOnView";
 import { SectionCtaBand } from "../components/SectionCtaBand";
+import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
 import { DEMO_CTA_LABEL, PRODUCT_VIDEO } from "../content/landing-content";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import shared from "../styles/landing-shared.module.css";
 import classes from "./sections.module.css";
 
@@ -19,7 +21,14 @@ function attachVideoSource(video: HTMLVideoElement): void {
   video.src = mobile || dataSaverEnabled() ? PRODUCT_VIDEO.mobileSrc : PRODUCT_VIDEO.desktopSrc;
 }
 
-export function VideoSection() {
+type VideoSectionProps = {
+  /** Oculta la banda con CTA demo en viewport móvil (home DIN-749). */
+  hideDemoCtaOnMobile?: boolean;
+};
+
+export function VideoSection({ hideDemoCtaOnMobile = false }: VideoSectionProps) {
+  const isMobile = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
+  const showDemoCtaBand = !hideDemoCtaOnMobile || !isMobile;
   const frameRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [hasPlayed, setHasPlayed] = useState(false);
@@ -118,23 +127,25 @@ export function VideoSection() {
             </button>
           ) : null}
         </div>
-        <SectionCtaBand
-          testId="cta-post-video"
-          tone="dark"
-          title="¿Querés verlo aplicado a tu operación?"
-          description="Conocé las herramientas de Dinamic Operations para gestionar tus servicios, equipos y ubicaciones."
-          primary={{
-            label: DEMO_CTA_LABEL,
-            href: "#solicitar-demo",
-            trackLocation: "post_video",
-          }}
-          secondary={{
-            label: "Ver situaciones reales",
-            href: "#situaciones",
-            trackLocation: "post_video",
-            trackEvent: "how_it_works",
-          }}
-        />
+        {showDemoCtaBand ? (
+          <SectionCtaBand
+            testId="cta-post-video"
+            tone="dark"
+            title="¿Querés verlo aplicado a tu operación?"
+            description="Conocé las herramientas de Dinamic Operations para gestionar tus servicios, equipos y ubicaciones."
+            primary={{
+              label: DEMO_CTA_LABEL,
+              href: "#solicitar-demo",
+              trackLocation: "post_video",
+            }}
+            secondary={{
+              label: "Ver situaciones reales",
+              href: "#situaciones",
+              trackLocation: "post_video",
+              trackEvent: "how_it_works",
+            }}
+          />
+        ) : null}
       </div>
     </RevealOnView>
   );

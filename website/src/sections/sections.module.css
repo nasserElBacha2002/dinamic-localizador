@@ -204,6 +204,24 @@
   overflow: hidden;
 }
 
+.heroDashboardStill {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border-radius: var(--m-radius-lg);
+  border: 1px solid rgba(15, 30, 43, 0.1);
+  background: #f3f6f9;
+  box-shadow: 0 16px 36px rgba(15, 30, 43, 0.08);
+  overflow: hidden;
+}
+
+.heroDashboardStill img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 780 / 434;
+}
+
 .chaosRoadmapHero {
   margin-top: 0;
 }

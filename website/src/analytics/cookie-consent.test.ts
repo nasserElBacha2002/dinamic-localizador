@@ -5,7 +5,13 @@ setupDomEnvironment();
 import assert from "node:assert/strict";
 import postcss from "postcss";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { hideCookieBanner, resetCookieBannerForTests, showCookieBanner } from "./cookie-consent-banner";
+import {
+  BANNER_COPY_DESKTOP,
+  BANNER_COPY_MOBILE,
+  hideCookieBanner,
+  resetCookieBannerForTests,
+  showCookieBanner,
+} from "./cookie-consent-banner";
 import { COOKIE_CONSENT_STORAGE_KEY, readCookieConsent, writeCookieConsent } from "./cookie-consent";
 import { LEGACY_COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent-key";
 import { startCookieConsent } from "./cookie-consent-controller";
@@ -165,7 +171,8 @@ describe("cookie consent avanzado", () => {
     assert.equal(declarations.get("#dop-cookie-banner position"), "fixed");
     assert.equal(declarations.get("#dop-cookie-banner inset"), "auto 0 0");
     assert.equal(declarations.get("#dop-cookie-banner padding-bottom"), "env(safe-area-inset-bottom)");
-    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__inner padding-block"), "0.5rem");
+    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__inner padding-block"), "0.375rem");
+    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__actions width"), "auto");
     assert.equal(declarations.get("html.dop-cookie-banner-visible scroll-padding-bottom"), "var(--dop-cookie-banner-height)");
     assert.equal(declarations.get("html.dop-cookie-banner-visible body padding-bottom"), "var(--dop-cookie-banner-height)");
   });
@@ -258,9 +265,17 @@ describe("cookie consent avanzado", () => {
 
     const banner = document.getElementById("dop-cookie-banner");
     assert.equal(banner?.hidden, false);
+    const desktopCopy = banner?.querySelector(".dop-consent__copy--desktop");
     assert.match(
-      banner?.textContent ?? "",
-      /Usamos Google Analytics por defecto para medir el sitio, con cookies de analítica\. Las cookies de Google Ads y el Insight Tag de LinkedIn se habilitan si aceptás\. Podés desactivar también las cookies de analítica eligiendo Rechazar\. Más info en la Política de privacidad\./,
+      desktopCopy?.textContent ?? "",
+      new RegExp(
+        `${BANNER_COPY_DESKTOP.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}Política de privacidad\\.`,
+      ),
+    );
+    const mobileCopy = banner?.querySelector(".dop-consent__copy--mobile");
+    assert.match(
+      mobileCopy?.textContent ?? "",
+      new RegExp(`${BANNER_COPY_MOBILE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}Privacidad\\.`),
     );
     const actions = [...(banner?.querySelectorAll("button") ?? [])];
     assert.deepEqual(

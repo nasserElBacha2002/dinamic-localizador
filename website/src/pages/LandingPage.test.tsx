@@ -403,7 +403,7 @@ describe("LandingPage", () => {
     const section = getByTestId("operations-summary-section");
     assert.ok(getByRole("heading", { name: /Toda la operación, en una sola vista/i }));
     assert.match(section.textContent ?? "", /exportá horas y ausencias para liquidar sueldos/i);
-    assert.match(section.textContent ?? "", /sin instalar otra app/i);
+    assert.match(section.textContent ?? "", /fichaje por WhatsApp sin otra app/i);
     assert.match(section.textContent ?? "", /Servicios hoy/i);
     assert.match(section.textContent ?? "", /Cobertura/i);
     assert.match(section.textContent ?? "", /Presentismo/i);

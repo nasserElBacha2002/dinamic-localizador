@@ -11,7 +11,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "NODE_ENV=test NODE_OPTIONS='--max-old-space-size=2048' node ./scripts/run-tests.mjs",
+    "test": "NODE_ENV=test NODE_OPTIONS='--max-old-space-size=4096' node ./scripts/run-tests.mjs",
     "test:din506-gate": "DIN506_GATE=1 npm run test",
     "validate:din506-clean-build": "node scripts/din-506-clean-build-validation.mjs",
     "validate:din506-http": "node scripts/din-506-http-probe.mjs"

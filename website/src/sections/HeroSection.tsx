@@ -106,9 +106,9 @@ export function HeroSection({
                   <HeroTrustCheckIcon />
                   {HOME_SETUP_FACT}
                 </span>
-                <p className={classes.heroOfferLine} data-testid="hero-offer-lines">
+                <span className={classes.heroTrustOffer} data-testid="hero-offer-lines">
                   {DEMO_OFFER_ONE_LINER} {formatTrialOfferOneLiner(trialDays)}
-                </p>
+                </span>
               </div>
             </div>
             <div className={classes.heroChaos}>

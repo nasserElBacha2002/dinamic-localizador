@@ -171,14 +171,8 @@ describe("DIN-698 home clarity y copy unificado", () => {
     assert.match(pill!.textContent ?? "", /Plan Lanzamiento/i);
     assert.ok(pill!.querySelector("span strong"));
 
-    const trialLine = container.querySelector("[data-testid='commercial-trial-offer-line']");
     const includes = container.querySelector("[data-testid='commercial-trial-includes']");
-    assert.ok(trialLine && includes);
-    assert.ok(
-      trialLine!.compareDocumentPosition(includes!) & Node.DOCUMENT_POSITION_FOLLOWING,
-      "línea de prueba antes del bloque Incluye",
-    );
-    assert.ok(trialLine!.textContent?.includes(formatTrialOfferOneLiner(CATALOG_TRIAL_DAYS)));
+    assert.ok(includes);
 
     const limits: PublicCommercialTrialLimits = {
       durationDays: CATALOG_TRIAL_DAYS,

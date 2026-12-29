@@ -5,7 +5,7 @@ import { DEMO_CTA_LABEL, COMMERCIAL_SECTION } from "../content/landing-content";
 import { buildOperationsRegistrationUrl, buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import type { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
-import { formatTrialOfferOneLiner, trialIncludeLines } from "../content/trial-includes";
+import { trialIncludeLines } from "../content/trial-includes";
 import { rememberSelectedCommercialPlan } from "../content/selected-commercial-plan";
 import { useInView } from "../hooks/useInView";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
@@ -232,11 +232,6 @@ function TrialOfferBody({
 
   return (
     <>
-      {limits ? (
-        <p className={classes.commercialTrialOneLiner} data-testid="commercial-trial-offer-line">
-          {formatTrialOfferOneLiner(limits.durationDays)}
-        </p>
-      ) : null}
       {limits && includeLines.length > 0 ? (
         <div className={classes.commercialPlanIncludes} data-testid="commercial-trial-includes">
           <p className={classes.commercialPlanIncludesTitle}>Incluye</p>

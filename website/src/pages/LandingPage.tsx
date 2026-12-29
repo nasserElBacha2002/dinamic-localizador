@@ -5,6 +5,7 @@ import { useLandingDocumentMeta } from "../hooks/useLandingDocumentMeta";
 import { CommercialSection } from "../sections/CommercialSection";
 import { DemoSection } from "../sections/DemoSection";
 import { HeroSection } from "../sections/HeroSection";
+import { PromotionBar } from "../sections/PromotionBar";
 import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { usePublicLaunchPromotion } from "../hooks/usePublicLaunchPromotion";
 import { SituationsCarousel } from "../sections/SituationsCarousel";
@@ -40,13 +41,9 @@ export function LandingPage() {
   return (
     <div className="marketing-root">
       <MarketingHeader />
+      {promotion && promotedPlan ? <PromotionBar promotion={promotion} planName={promotedPlan.displayName} /> : null}
       <main>
-        <HeroSection
-          catalogQuery={catalogQuery}
-          launchPromotion={promotion && promotedPlan
-            ? { promotion, planName: promotedPlan.displayName }
-            : null}
-        />
+        <HeroSection catalogQuery={catalogQuery} />
         <VideoSection hideDemoCtaOnMobile={suppressMobileVideoDemoCta} />
         <WhatsAppSection />
         <CommercialSection catalogQuery={catalogQuery} promotion={promotion} />

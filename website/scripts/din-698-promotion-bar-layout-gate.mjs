@@ -1,6 +1,6 @@
 /**
- * Gate DIN-698: pill sin overflow horizontal y banner cookies visible (320×568).
- * Uso: npm run build && node scripts/din-698-pill-layout-gate.mjs
+ * Gate DIN-698: barra promo sin overflow horizontal y banner cookies visible (320×568).
+ * Uso: npm run build && node scripts/din-698-promotion-bar-layout-gate.mjs
  */
 import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const websiteRoot = path.resolve(__dirname, "..");
-const outFile = process.env.DIN698_LAYOUT_OUT ?? "/opt/cursor/artifacts/din-698/pill-layout-gate.txt";
+const outFile = process.env.DIN698_LAYOUT_OUT ?? "/opt/cursor/artifacts/din-698/promotion-bar-layout-gate.txt";
 const port = process.env.DIN698_PORT ?? "4177";
 const baseUrl = `http://127.0.0.1:${port}/`;
 
@@ -85,6 +85,7 @@ const viewports = [
 ];
 
 const lines = [];
+const promoBarSelector = 'a[href="#comercial"]';
 
 try {
   await waitForServer();
@@ -122,19 +123,28 @@ try {
       globalThis.__VITE_API_URL__ = `${globalThis.location.origin}/api`;
     });
     await page.goto(baseUrl, { waitUntil: "networkidle" });
-    await page.locator("[data-testid='hero-promo-pill']").waitFor({ timeout: 10000 });
-    const metrics = await page.evaluate(() => ({
-      innerWidth: window.innerWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-      pillFontPx: Number.parseFloat(getComputedStyle(document.querySelector("[data-testid='hero-promo-pill'] span")).fontSize),
-    }));
-  const overflow = metrics.scrollWidth - metrics.innerWidth;
-    lines.push(`${label}\tinnerWidth=${metrics.innerWidth}\tscrollWidth=${metrics.scrollWidth}\tdelta=${overflow}\tpillFontPx=${metrics.pillFontPx}`);
+    await page.locator(promoBarSelector).first().waitFor({ timeout: 10000 });
+    const metrics = await page.evaluate((sel) => {
+      const bar = document.querySelector(sel);
+      const textEl =
+        bar?.querySelector('[class*="promoBarTextCompact"]')
+        ?? bar?.querySelector('[class*="promoBarTextFull"]');
+      return {
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        barFontPx: textEl ? Number.parseFloat(getComputedStyle(textEl).fontSize) : 0,
+        barBackground: bar ? getComputedStyle(bar).backgroundColor : "",
+      };
+    }, promoBarSelector);
+    const overflow = metrics.scrollWidth - metrics.innerWidth;
+    lines.push(
+      `${label}\tinnerWidth=${metrics.innerWidth}\tscrollWidth=${metrics.scrollWidth}\tdelta=${overflow}\tbarFontPx=${metrics.barFontPx}\tbarBg=${metrics.barBackground}`,
+    );
     if (overflow !== 0) {
       throw new Error(`${label}: overflow horizontal (${metrics.scrollWidth} > ${metrics.innerWidth})`);
     }
-    if (width <= 767 && metrics.pillFontPx < 12) {
-      throw new Error(`${label}: pill font ${metrics.pillFontPx}px < 12px`);
+    if (width <= 767 && metrics.barFontPx < 12) {
+      throw new Error(`${label}: bar text font ${metrics.barFontPx}px < 12px`);
     }
     await context.close();
   }

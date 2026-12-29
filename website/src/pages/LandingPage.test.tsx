@@ -467,7 +467,7 @@ describe("LandingPage", () => {
     assert.doesNotMatch(container.textContent ?? "", /TODO \(Nasser\)/);
     const security = getByRole("link", { name: "Seguridad privada" });
     assert.equal(security.getAttribute("href"), "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/");
-    assert.equal(container.querySelector('[data-testid="hero-promo-pill"]'), null);
+    assert.equal(container.querySelector('a[href="#comercial"]'), null);
     assert.equal(container.querySelector('[data-slot="launch-offer-hero"]'), null);
   });
 
@@ -924,12 +924,10 @@ describe("promoción integrada en el catálogo público", () => {
       assert.equal(card.parentElement?.getAttribute("data-count"), "1");
 
       if (scenario === "active") {
-        const hero = view.container.querySelector("section[aria-labelledby='hero-title']");
-        assert.ok(hero);
         const bar = await view.findByRole("link", { name: /Lanzamiento Argentina 2027: 3 meses gratis/ });
         assert.equal(bar.getAttribute("href"), "#comercial");
-        assert.equal(bar.getAttribute("data-testid"), "hero-promo-pill");
-        assert.ok(hero.contains(bar));
+        assert.equal(bar.previousElementSibling?.tagName, "HEADER");
+        assert.equal(bar.nextElementSibling?.tagName, "MAIN");
         assert.doesNotMatch(bar.textContent ?? "", /Ver plan/);
         assert.match(bar.textContent ?? "", /3 meses gratis en Plan Lanzamiento/);
         assert.equal(card.getAttribute("data-promo-active"), "true");
@@ -943,7 +941,7 @@ describe("promoción integrada en el catálogo público", () => {
         assert.equal(card.querySelector("footer a + p")?.textContent, "Aplica promo Lanzamiento Argentina 2027");
         assert.equal(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href"), promotion.registrationPath);
       } else {
-        assert.equal(view.container.querySelector('[data-testid="hero-promo-pill"]'), null);
+        assert.equal(view.container.querySelector('a[href="#comercial"]'), null);
         assert.equal(card.getAttribute("data-promo-active"), null);
         assert.match(card.textContent ?? "", /Plan mensual.*USD\s*300.*\/ mes/);
         assert.match(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href") ?? "", /\/registro\?planId=launch/);
@@ -1000,11 +998,10 @@ describe("promoción con UUIDs en distinto casing (MSSQL UNIQUEIDENTIFIER)", () 
     const view = renderPage(<LandingPage />);
     const card = await view.findByTestId("public-plan-card");
 
-    const hero = view.container.querySelector("section[aria-labelledby='hero-title']");
-    assert.ok(hero);
     const bar = await view.findByRole("link", { name: /Lanzamiento Argentina 2027: 3 meses gratis/ });
-    assert.equal(bar.getAttribute("data-testid"), "hero-promo-pill");
-    assert.ok(hero.contains(bar));
+    assert.equal(bar.getAttribute("href"), "#comercial");
+    assert.equal(bar.previousElementSibling?.tagName, "HEADER");
+    assert.equal(bar.nextElementSibling?.tagName, "MAIN");
     assert.doesNotMatch(bar.textContent ?? "", /Ver plan/);
     assert.match(bar.textContent ?? "", /3 meses gratis en Plan Lanzamiento/);
 

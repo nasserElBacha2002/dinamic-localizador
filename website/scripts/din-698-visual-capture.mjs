@@ -176,12 +176,12 @@ try {
     await initPage(page);
     await page.goto(baseUrl, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Aceptar" }).click({ timeout: 3000 }).catch(() => {});
-    await page.locator("[data-testid='hero-promo-pill']").waitFor({ timeout: 12000 }).catch(() => {});
+    await page.locator('a[href="#comercial"]').first().waitFor({ timeout: 12000 }).catch(() => {});
     const docHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.screenshot({ path: path.join(outDir, `home-hero-${label}.png`) });
-    const pill = page.locator("[data-testid='hero-promo-pill']");
-    if (await pill.count()) {
-      await pill.screenshot({ path: path.join(outDir, `hero-promo-pill-${label}.png`) });
+    const promoBar = page.locator('a[href="#comercial"]').first();
+    if (await promoBar.count()) {
+      await promoBar.screenshot({ path: path.join(outDir, `promotion-bar-${label}.png`) });
     }
     await page.evaluate((h) => {
       globalThis.__din698DocHeight = h;
@@ -202,18 +202,27 @@ try {
     await page.close();
   }
 
-  const cookieShot = await mobileBrowser.newContext({ viewport: { width: 320, height: 568 } });
-  await blockExternalNetwork(cookieShot);
-  await mockCommercialApi(cookieShot);
-  const cookiePage = await cookieShot.newPage();
-  await cookiePage.addInitScript(() => {
-    globalThis.__VITE_API_URL__ = `${globalThis.location.origin}/api`;
-    localStorage.removeItem("dop_cookie_consent");
-    localStorage.removeItem("dop-cookie-consent");
-  });
-  await cookiePage.goto(baseUrl, { waitUntil: "networkidle" });
-  await cookiePage.locator("#dop-cookie-banner").waitFor({ timeout: 8000 });
-  await cookiePage.screenshot({ path: path.join(outDir, "first-screen-320x568-cookie-banner.png") });
+  for (const [shotLabel, width, height] of [
+    ["first-screen-1440-promo-cookie", 1440, 900],
+    ["first-screen-390-promo-cookie", 390, 844],
+    ["first-screen-320x568-promo-cookie", 320, 568],
+  ]) {
+    const shotBrowser = width >= 768 ? desktopBrowser : mobileBrowser;
+    const shotContext = await shotBrowser.newContext({ viewport: { width, height } });
+    await blockExternalNetwork(shotContext);
+    await mockCommercialApi(shotContext);
+    const shotPage = await shotContext.newPage();
+    await shotPage.addInitScript(() => {
+      globalThis.__VITE_API_URL__ = `${globalThis.location.origin}/api`;
+      localStorage.removeItem("dop_cookie_consent");
+      localStorage.removeItem("dop-cookie-consent");
+    });
+    await shotPage.goto(baseUrl, { waitUntil: "networkidle" });
+    await shotPage.locator('a[href="#comercial"]').first().waitFor({ timeout: 12000 });
+    await shotPage.locator("#dop-cookie-banner").waitFor({ timeout: 8000 });
+    await shotPage.screenshot({ path: path.join(outDir, `${shotLabel}.png`) });
+    await shotContext.close();
+  }
 
   console.log(`Capturas DIN-698 en ${outDir}`);
 } finally {

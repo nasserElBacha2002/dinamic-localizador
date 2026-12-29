@@ -2,12 +2,10 @@ import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
 import { WhatsAppContactLink } from "../components/WhatsAppContactLink";
-import type { PublicLaunchPromotion } from "../api/public-launch-promotion.api";
 import { DEMO_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
 import { HERO_CONTENT } from "../content/landing-content";
 import { FAQ_TRIAL_LIMITS, formatTrialOfferOneLiner } from "../content/trial-includes";
 import type { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
-import { HeroPromoPill } from "./HeroPromoPill";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -48,10 +46,8 @@ function HeroTrustArrowIcon() {
 }
 
 export function HeroSection({
-  launchPromotion = null,
   catalogQuery,
 }: {
-  launchPromotion?: { promotion: PublicLaunchPromotion; planName: string } | null;
   catalogQuery: ReturnType<typeof usePublicCommercialCatalog>;
 }) {
   const useMobileDashboardStill = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
@@ -72,9 +68,6 @@ export function HeroSection({
         <div className={shared.sectionInner}>
           <div className={classes.heroSplit}>
             <div className={classes.heroCopy}>
-              {launchPromotion ? (
-                <HeroPromoPill promotion={launchPromotion.promotion} planName={launchPromotion.planName} />
-              ) : null}
               <p className={shared.eyebrow}>{HERO_CONTENT.eyebrow}</p>
               <h1 id="hero-title" className={shared.title}>
                 {HERO_CONTENT.title}

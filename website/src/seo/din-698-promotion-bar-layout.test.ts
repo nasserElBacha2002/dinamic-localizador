@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildHeroPromoPillCompactLabel } from "../content/hero-promo-pill-copy";
+import { buildPromotionBarCompactLabel } from "../content/promotion-bar-copy";
 
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const distIndex = join(websiteRoot, "dist/index.html");
@@ -23,21 +23,23 @@ const fixturePromotion = {
   registrationPath: "/registro",
 };
 
-describe("DIN-698 hero promo pill layout", () => {
+describe("DIN-698 promotion bar layout", () => {
   it("expone etiqueta compacta esperada para viewport móvil", () => {
-    assert.equal(buildHeroPromoPillCompactLabel(fixturePromotion), "Lanzamiento 2027 · 3 meses gratis");
+    assert.equal(buildPromotionBarCompactLabel(fixturePromotion), "Lanzamiento 2027 · 3 meses gratis");
   });
 
-  it("ejecuta gate Playwright cuando DIN698_PILL_GATE=1", async (t) => {
-    if (process.env.DIN698_PILL_GATE !== "1") {
-      t.skip("Definir DIN698_PILL_GATE=1 tras npm run build para verificar overflow y banner (scripts/din-698-pill-layout-gate.mjs).");
+  it("ejecuta gate Playwright cuando DIN698_PROMO_BAR_GATE=1", async (t) => {
+    if (process.env.DIN698_PROMO_BAR_GATE !== "1") {
+      t.skip(
+        "Definir DIN698_PROMO_BAR_GATE=1 tras npm run build (scripts/din-698-promotion-bar-layout-gate.mjs).",
+      );
       return;
     }
     if (!existsSync(distIndex)) {
-      throw new Error("dist/ requerido: npm run build antes del gate DIN-698 pill.");
+      throw new Error("dist/ requerido: npm run build antes del gate DIN-698 promotion bar.");
     }
     const { execSync } = await import("node:child_process");
-    execSync("node scripts/din-698-pill-layout-gate.mjs", {
+    execSync("node scripts/din-698-promotion-bar-layout-gate.mjs", {
       cwd: websiteRoot,
       stdio: "inherit",
       env: { ...process.env },

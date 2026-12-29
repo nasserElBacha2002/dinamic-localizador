@@ -1,6 +1,6 @@
 /**
  * Compara scrollHeight de la home (preview local) contra main en dist-main/.
- * Modos: sin mock (consent cookie) y con mock /api (pill + catálogo).
+ * Modos: sin mock (consent cookie) y con mock /api (barra promo + catálogo).
  */
 import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
@@ -141,7 +141,7 @@ async function measure(distDir, port, { mockApi }) {
       await page.goto(baseUrl, { waitUntil: "networkidle" });
       if (mockApi) {
         await page.getByRole("button", { name: "Aceptar" }).click({ timeout: 2000 }).catch(() => {});
-        await page.locator("[data-testid='hero-promo-pill']").waitFor({ timeout: 10000 }).catch(() => {});
+        await page.locator('a[href="#comercial"]').first().waitFor({ timeout: 10000 }).catch(() => {});
       }
       const scrollHeight = await page.evaluate(() => document.documentElement.scrollHeight);
       lines.push(`${distDir}\t${mockApi ? "mock" : "plain"}\t${name}\t${scrollHeight}`);
@@ -162,6 +162,6 @@ for (const mockApi of [false, true]) {
   allLines.push(...await measure("dist", port++, { mockApi }));
 }
 
-const report = `# mode: plain=sin /api, mock=pill+catálogo\n${allLines.join("\n")}\n`;
+const report = `# mode: plain=sin /api, mock=barra+catálogo\n${allLines.join("\n")}\n`;
 await writeFile(outFile, report, "utf8");
 console.log(report);

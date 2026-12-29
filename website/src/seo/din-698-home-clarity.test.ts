@@ -192,7 +192,7 @@ describe("DIN-698 home clarity y copy unificado", () => {
     );
   });
 
-  it("home React: pill antes del H1, trial del catálogo y sin topes WA", async (t) => {
+  it("home React: barra promo sobre main, trial del catálogo y sin topes WA", async (t) => {
     mockCatalogFetch(t, CATALOG_TRIAL_DAYS);
 
     const { container } = renderPage(React.createElement(LandingPage));
@@ -202,18 +202,13 @@ describe("DIN-698 home clarity y copy unificado", () => {
       assert.ok(heroOffers?.textContent?.includes(formatTrialOfferOneLiner(CATALOG_TRIAL_DAYS)));
     });
 
-    const pill = container.querySelector("[data-testid='hero-promo-pill']");
-    const h1 = container.querySelector("#hero-title");
-    assert.ok(pill && h1);
-    const copy = pill!.parentElement;
-    assert.ok(copy);
-    assert.ok(
-      Array.from(copy!.children).indexOf(pill!) < Array.from(copy!.children).indexOf(h1!),
-      "pill debe ir antes del H1",
-    );
-    assert.match(pill!.textContent ?? "", /Plan Lanzamiento/i);
-    assert.ok(pill!.querySelector("span strong"));
-    assert.match(pill!.textContent ?? "", /Lanzamiento 2027 · 3 meses gratis/);
+    const bar = container.querySelector('a[href="#comercial"]');
+    const main = container.querySelector("main");
+    assert.ok(bar && main);
+    assert.equal(bar!.previousElementSibling?.tagName, "HEADER");
+    assert.equal(bar!.nextElementSibling, main);
+    assert.match(bar!.getAttribute("aria-label") ?? "", /Plan Lanzamiento/i);
+    assert.match(bar!.textContent ?? "", /3 meses gratis/);
 
     const includes = container.querySelector("[data-testid='commercial-trial-includes']");
     assert.ok(includes);

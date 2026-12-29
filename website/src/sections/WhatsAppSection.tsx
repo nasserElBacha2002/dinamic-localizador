@@ -1,3 +1,4 @@
+import { WHATSAPP_CONTROL_LEAD } from "../content/landing-content";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
 import { useInView } from "../hooks/useInView";
@@ -209,15 +210,8 @@ export function WhatsAppSection() {
             <br />
             Control para vos.
           </h2>
-          <p className={classes.whatsappLead}>
-            Fichaje con ubicación, avisos y cambios directamente por WhatsApp.
-          </p>
-          <p className={classes.whatsappBody}>
-            Cada colaborador recibe lo que necesita en su celular. Vos ves el estado de la operación en el tablero
-            conforme se registran las llegadas.
-          </p>
+          <p className={classes.whatsappLead}>{WHATSAPP_CONTROL_LEAD}</p>
           <ul className={classes.whatsappBenefits}>
-            <li>Sin instalar otra app</li>
             <li>Fichaje con ubicación desde WhatsApp</li>
             <li>Estado actualizado en Operations</li>
           </ul>

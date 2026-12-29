@@ -227,13 +227,13 @@ function TrialOfferBody({
   const price = offering.tiers[0]?.priceOptions[0];
   const includeLines = limits ? trialIncludeLines(limits) : [];
   const trialIncludesFallback =
-    "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y WhatsApp incluidos.";
+    "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y registro de asistencia por WhatsApp incluidos.";
   const priceLabel = price ? formatPublicAmount(price.amount, price.currency) : "US$ 0";
 
   return (
     <>
       {limits && includeLines.length > 0 ? (
-        <div className={classes.commercialPlanIncludes}>
+        <div className={classes.commercialPlanIncludes} data-testid="commercial-trial-includes">
           <p className={classes.commercialPlanIncludesTitle}>Incluye</p>
           <ul className={classes.commercialPlanIncludesList}>
             {includeLines.map((line) => (

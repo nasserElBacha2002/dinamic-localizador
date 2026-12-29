@@ -2,9 +2,11 @@ import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
 import { WhatsAppContactLink } from "../components/WhatsAppContactLink";
+import { DEMO_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
 import { HERO_CONTENT } from "../content/landing-content";
+import { FAQ_TRIAL_LIMITS, formatTrialOfferOneLiner } from "../content/trial-includes";
+import type { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
-import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import shared from "../styles/landing-shared.module.css";
@@ -43,9 +45,15 @@ function HeroTrustArrowIcon() {
   );
 }
 
-export function HeroSection() {
-  const trialRegistration = usePublicTrialRegistration();
+export function HeroSection({
+  catalogQuery,
+}: {
+  catalogQuery: ReturnType<typeof usePublicCommercialCatalog>;
+}) {
   const useMobileDashboardStill = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
+  const trialDays =
+    catalogQuery.data?.plans.find((plan) => plan.offerKind === "TRIAL")?.trialLimits?.durationDays
+    ?? FAQ_TRIAL_LIMITS.durationDays;
 
   useEffect(() => {
     trackMarketingEvent("landing_view");
@@ -92,12 +100,9 @@ export function HeroSection() {
                   <HeroTrustCheckIcon />
                   {HOME_SETUP_FACT}
                 </span>
-                {trialRegistration.ready ? (
-                  <p className={classes.heroTrustItem} data-testid="hero-trial-cta">
-                    <HeroTrustCheckIcon />
-                    {HERO_CONTENT.trialNote}
-                  </p>
-                ) : null}
+                <span className={classes.heroTrustOffer} data-testid="hero-offer-lines">
+                  {DEMO_OFFER_ONE_LINER} {formatTrialOfferOneLiner(trialDays)}
+                </span>
               </div>
             </div>
             <div className={classes.heroChaos}>

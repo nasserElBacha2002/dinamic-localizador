@@ -11,7 +11,11 @@ import {
   type LandingFaqItem,
 } from "../content/landing-editorial";
 
-import { trialIncludeLines } from "../content/trial-includes";
+import {
+  standardTrialVsLaunchPromotionFaqAnswer,
+  tryBeforeContractingFaqAnswer,
+} from "../content/commercial-offers-copy";
+import { FAQ_TRIAL_LIMITS, trialIncludeLines } from "../content/trial-includes";
 import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 
 function LandingFaqAnswer({ item }: { item: LandingFaqItem }) {
@@ -39,11 +43,19 @@ export function FaqPage() {
     document.getElementById("faq-seo-prerender")?.remove();
   }, []);
 
-  const items = limits
-    ? LANDING_FAQ.items.map((item) => item.id === LANDING_FAQ_IDS.trialIncludes
-      ? { ...item, answer: trialIncludeLines(limits).join(". ") + "." }
-      : item)
-    : LANDING_FAQ.items;
+  const trialDays = limits?.durationDays ?? FAQ_TRIAL_LIMITS.durationDays;
+  const items = LANDING_FAQ.items.map((item) => {
+    if (limits && item.id === LANDING_FAQ_IDS.trialIncludes) {
+      return { ...item, answer: trialIncludeLines(limits).join(". ") + "." };
+    }
+    if (item.id === LANDING_FAQ_IDS.tryBeforeContracting) {
+      return { ...item, answer: tryBeforeContractingFaqAnswer(trialDays) };
+    }
+    if (item.id === LANDING_FAQ_IDS.launchVsStandardTrial) {
+      return { ...item, answer: standardTrialVsLaunchPromotionFaqAnswer(trialDays) };
+    }
+    return item;
+  });
 
   useLayoutEffect(() => {
     const schema = document.getElementById(FAQ_SCHEMA_ID);

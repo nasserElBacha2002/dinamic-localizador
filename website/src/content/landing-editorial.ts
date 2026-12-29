@@ -1,3 +1,4 @@
+import { DEMO_OFFER_ONE_LINER, standardTrialVsLaunchPromotionFaqAnswer, tryBeforeContractingFaqAnswer } from "./commercial-offers-copy";
 import { FAQ_TRIAL_LIMITS, trialIncludeLines } from "./trial-includes";
 import { BRAND_LOGO_HORIZONTAL_SRC, BRAND_PRODUCT_NAME } from "../brand/brand-assets";
 import { DEMO_CTA_LABEL, LANDING_SEO } from "./landing-content";
@@ -201,10 +202,7 @@ export const LANDING_FAQ = {
       id: LANDING_FAQ_IDS.requestDemo,
       question: "¿Cómo puedo solicitar una demostración?",
       answer: [
-        {
-          type: "text",
-          value: "Completá el formulario en menos de un minuto y coordinamos una demo a tu medida. ",
-        },
+        { type: "text", value: `${DEMO_OFFER_ONE_LINER} ` },
         { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: FAQ_PRIMARY_CTA_LABEL },
         { type: "text", value: "." },
       ],
@@ -217,19 +215,7 @@ export const LANDING_FAQ = {
     {
       id: LANDING_FAQ_IDS.launchVsStandardTrial,
       question: "¿En qué se diferencia la prueba estándar de la promoción Argentina 2027?",
-      answer: [
-        {
-          type: "text",
-          value:
-            "La prueba estándar ofrece 15 días sin tarjeta por un flujo dedicado de registro trial. La promoción Argentina 2027 es una adhesión comercial con etapas contractuales (prueba sin compromiso, meses bonificados y período pago) que solo aparece cuando el motor de facturación la publica en el sitio. ",
-        },
-        {
-          type: "link",
-          href: LANDING_INTERNAL_LINKS.lanzamientoArgentina2027,
-          label: "Ver la página de la campaña",
-        },
-        { type: "text", value: "." },
-      ],
+      answer: standardTrialVsLaunchPromotionFaqAnswer(),
     },
     {
       id: LANDING_FAQ_IDS.securityPrivate,
@@ -256,15 +242,7 @@ export const LANDING_FAQ = {
     {
       id: LANDING_FAQ_IDS.tryBeforeContracting,
       question: "¿Puedo probarlo antes de contratar?",
-      answer: [
-        {
-          type: "text",
-          value:
-            "Sí. Podés pedir una demo para verlo aplicado a tu operación. Si después empezás a usarlo, el primer mes es de prueba y sin compromiso, así podés evaluar si te sirve antes de contratar. ",
-        },
-        { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: FAQ_PRIMARY_CTA_LABEL },
-        { type: "text", value: "." },
-      ],
+      answer: tryBeforeContractingFaqAnswer(),
     },
   ] satisfies ReadonlyArray<LandingFaqItem>,
 } as const;

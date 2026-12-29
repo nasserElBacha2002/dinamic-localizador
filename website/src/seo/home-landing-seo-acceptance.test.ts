@@ -13,6 +13,8 @@ import { cleanup } from "@testing-library/react";
 import { buildHomeHeadSnippets, buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 import { FAQ_PRIMARY_CTA_LABEL, LANDING_FAQ, LANDING_FAQ_IDS, landingFaqAnswerPlainText } from "../content/landing-editorial";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
+import { DEMO_OFFER_ONE_LINER, TRIAL_WHATSAPP_INCLUDED_LINE } from "../content/commercial-offers-copy";
+import { FAQ_TRIAL_LIMITS, formatTrialOfferOneLiner } from "../content/trial-includes";
 import { HERO_CONTENT, LANDING_SEO, SITUATIONS } from "../content/landing-content";
 import { FaqPage } from "../pages/FaqPage";
 import { renderPage } from "../test/render-page";
@@ -69,8 +71,10 @@ describe("home landing SEO (DIN-471)", () => {
     const articleText = extractHomePrerenderArticleText(wrapped);
     validateHomeEditorialText(articleText, "prerender modular");
     assert.match(html, new RegExp(`<h1>${escapeRegex(HERO_CONTENT.title)}</h1>`));
-    assert.ok(html.includes(HERO_CONTENT.trialNote));
-    assert.doesNotMatch(html, /15 días|TODO \(Nasser\)|¿De qué depende el precio\?/i);
+    assert.ok(html.includes(DEMO_OFFER_ONE_LINER));
+    assert.ok(html.includes(formatTrialOfferOneLiner(FAQ_TRIAL_LIMITS.durationDays)));
+    assert.doesNotMatch(html, /TODO \(Nasser\)|¿De qué depende el precio\?/i);
+    assert.doesNotMatch(html, /\(45 por semana\)|\(75 por semana\)|15\/45|25\/75/i);
     assert.doesNotMatch(html, /sin tarjeta de cr[eé]dito/i);
     assert.doesNotMatch(html, /href="\/registro/);
     assert.match(html, /href="\/preguntas-frecuentes\/"/);
@@ -94,8 +98,10 @@ describe("home landing SEO (DIN-471)", () => {
     }
     const built = readFileSync(distIndex, "utf8");
     assert.match(built, /id="home-seo-prerender"/);
-    assert.ok(built.includes(HERO_CONTENT.trialNote));
-    assert.doesNotMatch(built, /15 días|TODO \(Nasser\)|¿De qué depende el precio\?/i);
+    assert.ok(built.includes(DEMO_OFFER_ONE_LINER));
+    assert.ok(built.includes(formatTrialOfferOneLiner(FAQ_TRIAL_LIMITS.durationDays)));
+    assert.doesNotMatch(built, /TODO \(Nasser\)|¿De qué depende el precio\?/i);
+    assert.doesNotMatch(built, /\(45 por semana\)|\(75 por semana\)|15\/45|25\/75/i);
     assert.doesNotMatch(built, /sin tarjeta de cr[eé]dito/i);
     assert.doesNotMatch(built, /href="\/registro/);
     assert.match(built, new RegExp(escapeRegex(LANDING_SEO.title)));
@@ -112,7 +118,10 @@ describe("home landing SEO (DIN-471)", () => {
     const main = container.querySelector("main");
     assert.ok(main);
     const reactText = main.textContent ?? "";
-    assertHomePrerenderReactParity(prerender, `${HERO_CONTENT.lead} ${reactText}`);
+    assertHomePrerenderReactParity(
+      prerender,
+      `${HERO_CONTENT.lead} ${DEMO_OFFER_ONE_LINER} ${formatTrialOfferOneLiner(FAQ_TRIAL_LIMITS.durationDays)} ${reactText}`,
+    );
     assert.equal(document.getElementById("home-seo-prerender"), null);
     assert.equal(container.querySelectorAll("h1").length, 1);
   });
@@ -157,9 +166,19 @@ describe("home landing SEO (DIN-471)", () => {
       const answerText = normalizeFaqAnswerText(stripHtmlForEditorial(answerOnly));
       assert.equal(answerText, normalizeFaqAnswerText(plain), `respuesta completa FAQ ${item.id}`);
       if (item.id === LANDING_FAQ_IDS.trialIncludes) {
-        assert.match(answerText, /^15 días de prueba gratis\. Hasta 12 colaboradores\. Hasta 4 ubicaciones operativas\./);
-      } else if (item.id === LANDING_FAQ_IDS.launchVsStandardTrial) {
+        assert.match(
+          answerText,
+          new RegExp(
+            `^15 días de prueba gratis\\. Hasta 12 colaboradores\\. Hasta 4 ubicaciones operativas\\. ${TRIAL_WHATSAPP_INCLUDED_LINE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.$`,
+          ),
+        );
+        assert.doesNotMatch(answerText, /\(45 por semana\)|\(75 por semana\)/);
+      } else if (
+        item.id === LANDING_FAQ_IDS.launchVsStandardTrial ||
+        item.id === LANDING_FAQ_IDS.tryBeforeContracting
+      ) {
         assert.match(answerText, /15 días/i);
+        assert.doesNotMatch(answerText, /\(45 por semana\)|\(75 por semana\)/);
       } else {
         assert.doesNotMatch(answerText, /15 días/i);
       }

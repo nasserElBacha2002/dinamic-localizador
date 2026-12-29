@@ -1,3 +1,4 @@
+import { DEMO_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
 import { DEMO_CTA_LABEL } from "../content/landing-content";
 import { SECURITY_PRIVATE_PATH } from "../content/home-faq-content";
 import { DemoRequestForm } from "../components/DemoRequestForm";
@@ -56,10 +57,7 @@ export function DemoSection() {
           </div>
           <div className={classes.demoFormColumn}>
             <p className={classes.demoFormEyebrow}>{DEMO_CTA_LABEL}</p>
-            <p className={classes.demoFormLead}>
-              Contanos sobre tu operación. Te mostramos cómo planificar, detectar y resolver en Dinamic
-              Operations.
-            </p>
+            <p className={classes.demoFormLead}>{DEMO_OFFER_ONE_LINER}</p>
             <div className={classes.demoCard}>
               <DemoRequestForm />
             </div>

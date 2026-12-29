@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 
 import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
+import { TRIAL_OFFER_ONE_LINER, TRIAL_WHATSAPP_INCLUDED_LINE } from "../content/commercial-offers-copy";
 import { FAQ_SCHEMA_ID, LANDING_FAQ, LANDING_FAQ_IDS, buildFaqJsonLd } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO, PRODUCT_VIDEO } from "../content/landing-content";
 
@@ -103,9 +104,9 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
     "15 días de prueba gratis",
     "Hasta 12 colaboradores",
     "Hasta 4 ubicaciones operativas",
-    "Hasta 15 conversaciones de WhatsApp por día (45 por semana)",
-    "Hasta 25 mensajes de WhatsApp enviados por día (75 por semana)",
+    TRIAL_WHATSAPP_INCLUDED_LINE,
   ]);
+  assert.doesNotMatch(trialCard.textContent ?? "", /15\/45|25\/75|\(45 por semana\)|\(75 por semana\)/);
 
   const assertEvent = (name: string, cta_origin?: string) => {
     assert.deepEqual(events.at(-1), ["event", name, cta_origin ? { page_path: "/", cta_origin } : { page_path: "/" }]);
@@ -132,9 +133,9 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
   click(`nav[id="${menuId}"] a[href='#solicitar-demo']`);
   assertEvent("cta_demo_click", "header");
   click("[data-plan-kind='CUSTOM'] a[href='#solicitar-demo']");
-  const heroTrial = container.querySelector("[data-testid='hero-trial-cta']");
+  const heroTrial = container.querySelector("[data-testid='hero-trial-line']");
   assert.equal(heroTrial?.tagName, "P");
-  assert.equal(heroTrial?.textContent?.trim(), HERO_CONTENT.trialNote);
+  assert.equal(heroTrial?.textContent?.trim(), TRIAL_OFFER_ONE_LINER);
   assert.equal(heroTrial?.querySelector("a, button"), null);
   click("[data-testid='trial-registration-cta']");
   assertEvent("cta_trial_click", "commercial");
@@ -400,7 +401,8 @@ describe("LandingPage", () => {
     const { getByRole, getByTestId } = renderPage(<LandingPage />);
     const section = getByTestId("operations-summary-section");
     assert.ok(getByRole("heading", { name: /Toda la operación, en una sola vista/i }));
-    assert.match(section.textContent ?? "", /Entendé el estado de tu operación de un vistazo/i);
+    assert.match(section.textContent ?? "", /exportá horas y ausencias para liquidar sueldos/i);
+    assert.match(section.textContent ?? "", /no instalan otra app/i);
     assert.match(section.textContent ?? "", /Servicios hoy/i);
     assert.match(section.textContent ?? "", /Cobertura/i);
     assert.match(section.textContent ?? "", /Presentismo/i);
@@ -462,10 +464,9 @@ describe("LandingPage", () => {
     const hero = container.querySelector("section[aria-labelledby='hero-title']");
     assert.ok(hero?.contains(fact));
     assert.doesNotMatch(container.textContent ?? "", /TODO \(Nasser\)/);
-    assert.doesNotMatch(container.textContent ?? "", /15 días/i);
     const security = getByRole("link", { name: "Seguridad privada" });
     assert.equal(security.getAttribute("href"), "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/");
-    assert.equal(container.querySelector('a[href="#comercial"]'), null);
+    assert.equal(container.querySelector('[data-testid="hero-promo-pill"]'), null);
     assert.equal(container.querySelector('[data-slot="launch-offer-hero"]'), null);
   });
 
@@ -738,8 +739,7 @@ describe("LandingPage", () => {
     assert.deepEqual(trialIncludeItems, [
       "Hasta 5 colaboradores",
       "Hasta 2 ubicaciones operativas",
-      "Hasta 10 conversaciones de WhatsApp por día (30 por semana)",
-      "Hasta 10 mensajes de WhatsApp enviados por día (30 por semana)",
+      TRIAL_WHATSAPP_INCLUDED_LINE,
     ]);
 
     const schema = document.createElement("script");
@@ -798,7 +798,7 @@ describe("LandingPage", () => {
     assert.ok(trialCard);
     assert.ok(
       trialCard.textContent?.includes(
-        "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y WhatsApp incluidos.",
+        "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y asistencia por WhatsApp incluidos.",
       ),
     );
     assert.equal([...trialCard.querySelectorAll("p")].some((node) => node.textContent?.trim() === "Incluye"), false);
@@ -923,10 +923,12 @@ describe("promoción integrada en el catálogo público", () => {
       assert.equal(card.parentElement?.getAttribute("data-count"), "1");
 
       if (scenario === "active") {
+        const hero = view.container.querySelector("section[aria-labelledby='hero-title']");
+        assert.ok(hero);
         const bar = await view.findByRole("link", { name: /Lanzamiento Argentina 2027: 3 meses gratis/ });
         assert.equal(bar.getAttribute("href"), "#comercial");
-        assert.equal(bar.previousElementSibling?.tagName, "HEADER");
-        assert.equal(bar.nextElementSibling?.tagName, "MAIN");
+        assert.equal(bar.getAttribute("data-testid"), "hero-promo-pill");
+        assert.ok(hero.contains(bar));
         assert.doesNotMatch(bar.textContent ?? "", /Ver plan/);
         assert.match(bar.textContent ?? "", /3 meses gratis en Plan Lanzamiento/);
         assert.equal(card.getAttribute("data-promo-active"), "true");
@@ -940,7 +942,7 @@ describe("promoción integrada en el catálogo público", () => {
         assert.equal(card.querySelector("footer a + p")?.textContent, "Aplica promo Lanzamiento Argentina 2027");
         assert.equal(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href"), promotion.registrationPath);
       } else {
-        assert.equal(view.container.querySelector('a[href="#comercial"]'), null);
+        assert.equal(view.container.querySelector('[data-testid="hero-promo-pill"]'), null);
         assert.equal(card.getAttribute("data-promo-active"), null);
         assert.match(card.textContent ?? "", /Plan mensual.*USD\s*300.*\/ mes/);
         assert.match(view.getByRole("link", { name: "Elegir este plan" }).getAttribute("href") ?? "", /\/registro\?planId=launch/);
@@ -997,9 +999,11 @@ describe("promoción con UUIDs en distinto casing (MSSQL UNIQUEIDENTIFIER)", () 
     const view = renderPage(<LandingPage />);
     const card = await view.findByTestId("public-plan-card");
 
+    const hero = view.container.querySelector("section[aria-labelledby='hero-title']");
+    assert.ok(hero);
     const bar = await view.findByRole("link", { name: /Lanzamiento Argentina 2027: 3 meses gratis/ });
-    assert.equal(bar.previousElementSibling?.tagName, "HEADER");
-    assert.equal(bar.nextElementSibling?.tagName, "MAIN");
+    assert.equal(bar.getAttribute("data-testid"), "hero-promo-pill");
+    assert.ok(hero.contains(bar));
     assert.doesNotMatch(bar.textContent ?? "", /Ver plan/);
     assert.match(bar.textContent ?? "", /3 meses gratis en Plan Lanzamiento/);
 

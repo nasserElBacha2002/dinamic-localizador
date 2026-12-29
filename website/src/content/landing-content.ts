@@ -25,7 +25,6 @@ export const HERO_CONTENT = {
     "Planificá servicios y equipos, registrá asistencia por WhatsApp y resolvé ausencias con reemplazos desde un mismo tablero.",
   ctaPrimary: { label: DEMO_CTA_LABEL, href: "#solicitar-demo" as const },
   ctaSecondary: { label: HOW_IT_WORKS_LABEL, href: "#como-funciona" as const },
-  trialNote: "También podés probarlo antes de contratar",
 } as const;
 
 export const EMPLOYEE_COUNT_RANGES = [
@@ -37,7 +36,8 @@ export const EMPLOYEE_COUNT_RANGES = [
 
 export const OPERATIONS_SUMMARY_CONTENT = {
   title: "Toda la operación, en una sola vista.",
-  lead: "Entendé el estado de tu operación de un vistazo, con métricas, incidencias y reportes listos para actuar.",
+  lead:
+    "Entendé el estado de tu operación de un vistazo y exportá horas y ausencias para liquidar sueldos. Los operarios no instalan otra app: marcan llegada por WhatsApp y vos ves el resultado en el tablero.",
 } as const;
 
 export const SITUATIONS = [

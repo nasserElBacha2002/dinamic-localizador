@@ -2,9 +2,11 @@ import { useEffect } from "react";
 import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
 import { WhatsAppContactLink } from "../components/WhatsAppContactLink";
+import type { PublicLaunchPromotion } from "../api/public-launch-promotion.api";
+import { DEMO_OFFER_ONE_LINER, TRIAL_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
 import { HERO_CONTENT } from "../content/landing-content";
+import { HeroPromoPill } from "./PromotionBar";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
-import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import shared from "../styles/landing-shared.module.css";
@@ -43,8 +45,11 @@ function HeroTrustArrowIcon() {
   );
 }
 
-export function HeroSection() {
-  const trialRegistration = usePublicTrialRegistration();
+export function HeroSection({
+  launchPromotion = null,
+}: {
+  launchPromotion?: { promotion: PublicLaunchPromotion; planName: string } | null;
+}) {
   const useMobileDashboardStill = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
 
   useEffect(() => {
@@ -60,6 +65,9 @@ export function HeroSection() {
         <div className={shared.sectionInner}>
           <div className={classes.heroSplit}>
             <div className={classes.heroCopy}>
+              {launchPromotion ? (
+                <HeroPromoPill promotion={launchPromotion.promotion} planName={launchPromotion.planName} />
+              ) : null}
               <p className={shared.eyebrow}>{HERO_CONTENT.eyebrow}</p>
               <h1 id="hero-title" className={shared.title}>
                 {HERO_CONTENT.title}
@@ -92,12 +100,12 @@ export function HeroSection() {
                   <HeroTrustCheckIcon />
                   {HOME_SETUP_FACT}
                 </span>
-                {trialRegistration.ready ? (
-                  <p className={classes.heroTrustItem} data-testid="hero-trial-cta">
-                    <HeroTrustCheckIcon />
-                    {HERO_CONTENT.trialNote}
+                <div className={classes.heroOfferLines} data-testid="hero-offer-lines">
+                  <p className={classes.heroOfferLine}>{DEMO_OFFER_ONE_LINER}</p>
+                  <p className={classes.heroOfferLine} data-testid="hero-trial-line">
+                    {TRIAL_OFFER_ONE_LINER}
                   </p>
-                ) : null}
+                </div>
               </div>
             </div>
             <div className={classes.heroChaos}>

@@ -9,6 +9,7 @@ import {
   LANDING_PRERENDER_FALLBACK,
   LANDING_PUBLIC_CONTACT_EMAIL,
 } from "../src/content/landing-editorial";
+import { DEMO_OFFER_ONE_LINER, TRIAL_OFFER_ONE_LINER } from "../src/content/commercial-offers-copy";
 import { COMMERCIAL_SECTION, HERO_CONTENT, OPERATIONS_SUMMARY_CONTENT, SITUATIONS, SITUATIONS_SUPPORTING_TEXT } from "../src/content/landing-content";
 import {
   renderLandingCommercialFeaturesHtml,
@@ -40,7 +41,8 @@ export function buildHomePrerenderHtml(): string {
       ${whatsappContactLinkHtml("hero")}
     </p>
     <p><strong>${escapeHtml(HOME_SETUP_FACT)}</strong></p>
-    <p><small>${escapeHtml(HERO_CONTENT.trialNote)}</small></p>
+    <p><small>${escapeHtml(DEMO_OFFER_ONE_LINER)}</small></p>
+    <p><small>${escapeHtml(TRIAL_OFFER_ONE_LINER)}</small></p>
   </header>
   <section aria-labelledby="home-prerender-pdr">
     <h2 id="home-prerender-pdr">${escapeHtml(LANDING_PDR_FRAMEWORK.sectionTitle)}</h2>
@@ -53,7 +55,7 @@ ${renderLandingPdrHtml()}
   </section>
   <section id="${LANDING_PRERENDER_ANCHORS.control}" aria-labelledby="home-prerender-control">
     <h2 id="home-prerender-control">Simple para ellos. Control para vos.</h2>
-    <p>Fichaje con ubicación, avisos y cambios directamente por WhatsApp.</p>
+    <p>Fichaje con ubicación, avisos y cambios directamente por WhatsApp, sin instalar otra app en el celular del operario.</p>
   </section>
   <section id="${LANDING_PRERENDER_ANCHORS.comercial}" aria-labelledby="home-prerender-commercial">
     <h2 id="home-prerender-commercial">${escapeHtml(COMMERCIAL_SECTION.title)}</h2>

@@ -212,12 +212,7 @@ export function WhatsAppSection() {
           <p className={classes.whatsappLead}>
             Fichaje con ubicación, avisos y cambios directamente por WhatsApp.
           </p>
-          <p className={classes.whatsappBody}>
-            Cada colaborador recibe lo que necesita en su celular. Vos ves el estado de la operación en el tablero
-            conforme se registran las llegadas.
-          </p>
           <ul className={classes.whatsappBenefits}>
-            <li>Sin instalar otra app</li>
             <li>Fichaje con ubicación desde WhatsApp</li>
             <li>Estado actualizado en Operations</li>
           </ul>

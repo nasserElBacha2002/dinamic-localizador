@@ -2625,7 +2625,61 @@
 }
 
 .heroCopy .heroLeadShort {
-  color: #55616d;
+  color: var(--m-ink-muted);
+}
+
+.heroPromoPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  margin: 0 0 1rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 90, 0, 0.35);
+  background: rgba(255, 90, 0, 0.08);
+  color: #082433;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-decoration: none;
+  text-align: left;
+}
+
+.heroPromoPill strong {
+  color: #cc4a00;
+  font-weight: 700;
+}
+
+.heroPromoPill:hover {
+  border-color: rgba(255, 90, 0, 0.55);
+  background: rgba(255, 90, 0, 0.12);
+}
+
+.heroPromoPill:focus-visible {
+  outline: 2px solid var(--m-brand);
+  outline-offset: 2px;
+}
+
+.heroOfferLines {
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  margin-top: 0.15rem;
+}
+
+.heroOfferLine {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--m-ink-muted);
+}
+
+.commercialTrialOneLiner {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--m-ink-muted);
 }
 
 .heroBadges {
@@ -3024,7 +3078,7 @@
   max-width: 36rem;
   font-size: clamp(1rem, 2.2vw, 1.15rem);
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .videoSection .videoFrame {

@@ -126,25 +126,30 @@ try {
     await page.locator(promoBarSelector).first().waitFor({ timeout: 10000 });
     const metrics = await page.evaluate((sel) => {
       const bar = document.querySelector(sel);
-      const textEl =
-        bar?.querySelector('[class*="promoBarTextCompact"]')
-        ?? bar?.querySelector('[class*="promoBarTextFull"]');
+      const compact = bar?.querySelector('[class*="promoBarTextCompact"]');
+      const full = bar?.querySelector('[class*="promoBarTextFull"]');
+      const textEl = compact && getComputedStyle(compact).display !== "none" ? compact : full;
+      const emphasis = textEl?.querySelector("strong");
+      const messageRect = bar?.querySelector('[class*="promoBarMessage"]')?.getBoundingClientRect();
       return {
         innerWidth: window.innerWidth,
         scrollWidth: document.documentElement.scrollWidth,
         barFontPx: textEl ? Number.parseFloat(getComputedStyle(textEl).fontSize) : 0,
+        benefitFontPx: emphasis ? Number.parseFloat(getComputedStyle(emphasis).fontSize) : 0,
+        benefitColor: emphasis ? getComputedStyle(emphasis).color : "",
+        messageLines: messageRect ? Math.round(messageRect.height / (Number.parseFloat(getComputedStyle(textEl ?? bar).lineHeight) || 16)) : 0,
         barBackground: bar ? getComputedStyle(bar).backgroundColor : "",
       };
     }, promoBarSelector);
     const overflow = metrics.scrollWidth - metrics.innerWidth;
     lines.push(
-      `${label}\tinnerWidth=${metrics.innerWidth}\tscrollWidth=${metrics.scrollWidth}\tdelta=${overflow}\tbarFontPx=${metrics.barFontPx}\tbarBg=${metrics.barBackground}`,
+      `${label}\tinnerWidth=${metrics.innerWidth}\tscrollWidth=${metrics.scrollWidth}\tdelta=${overflow}\tbarFontPx=${metrics.barFontPx}\tbenefitFontPx=${metrics.benefitFontPx}\tbenefitColor=${metrics.benefitColor}\tmsgLines≈${metrics.messageLines}`,
     );
     if (overflow !== 0) {
       throw new Error(`${label}: overflow horizontal (${metrics.scrollWidth} > ${metrics.innerWidth})`);
     }
-    if (width <= 767 && metrics.barFontPx < 12) {
-      throw new Error(`${label}: bar text font ${metrics.barFontPx}px < 12px`);
+    if (width <= 767 && metrics.barFontPx < 16) {
+      throw new Error(`${label}: bar text font ${metrics.barFontPx}px < 16px (tipografía main)`);
     }
     await context.close();
   }

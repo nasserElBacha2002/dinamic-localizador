@@ -4800,10 +4800,6 @@ summary.homeFaqQuestion {
 
 .promoBarTextCompact {
   display: inline;
-  white-space: nowrap;
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.25;
 }
 
 @media (min-width: 768px) {

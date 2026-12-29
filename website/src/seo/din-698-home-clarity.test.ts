@@ -209,6 +209,7 @@ describe("DIN-698 home clarity y copy unificado", () => {
     assert.equal(bar!.nextElementSibling, main);
     assert.match(bar!.getAttribute("aria-label") ?? "", /Plan Lanzamiento/i);
     assert.match(bar!.textContent ?? "", /3 meses gratis/);
+    assert.ok(bar!.querySelector("strong"));
 
     const includes = container.querySelector("[data-testid='commercial-trial-includes']");
     assert.ok(includes);

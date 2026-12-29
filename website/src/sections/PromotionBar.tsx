@@ -1,14 +1,16 @@
 import type { PublicLaunchPromotion } from "../api/public-launch-promotion.api";
 import {
   buildPromotionBarAriaLabel,
-  buildPromotionBarCompactLabel,
+  buildPromotionBarCompactBenefit,
+  buildPromotionBarCompactShortName,
 } from "../content/promotion-bar-copy";
 import { formatFreeMonths } from "../utils/public-commercial-labels";
 import classes from "./sections.module.css";
 
 export function PromotionBar({ promotion, planName }: { promotion: PublicLaunchPromotion; planName: string }) {
   const benefit = formatFreeMonths(promotion.stages) ?? "Conocé la oferta";
-  const compactLabel = buildPromotionBarCompactLabel(promotion);
+  const compactShortName = buildPromotionBarCompactShortName(promotion);
+  const compactBenefit = buildPromotionBarCompactBenefit(promotion);
 
   return (
     <a
@@ -20,7 +22,7 @@ export function PromotionBar({ promotion, planName }: { promotion: PublicLaunchP
         <span className={classes.promoBarBadge}>Promoción</span>
         <span className={classes.promoBarMessage}>
           <span className={classes.promoBarTextCompact} aria-hidden="true">
-            {compactLabel}
+            {compactShortName} · <strong className={classes.promoBarLink}>{compactBenefit}</strong>
           </span>
           <span className={classes.promoBarTextFull}>
             {promotion.displayName} · <strong className={classes.promoBarLink}>{benefit}</strong> en {planName}

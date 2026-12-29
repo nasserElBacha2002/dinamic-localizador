@@ -1,13 +1,19 @@
 import type { PublicLaunchPromotion } from "../api/public-launch-promotion.api";
 import { formatFreeMonths } from "../utils/public-commercial-labels";
 
-/** Etiqueta corta en viewport móvil (≤767px): una línea sin desbordar ≥320px. */
-export function buildPromotionBarCompactLabel(promotion: PublicLaunchPromotion): string {
-  const benefit = formatFreeMonths(promotion.stages) ?? "Conocé la oferta";
-  const shortName = promotion.displayName.includes("2027")
+export function buildPromotionBarCompactShortName(promotion: PublicLaunchPromotion): string {
+  return promotion.displayName.includes("2027")
     ? "Lanzamiento 2027"
     : promotion.displayName.replace(/\s+Argentina\s+/i, " ").trim();
-  return `${shortName} · ${benefit}`;
+}
+
+export function buildPromotionBarCompactBenefit(promotion: PublicLaunchPromotion): string {
+  return formatFreeMonths(promotion.stages) ?? "Conocé la oferta";
+}
+
+/** Etiqueta corta en viewport móvil (≤767px), misma tipografía que main. */
+export function buildPromotionBarCompactLabel(promotion: PublicLaunchPromotion): string {
+  return `${buildPromotionBarCompactShortName(promotion)} · ${buildPromotionBarCompactBenefit(promotion)}`;
 }
 
 export function buildPromotionBarAriaLabel(

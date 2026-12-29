@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   BANNER_COPY_DESKTOP,
   BANNER_COPY_MOBILE,
+  BANNER_MOBILE_ACTION_MIN_HEIGHT,
   hideCookieBanner,
   resetCookieBannerForTests,
   showCookieBanner,
@@ -171,8 +172,13 @@ describe("cookie consent avanzado", () => {
     assert.equal(declarations.get("#dop-cookie-banner position"), "fixed");
     assert.equal(declarations.get("#dop-cookie-banner inset"), "auto 0 0");
     assert.equal(declarations.get("#dop-cookie-banner padding-bottom"), "env(safe-area-inset-bottom)");
-    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__inner padding-block"), "0.375rem");
+    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__inner padding-block"), "0.625rem");
     assert.equal(declarations.get("#dop-cookie-banner .dop-consent__actions width"), "auto");
+    assert.equal(declarations.get("#dop-cookie-banner .dop-consent__actions flex-direction"), "row");
+    assert.equal(
+      declarations.get("#dop-cookie-banner .dop-consent__action min-height"),
+      BANNER_MOBILE_ACTION_MIN_HEIGHT,
+    );
     assert.equal(declarations.get("html.dop-cookie-banner-visible scroll-padding-bottom"), "var(--dop-cookie-banner-height)");
     assert.equal(declarations.get("html.dop-cookie-banner-visible body padding-bottom"), "var(--dop-cookie-banner-height)");
   });

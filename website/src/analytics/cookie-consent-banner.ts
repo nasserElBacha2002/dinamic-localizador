@@ -9,7 +9,9 @@ const BANNER_VISIBLE = "dop-cookie-banner-visible";
 const BANNER_COPY_DESKTOP =
   "Usamos Google Analytics por defecto para medir el sitio, con cookies de analítica. Las cookies de Google Ads y el Insight Tag de LinkedIn se habilitan si aceptás. Podés desactivar también las cookies de analítica eligiendo Rechazar. Más info en la ";
 const BANNER_COPY_MOBILE =
-  "Analytics por defecto; Ads y LinkedIn si aceptás. Rechazar desactiva analítica. ";
+  "Analytics por defecto; Ads y LinkedIn si aceptás. Rechazar quita analítica. ";
+/** Altura mínima táctil de botones en el breakpoint móvil fijo (640px). */
+export const BANNER_MOBILE_ACTION_MIN_HEIGHT = "2.5rem";
 
 const BANNER_CSS = `
 #dop-cookie-banner {
@@ -113,7 +115,7 @@ const BANNER_CSS = `
   #dop-cookie-banner .dop-consent__inner {
     flex-wrap: nowrap;
     align-items: center;
-    padding-block: 0.375rem;
+    padding-block: 0.625rem;
     gap: 0.375rem;
   }
   #dop-cookie-banner .dop-consent__copy--mobile {
@@ -122,19 +124,19 @@ const BANNER_CSS = `
   }
   #dop-cookie-banner .dop-consent__actions {
     width: auto;
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: center;
     flex-wrap: nowrap;
     flex-shrink: 0;
-    gap: 0.125rem;
+    gap: 0.25rem;
   }
   #dop-cookie-banner .dop-consent__action {
     flex: 0 0 auto;
-    min-width: 4.75rem;
-    min-height: 0;
-    padding: 0.25rem 0.5rem;
+    min-width: 4.25rem;
+    min-height: ${BANNER_MOBILE_ACTION_MIN_HEIGHT};
+    padding: 0.3125rem 0.5rem;
     font-size: 0.6875rem;
-    line-height: 1.15;
+    line-height: 1.2;
   }
 }
 `;

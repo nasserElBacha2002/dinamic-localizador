@@ -100,15 +100,17 @@ export function CommercialSection({
           ) : null}
 
           {!catalogQuery.isLoading && (catalogQuery.isError || !catalogQuery.enabled) ? (
-            <article className={classes.commercialPlanCard} data-testid="public-plans-unavailable">
-              <TextFallback message="Los planes no están disponibles en este momento. Podés solicitar una propuesta comercial." />
-            </article>
+            <CommercialCatalogDemoFallback
+              testId="public-plans-unavailable"
+              message="Los planes no están disponibles en este momento. Podés solicitar una propuesta comercial."
+            />
           ) : null}
 
           {!catalogQuery.isLoading && !catalogQuery.isError && catalogQuery.data?.plans.length === 0 ? (
-            <article className={classes.commercialPlanCard} data-testid="public-plans-empty">
-              <TextFallback message="Por el momento no hay ofertas públicas. Contactanos para una propuesta." />
-            </article>
+            <CommercialCatalogDemoFallback
+              testId="public-plans-empty"
+              message="Por el momento no hay ofertas públicas. Contactanos para una propuesta."
+            />
           ) : null}
 
           {plans.map((offering) => (
@@ -127,6 +129,28 @@ export function CommercialSection({
 
 function TextFallback({ message }: { message: string }) {
   return <p className={classes.commercialBillingNote}>{message}</p>;
+}
+
+function CommercialCatalogDemoFallback({ testId, message }: { testId: string; message: string }) {
+  return (
+    <article className={classes.commercialPlanCard} data-testid={testId} data-plan-kind="CUSTOM">
+      <TextFallback message={message} />
+      <footer className={classes.commercialPlanCardFooter}>
+        <a
+          className={`${shared.btnPrimary} ${classes.commercialPlanCardCta}`}
+          href="#solicitar-demo"
+          data-testid="commercial-catalog-demo-fallback"
+          onClick={() =>
+            trackMarketingEvent("cta_demo_click", {
+              location: "commercial_custom_plan",
+            })
+          }
+        >
+          {DEMO_CTA_LABEL}
+        </a>
+      </footer>
+    </article>
+  );
 }
 
 function PlanCommercialHeader({

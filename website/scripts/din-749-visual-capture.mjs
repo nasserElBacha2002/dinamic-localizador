@@ -32,6 +32,16 @@ function clearConsentInit() {
   };
 }
 
+async function measureBanner(page) {
+  return page.locator("#dop-cookie-banner").evaluate((banner) => {
+    const buttons = [...banner.querySelectorAll("button")];
+    return {
+      bannerHeightPx: Math.ceil(banner.getBoundingClientRect().height),
+      buttonHeightsPx: buttons.map((button) => Math.ceil(button.getBoundingClientRect().height)),
+    };
+  });
+}
+
 const preview = spawn("npm", ["run", "preview", "--", "--host", "127.0.0.1", "--port", "4173"], {
   cwd: websiteRoot,
   stdio: "ignore",
@@ -47,9 +57,15 @@ try {
   const desktopBrowser = await chromium.launch();
   const mobileBrowser = await chromium.launch();
   const desktop = await desktopBrowser.newContext({ viewport: { width: 1440, height: 900 } });
-  const mobile = await mobileBrowser.newContext({
+  const mobile390 = await mobileBrowser.newContext({
     ...devices["iPhone 12 Pro"],
     viewport: { width: 390, height: 844 },
+  });
+  const mobile320 = await mobileBrowser.newContext({
+    viewport: { width: 320, height: 844 },
+    userAgent: devices["iPhone 12 Pro"].userAgent,
+    isMobile: true,
+    hasTouch: true,
   });
 
   const desktopPage = await desktop.newPage();
@@ -60,20 +76,29 @@ try {
   await desktopPage.screenshot({ path: path.join(outDir, "desktop-1440-banner-closed.png") });
   await desktopPage.screenshot({ path: path.join(outDir, "desktop-1440-page-scroll.png"), fullPage: true });
 
-  const mobilePage = await mobile.newPage();
-  await mobilePage.addInitScript(clearConsentInit());
-  await mobilePage.goto(baseUrl, { waitUntil: "networkidle" });
-  const mobileBannerHeightPx = await mobilePage.locator("#dop-cookie-banner").evaluate((el) =>
-    Math.ceil(el.getBoundingClientRect().height),
-  );
-  await mobilePage.screenshot({ path: path.join(outDir, "mobile-390-first-screen-banner.png") });
-  await mobilePage.getByRole("button", { name: "Aceptar" }).click();
-  await mobilePage.screenshot({ path: path.join(outDir, "mobile-390-banner-closed.png") });
-  await mobilePage.screenshot({ path: path.join(outDir, "mobile-390-page-scroll.png"), fullPage: true });
-  await mobilePage.locator("[data-testid='hero-mobile-dashboard-still']").scrollIntoViewIfNeeded();
-  await mobilePage.screenshot({ path: path.join(outDir, "mobile-390-hero-still.png") });
+  const page390 = await mobile390.newPage();
+  await page390.addInitScript(clearConsentInit());
+  await page390.goto(baseUrl, { waitUntil: "networkidle" });
+  const metrics390 = await measureBanner(page390);
+  await page390.screenshot({ path: path.join(outDir, "mobile-390-first-screen-banner.png") });
+  await page390.getByRole("button", { name: "Aceptar" }).click();
+  await page390.screenshot({ path: path.join(outDir, "mobile-390-banner-closed.png") });
+  await page390.screenshot({ path: path.join(outDir, "mobile-390-page-scroll.png"), fullPage: true });
+  await page390.locator("[data-testid='hero-mobile-dashboard-still']").scrollIntoViewIfNeeded();
+  await page390.screenshot({ path: path.join(outDir, "mobile-390-hero-still.png") });
 
-  const meta = { outDir, mobileBannerHeightPx, capturedAt: new Date().toISOString() };
+  const page320 = await mobile320.newPage();
+  await page320.addInitScript(clearConsentInit());
+  await page320.goto(baseUrl, { waitUntil: "networkidle" });
+  const metrics320 = await measureBanner(page320);
+  await page320.screenshot({ path: path.join(outDir, "mobile-320-first-screen-banner.png") });
+
+  const meta = {
+    outDir,
+    mobile390: metrics390,
+    mobile320: metrics320,
+    capturedAt: new Date().toISOString(),
+  };
   await writeFile(path.join(outDir, "capture-meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
   console.log(JSON.stringify(meta, null, 2));
 

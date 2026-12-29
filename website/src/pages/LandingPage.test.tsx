@@ -477,9 +477,8 @@ describe("LandingPage", () => {
 
       await findAllByTestId("public-plan-card");
 
-      const demoNavLinks = [
-        ...container.querySelectorAll('main a[href="#solicitar-demo"], footer a[href="#solicitar-demo"]'),
-      ].filter((link) => link.textContent?.trim() === "Solicitá una demo");
+      const { listLandingMobileDemoNavLinks } = await import("./landing-mobile-demo-cta");
+      const demoNavLinks = listLandingMobileDemoNavLinks(container);
       assert.equal(demoNavLinks.length, 3, "hero, plan personalizado y footer (header aparte, p. ej. menú móvil)");
       assert.ok(
         demoNavLinks.some((link) => link.closest("section[aria-labelledby='hero-title']")),
@@ -490,6 +489,37 @@ describe("LandingPage", () => {
       const submit = container.querySelector('form#solicitar-demo-form button[type="submit"]');
       assert.ok(submit);
       assert.equal(submit.textContent?.trim(), "Solicitá una demo");
+    } finally {
+      restoreMatchMedia();
+    }
+  });
+
+  it("en viewport mobile con catálogo caído mantiene 3 CTAs demo vía fallback comercial y sin banda post-video", async (t) => {
+    const env = globalThis as { __VITE_API_URL__?: string };
+    env.__VITE_API_URL__ = "http://api.test.local/api";
+    t.after(() => {
+      delete env.__VITE_API_URL__;
+    });
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith("/trial-registration")) {
+        return Response.json({ data: { enabled: true, available: true } });
+      }
+      if (url.endsWith("/catalog")) {
+        return new Response(null, { status: 503, statusText: "Unavailable" });
+      }
+      return Response.json({ data: {} });
+    });
+
+    const restoreMatchMedia = installMobileMatchMedia();
+    cleanup();
+    try {
+      const { container, getByTestId, queryByTestId, findByTestId } = renderPage(<LandingPage />);
+      await findByTestId("public-plans-unavailable");
+      assert.ok(getByTestId("commercial-catalog-demo-fallback"));
+      assert.equal(queryByTestId("cta-post-video"), null);
+      const { listLandingMobileDemoNavLinks } = await import("./landing-mobile-demo-cta");
+      assert.equal(listLandingMobileDemoNavLinks(container).length, 3);
     } finally {
       restoreMatchMedia();
     }

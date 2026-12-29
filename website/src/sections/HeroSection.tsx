@@ -5,7 +5,10 @@ import { WhatsAppContactLink } from "../components/WhatsAppContactLink";
 import { HERO_CONTENT } from "../content/landing-content";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
+import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import shared from "../styles/landing-shared.module.css";
+import { HeroDashboardStill } from "./HeroDashboardStill";
 import { ProblemChaosRoadmap } from "./problem/ProblemChaosRoadmap";
 import classes from "./sections.module.css";
 
@@ -42,6 +45,7 @@ function HeroTrustArrowIcon() {
 
 export function HeroSection() {
   const trialRegistration = usePublicTrialRegistration();
+  const useMobileDashboardStill = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
 
   useEffect(() => {
     trackMarketingEvent("landing_view");
@@ -97,7 +101,11 @@ export function HeroSection() {
               </div>
             </div>
             <div className={classes.heroChaos}>
-              <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />
+              {useMobileDashboardStill ? (
+                <HeroDashboardStill />
+              ) : (
+                <ProblemChaosRoadmap showMicrocopy={false} className={classes.chaosRoadmapHero} />
+              )}
             </div>
           </div>
         </div>

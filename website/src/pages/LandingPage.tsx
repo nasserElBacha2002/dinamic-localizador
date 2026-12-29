@@ -12,9 +12,11 @@ import { SituationsCarousel } from "../sections/SituationsCarousel";
 import { VideoSection } from "../sections/VideoSection";
 import { WhatsAppSection } from "../sections/WhatsAppSection";
 import { LANDING_OG_IMAGE } from "../content/landing-editorial";
+import { landingMobileSuppressesVideoDemoCta } from "./landing-mobile-demo-cta";
 
 export function LandingPage() {
   const catalogQuery = usePublicCommercialCatalog();
+  const suppressMobileVideoDemoCta = landingMobileSuppressesVideoDemoCta(catalogQuery);
 
   const launchPromotion = usePublicLaunchPromotion();
   const offer = launchPromotion.ready ? launchPromotion.data?.promotion : null;
@@ -42,10 +44,10 @@ export function LandingPage() {
       {promotion && promotedPlan ? <PromotionBar promotion={promotion} planName={promotedPlan.displayName} /> : null}
       <main>
         <HeroSection />
-        <VideoSection />
+        <VideoSection hideDemoCtaOnMobile={suppressMobileVideoDemoCta} />
         <WhatsAppSection />
         <CommercialSection catalogQuery={catalogQuery} promotion={promotion} />
-        <SituationsCarousel />
+        <SituationsCarousel hideDemoCtaOnMobile />
         <DemoSection />
       </main>
       <MarketingFooter />

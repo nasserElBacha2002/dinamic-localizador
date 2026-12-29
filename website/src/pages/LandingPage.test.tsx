@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 
 import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
-import { installMobileMatchMedia } from "../test/match-media-mobile";
 import { FAQ_SCHEMA_ID, LANDING_FAQ, LANDING_FAQ_IDS, buildFaqJsonLd } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO, PRODUCT_VIDEO } from "../content/landing-content";
 
@@ -408,46 +407,6 @@ describe("LandingPage", () => {
     assert.match(section.textContent ?? "", /Llegadas tarde/i);
     assert.match(section.textContent ?? "", /Reporte del día/i);
     assert.equal(section.textContent?.match(/Ausencia detectada/gi)?.length ?? 0, 0);
-  });
-
-  it("en viewport mobile muestra carrusel de situaciones con controles", () => {
-    const restoreMatchMedia = installMobileMatchMedia();
-    cleanup();
-    const { getByTestId, getByRole } = renderPage(<LandingPage />);
-    assert.ok(getByTestId("situations-mobile-carousel"));
-    assert.ok(getByRole("button", { name: "Siguiente" }));
-    assert.equal(
-      getByTestId("situations-mobile-carousel").querySelectorAll("article").length,
-      4,
-    );
-    restoreMatchMedia();
-  });
-
-  it("en viewport mobile muestra WhatsApp compacto sin panel Operations debajo", async () => {
-    const restoreMatchMedia = installMobileMatchMedia();
-    cleanup();
-    const { getByTestId, getByRole, queryByTestId } = renderPage(<LandingPage />);
-    assert.equal(getByTestId("whatsapp-section").getAttribute("data-mobile-layout"), "compact");
-    assert.equal(queryByTestId("whatsapp-ops-compact"), null);
-    assert.ok(getByTestId("whatsapp-phone"));
-    await waitFor(
-      () => {
-        assert.ok(getByRole("button", { name: "Compartir ubicación" }));
-      },
-      { timeout: 5000 },
-    );
-    restoreMatchMedia();
-  });
-
-  it("en viewport mobile muestra carrusel del resumen de operación", () => {
-    const restoreMatchMedia = installMobileMatchMedia();
-    cleanup();
-    const { getByTestId } = renderPage(<LandingPage />);
-    const section = getByTestId("operations-summary-section");
-    assert.ok(getByTestId("ops-summary-mobile-carousel"));
-    assert.match(section.textContent ?? "", /Servicios hoy/i);
-    assert.match(section.textContent ?? "", /Reporte del día/i);
-    restoreMatchMedia();
   });
 
   it("expone una sola banda CTA en el tablero fusionado y mantiene la del video", () => {

@@ -13,9 +13,15 @@ import classes from "./sections.module.css";
 
 const SPOTLIGHT_MS = 2800;
 
-export function SituationsCarousel() {
+type SituationsCarouselProps = {
+  /** Oculta la banda con CTA demo en viewport móvil (home DIN-749). */
+  hideDemoCtaOnMobile?: boolean;
+};
+
+export function SituationsCarousel({ hideDemoCtaOnMobile = false }: SituationsCarouselProps) {
   const reducedMotion = usePrefersReducedMotion();
   const isMobile = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
+  const showDemoCtaBand = !hideDemoCtaOnMobile || !isMobile;
   const { ref, inView } = useInView<HTMLElement>({ threshold: 0.2, once: false });
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -106,22 +112,24 @@ export function SituationsCarousel() {
 
         <OperationsSummary />
 
-        <SectionCtaBand
-          testId="cta-post-situations"
-          title="¿Estas situaciones también pasan en tu operación?"
-          description="Te mostramos cómo detectarlas antes y resolverlas desde un solo lugar."
-          primary={{
-            label: DEMO_CTA_LABEL,
-            href: "#solicitar-demo",
-            trackLocation: "situations",
-          }}
-          secondary={{
-            label: HOW_IT_WORKS_LABEL,
-            href: "#como-funciona",
-            trackLocation: "situations",
-            trackEvent: "how_it_works",
-          }}
-        />
+        {showDemoCtaBand ? (
+          <SectionCtaBand
+            testId="cta-post-situations"
+            title="¿Estas situaciones también pasan en tu operación?"
+            description="Te mostramos cómo detectarlas antes y resolverlas desde un solo lugar."
+            primary={{
+              label: DEMO_CTA_LABEL,
+              href: "#solicitar-demo",
+              trackLocation: "situations",
+            }}
+            secondary={{
+              label: HOW_IT_WORKS_LABEL,
+              href: "#como-funciona",
+              trackLocation: "situations",
+              trackEvent: "how_it_works",
+            }}
+          />
+        ) : null}
       </div>
     </section>
   );

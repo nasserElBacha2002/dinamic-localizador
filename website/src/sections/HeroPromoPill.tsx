@@ -13,12 +13,9 @@ export function HeroPromoPill({ promotion, planName }: { promotion: PublicLaunch
       data-testid="hero-promo-pill"
       aria-label={`${promotion.displayName}: ${benefit} en ${planName}. Ver condiciones del plan`}
     >
-      {promotion.displayName} · <strong>{benefit}</strong> en {planName}
+      <span className={classes.heroPromoPillText}>
+        {promotion.displayName} · <strong className={classes.heroPromoPillEmphasis}>{benefit}</strong> en {planName}
+      </span>
     </a>
   );
-}
-
-/** @deprecated Usar HeroPromoPill en el hero (DIN-698). */
-export function PromotionBar(props: { promotion: PublicLaunchPromotion; planName: string }) {
-  return <HeroPromoPill {...props} />;
 }

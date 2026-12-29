@@ -26,6 +26,94 @@ async function waitForServer(ms = 15000) {
   throw new Error(`Preview no respondió en :${port}`);
 }
 
+const MOCK_CATALOG = {
+  data: {
+    plans: [
+      {
+        planId: "launch",
+        planCode: "LANZAMIENTO",
+        planKind: "STANDARD",
+        displayName: "Plan Lanzamiento",
+        marketingFeatures: ["Soporte"],
+        tiers: [{
+          tierId: "tier",
+          seatMin: 1,
+          seatMax: null,
+          priceOptions: [{ priceId: "price", billingPeriod: "MONTHLY", amount: "300", currency: "USD" }],
+        }],
+      },
+      {
+        planId: "trial",
+        offerKind: "TRIAL",
+        planKind: "STANDARD",
+        displayName: "Prueba",
+        marketingFeatures: [],
+        trialLimits: {
+          durationDays: 15,
+          seatMax: 12,
+          locationMax: 4,
+          registrationAvailable: true,
+        },
+        tiers: [{
+          tierId: "trial-tier",
+          seatMin: 1,
+          seatMax: 12,
+          priceOptions: [{ priceId: "trial-price", billingPeriod: "MONTHLY", amount: "0", currency: "USD" }],
+        }],
+      },
+    ],
+  },
+};
+
+const MOCK_LAUNCH_PROMOTION = {
+  data: {
+    available: true,
+    promotion: {
+      billingPlanId: "launch",
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+      displayName: "Lanzamiento Argentina 2027",
+      registrationEligible: true,
+      referenceCurrency: "USD",
+      referenceMonthlyAmount: "300",
+      settlementNote: "Transferencia bancaria.",
+      registrationPath: "https://app.dinamicoperations.com/registro/promocion",
+      stages: [
+        { stageOrder: 1, stageKind: "TRIAL_NO_COMMITMENT", periodCount: 1, summary: "Mes 1 sin compromiso." },
+        { stageOrder: 2, stageKind: "BONIFIED", periodCount: 2, summary: "2 meses bonificados." },
+        { stageOrder: 3, stageKind: "PAID_COMMITMENT", periodCount: 12, summary: "12 meses pagos." },
+      ],
+    },
+  },
+};
+
+async function mockCommercialApi(context) {
+  await context.route("**/api/public/commercial/**", (route) => {
+    const url = route.request().url();
+    if (url.includes("/catalog")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(MOCK_CATALOG),
+      });
+    }
+    if (url.includes("/launch-promotion")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(MOCK_LAUNCH_PROMOTION),
+      });
+    }
+    if (url.includes("/trial-registration")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: { enabled: true, available: true } }),
+      });
+    }
+    return route.continue();
+  });
+}
+
 async function blockExternalNetwork(context) {
   await context.route("**/*", (route) => {
     const url = route.request().url();
@@ -56,26 +144,44 @@ try {
 
   const desktop = await desktopBrowser.newContext({ viewport: { width: 1440, height: 900 } });
   await blockExternalNetwork(desktop);
+  await mockCommercialApi(desktop);
   const mobile = await mobileBrowser.newContext({
     ...devices["iPhone 12 Pro"],
     viewport: { width: 390, height: 844 },
   });
   await blockExternalNetwork(mobile);
+  await mockCommercialApi(mobile);
 
   const initPage = async (page) => {
     await page.addInitScript(() => {
       localStorage.setItem("dop_cookie_consent", "essential");
+      globalThis.__VITE_API_URL__ = `${globalThis.location.origin}/api`;
     });
   };
+
+  const narrow = await mobileBrowser.newContext({ viewport: { width: 320, height: 844 } });
+  await blockExternalNetwork(narrow);
+  await mockCommercialApi(narrow);
 
   for (const [label, context] of [
     ["desktop", desktop],
     ["mobile", mobile],
+    ["mobile-320", narrow],
   ]) {
     const page = await context.newPage();
     await initPage(page);
     await page.goto(baseUrl, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Aceptar" }).click({ timeout: 3000 }).catch(() => {});
+    await page.locator("[data-testid='hero-promo-pill']").waitFor({ timeout: 12000 }).catch(() => {});
+    const docHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.screenshot({ path: path.join(outDir, `home-hero-${label}.png`) });
+    const pill = page.locator("[data-testid='hero-promo-pill']");
+    if (await pill.count()) {
+      await pill.screenshot({ path: path.join(outDir, `hero-promo-pill-${label}.png`) });
+    }
+    await page.evaluate((h) => {
+      globalThis.__din698DocHeight = h;
+    }, docHeight);
 
     const commercial = page.locator("[data-testid='commercial-section']");
     await commercial.scrollIntoViewIfNeeded();

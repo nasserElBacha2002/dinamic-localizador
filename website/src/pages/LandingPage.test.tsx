@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 
 import { after, afterEach, before, describe, it } from "node:test";
 import React from "react";
-import { TRIAL_OFFER_ONE_LINER, TRIAL_WHATSAPP_INCLUDED_LINE } from "../content/commercial-offers-copy";
+import { TRIAL_WHATSAPP_INCLUDED_LINE } from "../content/commercial-offers-copy";
+import { formatTrialOfferOneLiner } from "../content/trial-includes";
 import { FAQ_SCHEMA_ID, LANDING_FAQ, LANDING_FAQ_IDS, buildFaqJsonLd } from "../content/landing-editorial";
 import { HERO_CONTENT, LANDING_SEO, PRODUCT_VIDEO } from "../content/landing-content";
 
@@ -133,10 +134,10 @@ it("mide los clics de la home y el envío de demo sin datos personales", async (
   click(`nav[id="${menuId}"] a[href='#solicitar-demo']`);
   assertEvent("cta_demo_click", "header");
   click("[data-plan-kind='CUSTOM'] a[href='#solicitar-demo']");
-  const heroTrial = container.querySelector("[data-testid='hero-trial-line']");
-  assert.equal(heroTrial?.tagName, "P");
-  assert.equal(heroTrial?.textContent?.trim(), TRIAL_OFFER_ONE_LINER);
-  assert.equal(heroTrial?.querySelector("a, button"), null);
+  const heroOffers = container.querySelector("[data-testid='hero-offer-lines']");
+  assert.ok(heroOffers?.textContent?.includes(formatTrialOfferOneLiner(15)));
+  assert.ok(heroOffers?.textContent?.includes("Demo:"));
+  assert.equal(heroOffers?.querySelector("a, button"), null);
   click("[data-testid='trial-registration-cta']");
   assertEvent("cta_trial_click", "commercial");
 
@@ -402,7 +403,7 @@ describe("LandingPage", () => {
     const section = getByTestId("operations-summary-section");
     assert.ok(getByRole("heading", { name: /Toda la operación, en una sola vista/i }));
     assert.match(section.textContent ?? "", /exportá horas y ausencias para liquidar sueldos/i);
-    assert.match(section.textContent ?? "", /no instalan otra app/i);
+    assert.match(section.textContent ?? "", /sin instalar otra app/i);
     assert.match(section.textContent ?? "", /Servicios hoy/i);
     assert.match(section.textContent ?? "", /Cobertura/i);
     assert.match(section.textContent ?? "", /Presentismo/i);
@@ -798,7 +799,7 @@ describe("LandingPage", () => {
     assert.ok(trialCard);
     assert.ok(
       trialCard.textContent?.includes(
-        "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y asistencia por WhatsApp incluidos.",
+        "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y registro de asistencia por WhatsApp incluidos.",
       ),
     );
     assert.equal([...trialCard.querySelectorAll("p")].some((node) => node.textContent?.trim() === "Incluye"), false);

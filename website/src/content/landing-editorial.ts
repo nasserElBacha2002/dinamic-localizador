@@ -1,4 +1,4 @@
-import { standardTrialVsLaunchPromotionFaqAnswer, tryBeforeContractingFaqAnswer } from "./commercial-offers-copy";
+import { DEMO_OFFER_ONE_LINER, standardTrialVsLaunchPromotionFaqAnswer, tryBeforeContractingFaqAnswer } from "./commercial-offers-copy";
 import { FAQ_TRIAL_LIMITS, trialIncludeLines } from "./trial-includes";
 import { BRAND_LOGO_HORIZONTAL_SRC, BRAND_PRODUCT_NAME } from "../brand/brand-assets";
 import { DEMO_CTA_LABEL, LANDING_SEO } from "./landing-content";
@@ -202,10 +202,7 @@ export const LANDING_FAQ = {
       id: LANDING_FAQ_IDS.requestDemo,
       question: "¿Cómo puedo solicitar una demostración?",
       answer: [
-        {
-          type: "text",
-          value: "Completá el formulario en menos de un minuto y coordinamos una demo a tu medida. ",
-        },
+        { type: "text", value: `${DEMO_OFFER_ONE_LINER} ` },
         { type: "link", href: LANDING_INTERNAL_LINKS.solicitarDemo, label: FAQ_PRIMARY_CTA_LABEL },
         { type: "text", value: "." },
       ],

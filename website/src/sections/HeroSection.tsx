@@ -3,9 +3,11 @@ import { trackMarketingEvent } from "../analytics/marketing-events";
 import { SectionGuideCurve } from "../components/SectionGuideCurve";
 import { WhatsAppContactLink } from "../components/WhatsAppContactLink";
 import type { PublicLaunchPromotion } from "../api/public-launch-promotion.api";
-import { DEMO_OFFER_ONE_LINER, TRIAL_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
+import { DEMO_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
 import { HERO_CONTENT } from "../content/landing-content";
-import { HeroPromoPill } from "./PromotionBar";
+import { FAQ_TRIAL_LIMITS, formatTrialOfferOneLiner } from "../content/trial-includes";
+import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
+import { HeroPromoPill } from "./HeroPromoPill";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -51,6 +53,10 @@ export function HeroSection({
   launchPromotion?: { promotion: PublicLaunchPromotion; planName: string } | null;
 }) {
   const useMobileDashboardStill = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
+  const catalog = usePublicCommercialCatalog();
+  const trialDays =
+    catalog.data?.plans.find((plan) => plan.offerKind === "TRIAL")?.trialLimits?.durationDays
+    ?? FAQ_TRIAL_LIMITS.durationDays;
 
   useEffect(() => {
     trackMarketingEvent("landing_view");
@@ -100,12 +106,9 @@ export function HeroSection({
                   <HeroTrustCheckIcon />
                   {HOME_SETUP_FACT}
                 </span>
-                <div className={classes.heroOfferLines} data-testid="hero-offer-lines">
-                  <p className={classes.heroOfferLine}>{DEMO_OFFER_ONE_LINER}</p>
-                  <p className={classes.heroOfferLine} data-testid="hero-trial-line">
-                    {TRIAL_OFFER_ONE_LINER}
-                  </p>
-                </div>
+                <p className={classes.heroOfferLine} data-testid="hero-offer-lines">
+                  {DEMO_OFFER_ONE_LINER} {formatTrialOfferOneLiner(trialDays)}
+                </p>
               </div>
             </div>
             <div className={classes.heroChaos}>

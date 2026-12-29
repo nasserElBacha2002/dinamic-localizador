@@ -1,6 +1,7 @@
 import type { PublicCommercialTrialLimits } from "../types/public-commercial-catalog";
 
-export const TRIAL_WHATSAPP_INCLUDED_LINE = "Asistencia por WhatsApp incluida en la prueba" as const;
+export const TRIAL_WHATSAPP_INCLUDED_LINE =
+  "Registro de asistencia por WhatsApp incluido en la prueba" as const;
 
 type TrialIncludesLimits = Omit<PublicCommercialTrialLimits, "requiresPaymentMethod" | "registrationAvailable">;
 
@@ -14,6 +15,13 @@ export const FAQ_TRIAL_LIMITS = {
   whatsappDailyOutbounds: 25,
   whatsappWeeklyOutbounds: 75,
 } satisfies TrialIncludesLimits;
+
+export function formatTrialOfferOneLiner(durationDays: number): string {
+  if (durationDays <= 0) {
+    return "Probá gratis con registro propio, sin tarjeta.";
+  }
+  return `Probá gratis: ${durationDays} días de uso real con registro propio, sin tarjeta.`;
+}
 
 export function trialIncludeLines(limits: TrialIncludesLimits): string[] {
   return [

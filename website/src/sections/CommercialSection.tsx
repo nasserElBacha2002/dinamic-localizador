@@ -5,8 +5,7 @@ import { DEMO_CTA_LABEL, COMMERCIAL_SECTION } from "../content/landing-content";
 import { buildOperationsRegistrationUrl, buildOperationsTrialRegistrationUrl } from "../config/operations-app-url";
 import type { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { usePublicTrialRegistration } from "../hooks/usePublicTrialRegistration";
-import { TRIAL_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
-import { trialIncludeLines } from "../content/trial-includes";
+import { formatTrialOfferOneLiner, trialIncludeLines } from "../content/trial-includes";
 import { rememberSelectedCommercialPlan } from "../content/selected-commercial-plan";
 import { useInView } from "../hooks/useInView";
 import { usePrefersReducedMotion } from "../hooks/usePrefersReducedMotion";
@@ -191,7 +190,6 @@ function PlanCommercialHeader({
         <h3 id={`plan-${offering.planId}`} className={classes.commercialPlanName}>
           {isTrial ? "Prueba gratis" : offering.displayName}
         </h3>
-        {isTrial ? <p className={classes.commercialTrialOneLiner}>{TRIAL_OFFER_ONE_LINER}</p> : null}
         {promotion ? <p className={classes.commercialBillingNote}>{promotion.displayName}</p> : null}
         {!promotion && !isTrial && offering.marketingDrive?.trim() ? (
           <p className={classes.commercialPlanDrive}>{offering.marketingDrive.trim()}</p>
@@ -229,13 +227,18 @@ function TrialOfferBody({
   const price = offering.tiers[0]?.priceOptions[0];
   const includeLines = limits ? trialIncludeLines(limits) : [];
   const trialIncludesFallback =
-    "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y asistencia por WhatsApp incluidos.";
+    "Probá Dinamic Operations sin costo, con colaboradores, ubicaciones y registro de asistencia por WhatsApp incluidos.";
   const priceLabel = price ? formatPublicAmount(price.amount, price.currency) : "US$ 0";
 
   return (
     <>
+      {limits ? (
+        <p className={classes.commercialTrialOneLiner} data-testid="commercial-trial-offer-line">
+          {formatTrialOfferOneLiner(limits.durationDays)}
+        </p>
+      ) : null}
       {limits && includeLines.length > 0 ? (
-        <div className={classes.commercialPlanIncludes}>
+        <div className={classes.commercialPlanIncludes} data-testid="commercial-trial-includes">
           <p className={classes.commercialPlanIncludesTitle}>Incluye</p>
           <ul className={classes.commercialPlanIncludesList}>
             {includeLines.map((line) => (

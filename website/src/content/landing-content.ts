@@ -37,8 +37,12 @@ export const EMPLOYEE_COUNT_RANGES = [
 export const OPERATIONS_SUMMARY_CONTENT = {
   title: "Toda la operación, en una sola vista.",
   lead:
-    "Entendé el estado de tu operación de un vistazo y exportá horas y ausencias para liquidar sueldos. Los operarios no instalan otra app: marcan llegada por WhatsApp y vos ves el resultado en el tablero.",
+    "Exportá horas y ausencias para liquidar sueldos; fichaje por WhatsApp sin otra app y el tablero en tiempo real.",
 } as const;
+
+/** Copy compartido entre la sección #control y el prerender de la home. */
+export const WHATSAPP_CONTROL_LEAD =
+  "Fichaje con ubicación, avisos y cambios por WhatsApp, sin instalar otra app en el celular del operario." as const;
 
 export const SITUATIONS = [
   {

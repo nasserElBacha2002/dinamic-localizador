@@ -1,8 +1,5 @@
-import {
-  DEMO_OFFER_ONE_LINER,
-  LAUNCH_PROMOTION_VS_TRIAL_LINE,
-  TRIAL_OFFER_ONE_LINER,
-} from "./commercial-offers-copy";
+import { DEMO_OFFER_ONE_LINER, LAUNCH_PROMOTION_VS_TRIAL_LINE } from "./commercial-offers-copy";
+import { FAQ_TRIAL_LIMITS, formatTrialOfferOneLiner } from "./trial-includes";
 import { LANDING_INTERNAL_LINKS } from "./landing-editorial";
 
 export const LAUNCH_PROMOTION_LANDING_SEO = {
@@ -21,5 +18,5 @@ export const LAUNCH_PROMOTION_LANDING_HERO = {
     href: LANDING_INTERNAL_LINKS.solicitarDemo,
     label: "Solicitar demo",
   },
-  standardTrialNote: `${DEMO_OFFER_ONE_LINER} ${TRIAL_OFFER_ONE_LINER}`,
+  standardTrialNote: `${DEMO_OFFER_ONE_LINER} ${formatTrialOfferOneLiner(FAQ_TRIAL_LIMITS.durationDays)}`,
 } as const;

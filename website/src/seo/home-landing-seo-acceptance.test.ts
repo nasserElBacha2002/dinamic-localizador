@@ -169,8 +169,12 @@ describe("home landing SEO (DIN-471)", () => {
           ),
         );
         assert.doesNotMatch(answerText, /\(45 por semana\)|\(75 por semana\)/);
-      } else if (item.id === LANDING_FAQ_IDS.launchVsStandardTrial) {
+      } else if (
+        item.id === LANDING_FAQ_IDS.launchVsStandardTrial ||
+        item.id === LANDING_FAQ_IDS.tryBeforeContracting
+      ) {
         assert.match(answerText, /15 días/i);
+        assert.doesNotMatch(answerText, /\(45 por semana\)|\(75 por semana\)/);
       } else {
         assert.doesNotMatch(answerText, /15 días/i);
       }

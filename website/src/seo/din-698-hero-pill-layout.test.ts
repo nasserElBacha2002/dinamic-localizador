@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildHeroPromoPillCompactLabel } from "../content/hero-promo-pill-copy";
+
+const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const distIndex = join(websiteRoot, "dist/index.html");
+
+const fixturePromotion = {
+  promotionCode: "ARGENTINA_LAUNCH_2027",
+  displayName: "Lanzamiento Argentina 2027",
+  description: null,
+  referenceCurrency: "USD",
+  referenceMonthlyAmount: "300",
+  settlementNote: "x",
+  stages: [
+    { stageOrder: 1, stageKind: "BONIFIED", periodCount: 3, contractualCommitment: false, summary: "3 meses" },
+  ],
+  billingPlanId: "launch",
+  registrationEligible: true,
+  registrationPath: "/registro",
+};
+
+describe("DIN-698 hero promo pill layout", () => {
+  it("expone etiqueta compacta esperada para viewport móvil", () => {
+    assert.equal(buildHeroPromoPillCompactLabel(fixturePromotion), "Lanzamiento 2027 · 3 meses gratis");
+  });
+
+  it("ejecuta gate Playwright cuando DIN698_PILL_GATE=1", async (t) => {
+    if (process.env.DIN698_PILL_GATE !== "1") {
+      t.skip("Definir DIN698_PILL_GATE=1 tras npm run build para verificar overflow y banner (scripts/din-698-pill-layout-gate.mjs).");
+      return;
+    }
+    if (!existsSync(distIndex)) {
+      throw new Error("dist/ requerido: npm run build antes del gate DIN-698 pill.");
+    }
+    const { execSync } = await import("node:child_process");
+    execSync("node scripts/din-698-pill-layout-gate.mjs", {
+      cwd: websiteRoot,
+      stdio: "inherit",
+      env: { ...process.env },
+    });
+  });
+});

@@ -162,10 +162,14 @@ try {
   const narrow = await mobileBrowser.newContext({ viewport: { width: 320, height: 844 } });
   await blockExternalNetwork(narrow);
   await mockCommercialApi(narrow);
+  const mobile360 = await mobileBrowser.newContext({ viewport: { width: 360, height: 780 } });
+  await blockExternalNetwork(mobile360);
+  await mockCommercialApi(mobile360);
 
   for (const [label, context] of [
     ["desktop", desktop],
     ["mobile", mobile],
+    ["mobile-360", mobile360],
     ["mobile-320", narrow],
   ]) {
     const page = await context.newPage();
@@ -197,6 +201,19 @@ try {
     await page.screenshot({ path: path.join(outDir, `faq-demo-trial-promo-${label}.png`) });
     await page.close();
   }
+
+  const cookieShot = await mobileBrowser.newContext({ viewport: { width: 320, height: 568 } });
+  await blockExternalNetwork(cookieShot);
+  await mockCommercialApi(cookieShot);
+  const cookiePage = await cookieShot.newPage();
+  await cookiePage.addInitScript(() => {
+    globalThis.__VITE_API_URL__ = `${globalThis.location.origin}/api`;
+    localStorage.removeItem("dop_cookie_consent");
+    localStorage.removeItem("dop-cookie-consent");
+  });
+  await cookiePage.goto(baseUrl, { waitUntil: "networkidle" });
+  await cookiePage.locator("#dop-cookie-banner").waitFor({ timeout: 8000 });
+  await cookiePage.screenshot({ path: path.join(outDir, "first-screen-320x568-cookie-banner.png") });
 
   console.log(`Capturas DIN-698 en ${outDir}`);
 } finally {

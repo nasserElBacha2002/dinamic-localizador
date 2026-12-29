@@ -124,6 +124,49 @@ afterEach(() => {
 });
 
 describe("DIN-698 home clarity y copy unificado", () => {
+  it("home solicita el catálogo público una sola vez", async (t) => {
+    let catalogCalls = 0;
+    const env = globalThis as { __VITE_API_URL__?: string };
+    env.__VITE_API_URL__ = "https://api.test.local/api";
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      const url = String(input);
+      if (url.endsWith("/catalog")) {
+        catalogCalls += 1;
+        return Response.json({
+          data: {
+            plans: [{
+              planId: "trial",
+              offerKind: "TRIAL",
+              planKind: "STANDARD",
+              displayName: "Prueba",
+              marketingFeatures: [],
+              trialLimits: {
+                durationDays: CATALOG_TRIAL_DAYS,
+                seatMax: 12,
+                locationMax: 4,
+                registrationAvailable: true,
+              },
+              tiers: [],
+            }],
+          },
+        });
+      }
+      if (url.endsWith("/trial-registration")) {
+        return Response.json({ data: { enabled: true, available: true } });
+      }
+      if (url.endsWith("/launch-promotion")) {
+        return Response.json({ data: { available: false } });
+      }
+      return Response.json({ data: { available: false } });
+    });
+    t.after(() => {
+      delete env.__VITE_API_URL__;
+    });
+    renderPage(React.createElement(LandingPage));
+    await waitFor(() => {
+      assert.equal(catalogCalls, 1);
+    });
+  });
   it("prerender mantiene piso de palabras y copy de demo/prueba", () => {
     const text = stripVisibleHtmlForEditorial(buildHomePrerenderHtml());
     const words = countEditorialWords(text);
@@ -170,6 +213,7 @@ describe("DIN-698 home clarity y copy unificado", () => {
     );
     assert.match(pill!.textContent ?? "", /Plan Lanzamiento/i);
     assert.ok(pill!.querySelector("span strong"));
+    assert.match(pill!.textContent ?? "", /Lanzamiento 2027 · 3 meses gratis/);
 
     const includes = container.querySelector("[data-testid='commercial-trial-includes']");
     assert.ok(includes);

@@ -42,6 +42,7 @@ export function LandingPage() {
       <MarketingHeader />
       <main>
         <HeroSection
+          catalogQuery={catalogQuery}
           launchPromotion={promotion && promotedPlan
             ? { promotion, planName: promotedPlan.displayName }
             : null}

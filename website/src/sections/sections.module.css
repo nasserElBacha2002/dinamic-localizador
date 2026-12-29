@@ -188,6 +188,8 @@
 }
 
 .heroCopy {
+  min-width: 0;
+  max-width: 100%;
   text-align: left;
 }
 
@@ -2631,7 +2633,8 @@
 
 .heroPromoPill {
   display: inline-block;
-  max-width: 100%;
+  box-sizing: border-box;
+  max-width: min(100%, calc(100vw - 2rem));
   margin: 0 0 0.2rem;
   padding: 0.25rem 0.6rem;
   border-radius: 999px;
@@ -2641,12 +2644,29 @@
   font-weight: 500;
   line-height: 1.25;
   text-decoration: none;
+  vertical-align: top;
 }
 
-.heroPromoPillText {
+.heroPromoPillTextCompact,
+.heroPromoPillTextFull {
   display: inline;
   white-space: nowrap;
-  font-size: clamp(0.65rem, 2.35vw, 0.8125rem);
+  font-size: 0.75rem;
+}
+
+.heroPromoPillTextFull {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .heroPromoPillTextCompact {
+    display: none;
+  }
+
+  .heroPromoPillTextFull {
+    display: inline;
+    font-size: 0.8125rem;
+  }
 }
 
 .heroPromoPillEmphasis {

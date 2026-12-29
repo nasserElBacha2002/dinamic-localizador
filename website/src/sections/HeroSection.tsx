@@ -6,7 +6,7 @@ import type { PublicLaunchPromotion } from "../api/public-launch-promotion.api";
 import { DEMO_OFFER_ONE_LINER } from "../content/commercial-offers-copy";
 import { HERO_CONTENT } from "../content/landing-content";
 import { FAQ_TRIAL_LIMITS, formatTrialOfferOneLiner } from "../content/trial-includes";
-import { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
+import type { usePublicCommercialCatalog } from "../hooks/usePublicCommercialCatalog";
 import { HeroPromoPill } from "./HeroPromoPill";
 import { HOME_SETUP_FACT } from "../content/home-faq-content";
 import { LANDING_MOBILE_MEDIA_QUERY } from "../constants/responsive";
@@ -49,13 +49,14 @@ function HeroTrustArrowIcon() {
 
 export function HeroSection({
   launchPromotion = null,
+  catalogQuery,
 }: {
   launchPromotion?: { promotion: PublicLaunchPromotion; planName: string } | null;
+  catalogQuery: ReturnType<typeof usePublicCommercialCatalog>;
 }) {
   const useMobileDashboardStill = useMediaQuery(LANDING_MOBILE_MEDIA_QUERY);
-  const catalog = usePublicCommercialCatalog();
   const trialDays =
-    catalog.data?.plans.find((plan) => plan.offerKind === "TRIAL")?.trialLimits?.durationDays
+    catalogQuery.data?.plans.find((plan) => plan.offerKind === "TRIAL")?.trialLimits?.durationDays
     ?? FAQ_TRIAL_LIMITS.durationDays;
 
   useEffect(() => {

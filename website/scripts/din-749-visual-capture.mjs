@@ -1,6 +1,7 @@
 /**
- * Capturas DIN-749: preview del build de producción.
+ * Capturas DIN-749: preview del build de producción (red local únicamente).
  * Uso: npm run build && node scripts/din-749-visual-capture.mjs
+ * Variables: DIN749_OUT_DIR, DIN749_PORT (default 4173).
  */
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -9,8 +10,9 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const websiteRoot = path.resolve(__dirname, "..");
-const outDir = "/opt/cursor/artifacts/din-749";
-const baseUrl = "http://127.0.0.1:4173/";
+const outDir = process.env.DIN749_OUT_DIR ?? "/opt/cursor/artifacts/din-749";
+const port = process.env.DIN749_PORT ?? "4173";
+const baseUrl = `http://127.0.0.1:${port}/`;
 
 async function waitForServer(ms = 15000) {
   const start = Date.now();
@@ -22,7 +24,7 @@ async function waitForServer(ms = 15000) {
       await new Promise((r) => setTimeout(r, 200));
     }
   }
-  throw new Error("Preview no respondió en :4173");
+  throw new Error(`Preview no respondió en :${port}`);
 }
 
 function clearConsentInit() {
@@ -32,21 +34,38 @@ function clearConsentInit() {
   };
 }
 
+async function blockExternalNetwork(context) {
+  await context.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")) {
+      return route.continue();
+    }
+    return route.abort("blockedbyclient");
+  });
+}
+
 async function measureBanner(page) {
   return page.locator("#dop-cookie-banner").evaluate((banner) => {
     const buttons = [...banner.querySelectorAll("button")];
     return {
-      bannerHeightPx: Math.ceil(banner.getBoundingClientRect().height),
-      buttonHeightsPx: buttons.map((button) => Math.ceil(button.getBoundingClientRect().height)),
+      bannerHeightPx: banner.getBoundingClientRect().height,
+      buttonHeightsPx: buttons.map((button) => button.getBoundingClientRect().height),
     };
   });
 }
 
-const preview = spawn("npm", ["run", "preview", "--", "--host", "127.0.0.1", "--port", "4173"], {
-  cwd: websiteRoot,
-  stdio: "ignore",
-  detached: true,
-});
+const preview = spawn(
+  "npm",
+  ["run", "preview", "--", "--host", "127.0.0.1", "--port", port, "--strictPort"],
+  {
+    cwd: websiteRoot,
+    stdio: "ignore",
+    detached: true,
+  },
+);
+
+let desktopBrowser;
+let mobileBrowser;
 
 try {
   await waitForServer();
@@ -54,19 +73,22 @@ try {
 
   const { chromium, devices } = await import("playwright");
 
-  const desktopBrowser = await chromium.launch();
-  const mobileBrowser = await chromium.launch();
+  desktopBrowser = await chromium.launch();
+  mobileBrowser = await chromium.launch();
   const desktop = await desktopBrowser.newContext({ viewport: { width: 1440, height: 900 } });
+  await blockExternalNetwork(desktop);
   const mobile390 = await mobileBrowser.newContext({
     ...devices["iPhone 12 Pro"],
     viewport: { width: 390, height: 844 },
   });
+  await blockExternalNetwork(mobile390);
   const mobile320 = await mobileBrowser.newContext({
-    viewport: { width: 320, height: 844 },
+    viewport: { width: 320, height: 740 },
     userAgent: devices["iPhone 12 Pro"].userAgent,
     isMobile: true,
     hasTouch: true,
   });
+  await blockExternalNetwork(mobile320);
 
   const desktopPage = await desktop.newPage();
   await desktopPage.addInitScript(clearConsentInit());
@@ -95,15 +117,17 @@ try {
 
   const meta = {
     outDir,
+    port,
     mobile390: metrics390,
     mobile320: metrics320,
     capturedAt: new Date().toISOString(),
   };
   await writeFile(path.join(outDir, "capture-meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
   console.log(JSON.stringify(meta, null, 2));
-
-  await desktopBrowser.close();
-  await mobileBrowser.close();
 } finally {
-  process.kill(-preview.pid);
+  await desktopBrowser?.close().catch(() => {});
+  await mobileBrowser?.close().catch(() => {});
+  if (preview.pid) {
+    process.kill(-preview.pid, "SIGTERM");
+  }
 }

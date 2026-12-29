@@ -179,6 +179,12 @@ describe("cookie consent avanzado", () => {
       declarations.get("#dop-cookie-banner .dop-consent__action min-height"),
       BANNER_MOBILE_ACTION_MIN_HEIGHT,
     );
+    assert.equal(BANNER_MOBILE_ACTION_MIN_HEIGHT, "2.5rem");
+    assert.ok(2.5 * 16 >= 32, "min-height móvil debe ser al menos 32px (2.5rem @ 16px)");
+    assert.equal(
+      declarations.get("#dop-cookie-banner .dop-consent__privacy-link--mobile white-space"),
+      "nowrap",
+    );
     assert.equal(declarations.get("html.dop-cookie-banner-visible scroll-padding-bottom"), "var(--dop-cookie-banner-height)");
     assert.equal(declarations.get("html.dop-cookie-banner-visible body padding-bottom"), "var(--dop-cookie-banner-height)");
   });
@@ -279,6 +285,10 @@ describe("cookie consent avanzado", () => {
       ),
     );
     const mobileCopy = banner?.querySelector(".dop-consent__copy--mobile");
+    assert.equal(
+      mobileCopy?.textContent ?? "",
+      `${BANNER_COPY_MOBILE}Privacidad.`,
+    );
     assert.match(
       mobileCopy?.textContent ?? "",
       new RegExp(`${BANNER_COPY_MOBILE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}Privacidad\\.`),

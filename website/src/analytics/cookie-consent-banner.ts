@@ -122,6 +122,9 @@ const BANNER_CSS = `
     font-size: 0.6875rem;
     line-height: 1.2;
   }
+  #dop-cookie-banner .dop-consent__privacy-link--mobile {
+    white-space: nowrap;
+  }
   #dop-cookie-banner .dop-consent__actions {
     width: auto;
     flex-direction: row;
@@ -179,6 +182,7 @@ function createBanner(): HTMLElement {
   const copyMobile = document.createElement("p");
   copyMobile.className = "dop-consent__copy dop-consent__copy--mobile";
   const mobilePrivacy = privacyLink.cloneNode(true) as HTMLAnchorElement;
+  mobilePrivacy.className = "dop-consent__privacy-link--mobile";
   mobilePrivacy.textContent = "Privacidad";
   copyMobile.append(document.createTextNode(BANNER_COPY_MOBILE), mobilePrivacy, document.createTextNode("."));
 

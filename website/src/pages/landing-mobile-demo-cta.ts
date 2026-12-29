@@ -15,10 +15,3 @@ export function landingMobileSuppressesVideoDemoCta(catalogQuery: CatalogQuery):
   }
   return catalogQuery.data.plans.some((plan) => plan.planKind === "CUSTOM");
 }
-
-export function listLandingMobileDemoNavLinks(container: ParentNode): HTMLAnchorElement[] {
-  return Array.from(container.querySelectorAll('main a[href="#solicitar-demo"], footer a[href="#solicitar-demo"]')).filter(
-    (link): link is HTMLAnchorElement =>
-      link instanceof HTMLAnchorElement && link.textContent?.trim() === "Solicitá una demo",
-  );
-}

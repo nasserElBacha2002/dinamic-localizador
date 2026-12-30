@@ -22,20 +22,23 @@ const FIELD_ALIASES = new Map<string, keyof NormalizedPromotionAttribution>([
   ["signup_referrer_domain", "signup_referrer_domain"],
 ]);
 
+const JWT_SEGMENT = /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/;
 const JWT_LIKE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const UUID_LIKE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LONG_HEX_TOKEN = /^[0-9a-f]{32,}$/i;
 const EMAIL_LIKE = /@[A-Za-z0-9.-]*\.[A-Za-z]{2,}/i;
 const EMAIL_ENCODED = /%40/i;
 const URL_SCHEME = /https?:\/\//i;
 const URL_WWW = /\bwww\./i;
-const PRIVATE_PATH_PREFIXES = [
-  "/api/",
-  "/companies/",
-  "/employees/",
-  "/login",
-  "/registro/",
-  "/admin",
-  "/platform/",
-] as const;
+
+/** Páginas sueltas publicadas (sin barra final salvo `/`). */
+const PUBLIC_WEBSITE_EXACT_PATHS = new Set([
+  "/",
+  "/software-empresas-limpieza",
+  "/privacidad",
+  "/preguntas-frecuentes",
+]);
 
 const LENGTH_BY_FIELD: Record<keyof NormalizedPromotionAttribution, number> = {
   signup_source: 128,
@@ -84,40 +87,60 @@ const looksLikePhone = (value: string): boolean => {
   return false;
 };
 
+const containsEmailLikeMarker = (value: string): boolean =>
+  value.includes("@") || EMAIL_ENCODED.test(value) || EMAIL_LIKE.test(value);
+
 const rejectSensitiveScalar = (value: string): boolean =>
   hasControlChar(value) ||
-  EMAIL_LIKE.test(value) ||
-  EMAIL_ENCODED.test(value) ||
+  containsEmailLikeMarker(value) ||
   looksLikePhone(value) ||
   URL_SCHEME.test(value) ||
   URL_WWW.test(value) ||
   JWT_LIKE.test(value) ||
+  JWT_SEGMENT.test(value) ||
+  UUID_LIKE.test(value) ||
+  LONG_HEX_TOKEN.test(value) ||
   value.includes("?") ||
   value.includes("#");
 
+const normalizeMarketingPath = (pathOnly: string): string => {
+  if (pathOnly.length > 1 && pathOnly.endsWith("/")) {
+    return pathOnly.slice(0, -1);
+  }
+  return pathOnly;
+};
+
 const isPublicWebsitePath = (pathOnly: string): boolean => {
-  if (!pathOnly.startsWith("/") || pathOnly.startsWith("//")) {
+  const path = normalizeMarketingPath(pathOnly);
+  if (!path.startsWith("/") || path.startsWith("//")) {
     return false;
   }
-  if (pathOnly.includes("..") || pathOnly.includes("@")) {
+  if (path.includes("..") || path.includes("@")) {
     return false;
   }
-  const lower = pathOnly.toLowerCase();
-  for (const prefix of PRIVATE_PATH_PREFIXES) {
-    if (lower === prefix.slice(0, -1) || lower.startsWith(prefix)) {
-      return false;
-    }
+  if (PUBLIC_WEBSITE_EXACT_PATHS.has(path)) {
+    return true;
   }
-  return /^\/[\w./%\-áéíóúñü]*$/iu.test(pathOnly);
+  if (/^\/blog\/[\w.%\-áéíóúñü]+$/iu.test(path)) {
+    return true;
+  }
+  if (/^\/casos-de-uso\/[\w./%\-áéíóúñü]+$/iu.test(path)) {
+    return true;
+  }
+  return false;
 };
 
 const sanitizePath = (value: string): string | undefined => {
   const trimmed = value.trim();
   const pathOnly = trimmed.split("?")[0]?.split("#")[0] ?? "";
-  if (!isPublicWebsitePath(pathOnly) || pathOnly.length > LENGTH_BY_FIELD.signup_landing_path) {
+  const normalized = normalizeMarketingPath(pathOnly);
+  if (
+    !isPublicWebsitePath(normalized) ||
+    normalized.length > LENGTH_BY_FIELD.signup_landing_path
+  ) {
     return undefined;
   }
-  return pathOnly;
+  return normalized;
 };
 
 const sanitizeDomain = (value: string): string | undefined => {

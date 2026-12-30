@@ -4,7 +4,20 @@ export { COOKIE_CONSENT_STORAGE_KEY, type CookieConsentChoice };
 
 const MEASUREMENT_COOKIE_NAME = /^(?:_ga|_ga_.+|_gcl_.+|li_[a-z0-9_]+)$/;
 
+let rememberedCookieConsent: CookieConsentChoice | null = null;
+
+export function rememberCookieConsentChoice(choice: CookieConsentChoice): void {
+  rememberedCookieConsent = choice;
+}
+
+export function resetRememberedCookieConsentForTests(): void {
+  rememberedCookieConsent = null;
+}
+
 export function readCookieConsent(): CookieConsentChoice | null {
+  if (rememberedCookieConsent === "accepted" || rememberedCookieConsent === "rejected") {
+    return rememberedCookieConsent;
+  }
   let choice: CookieConsentChoice | null = null;
   try {
     const storage = localStorage;
@@ -27,6 +40,7 @@ export function readCookieConsent(): CookieConsentChoice | null {
 }
 
 export function writeCookieConsent(choice: CookieConsentChoice): void {
+  rememberCookieConsentChoice(choice);
   try {
     const storage = localStorage;
     storage.setItem(COOKIE_CONSENT_STORAGE_KEY, choice);

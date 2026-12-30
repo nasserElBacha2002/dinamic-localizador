@@ -84,9 +84,31 @@ describe("sanitizePublicPromotionRegistrationAttribution", () => {
       undefined,
     );
     assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({ utm_source: "ana@localhost" }),
+      undefined,
+    );
+    assert.equal(
       sanitizePublicPromotionRegistrationAttribution({
         utm_source: "user%40test.com",
         utm_campaign: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        utm_campaign: "promo_eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        utm_content: "550e8400-e29b-41d4-a716-446655440000",
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        utm_term: "a1b2c3d4e5f6789012345678901234abcd",
       }),
       undefined,
     );
@@ -101,6 +123,19 @@ describe("sanitizePublicPromotionRegistrationAttribution", () => {
         signup_landing_path: "/registro/promocion",
       }),
       undefined,
+    );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        signup_landing_path: "/app/verificar-correo",
+      }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizePublicPromotionRegistrationAttribution({
+        signup_landing_path: "/blog/mi-articulo",
+        utm_source: "google",
+      }),
+      { signup_landing_path: "/blog/mi-articulo", signup_source: "google" },
     );
     assert.equal(sanitizePublicPromotionRegistrationAttribution("text"), undefined);
     assert.equal(sanitizePublicPromotionRegistrationAttribution([]), undefined);

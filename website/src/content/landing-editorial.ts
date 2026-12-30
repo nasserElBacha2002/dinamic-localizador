@@ -45,7 +45,7 @@ export const LANDING_INTERNAL_LINKS = {
   solicitarDemo: "/#solicitar-demo",
   faq: "/preguntas-frecuentes/",
   limpieza: "/software-empresas-limpieza/",
-  lanzamientoArgentina2027: "/#comercial",
+  lanzamientoArgentina2027: "/#planes",
   privacidad: "/privacidad/",
   login: "/login",
 } as const;

@@ -92,7 +92,7 @@ export function CommercialSection({
           ))}
         </ol>
 
-        <div className={classes.planGridV2} data-count={plans.length}>
+        <div id="planes" className={classes.planGridV2} data-count={plans.length}>
           {catalogQuery.isLoading ? (
             <article className={classes.commercialPlanCard} data-testid="public-plans-loading">
               <TextFallback message="Cargando planes disponibles…" />

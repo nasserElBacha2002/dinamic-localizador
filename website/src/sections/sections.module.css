@@ -1901,6 +1901,11 @@
   align-items: stretch;
 }
 
+#planes {
+  /* Header fijo + barra promo: la grilla queda legible en mobile al llegar desde FAQ. */
+  scroll-margin-top: calc(var(--m-header-h) + 3.25rem);
+}
+
 .planGridV2[data-count="0"] {
   grid-template-columns: minmax(0, 420px);
 }

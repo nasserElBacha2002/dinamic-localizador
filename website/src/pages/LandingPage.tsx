@@ -38,6 +38,14 @@ export function LandingPage() {
     }
   }, []);
 
+  useEffect(() => {
+    const anchor = window.location.hash.slice(1);
+    if (anchor !== "planes" || catalogQuery.isLoading) {
+      return;
+    }
+    document.getElementById("planes")?.scrollIntoView?.();
+  }, [catalogQuery.isLoading, catalogQuery.data]);
+
   return (
     <div className="marketing-root">
       <MarketingHeader />

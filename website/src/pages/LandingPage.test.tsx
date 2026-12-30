@@ -501,7 +501,7 @@ describe("LandingPage", () => {
   });
 
   it("no duplica ids de anclas de navegación tras el montaje", () => {
-    const anchorIds = ["como-funciona", "control", "situaciones", "operations-today", "comercial", "solicitar-demo"];
+    const anchorIds = ["como-funciona", "control", "situaciones", "operations-today", "comercial", "planes", "solicitar-demo"];
     renderPage(<LandingPage />);
     for (const id of anchorIds) {
       assert.equal(document.querySelectorAll(`#${id}`).length, 1, `id duplicado: ${id}`);

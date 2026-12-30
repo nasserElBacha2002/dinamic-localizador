@@ -56,15 +56,15 @@ describe("website nginx.conf", () => {
     assert.match(conf, /location \^~ \/li\/ \{\s*if \(\$linkedin_campaign_query = ""\) \{\s*return 404;\s*\}\s*return 301 \/\?\$linkedin_campaign_query;\s*\}/);
   });
 
-  it("redirige la URL legacy de lanzamiento Argentina 2027 a la sección comercial de la home", () => {
+  it("redirige la URL legacy de lanzamiento Argentina 2027 al bloque de planes de la home", () => {
     const conf = readFileSync(join(websiteRoot, "nginx.conf"), "utf8");
     assert.match(
       conf,
-      /location = \/lanzamiento-argentina-2027 \{\s*\n\s*return 302 \/\$is_args\$args#comercial;/,
+      /location = \/lanzamiento-argentina-2027 \{\s*\n\s*return 302 \/\$is_args\$args#planes;/,
     );
     assert.match(
       conf,
-      /location = \/lanzamiento-argentina-2027\/ \{\s*\n\s*return 302 \/\$is_args\$args#comercial;/,
+      /location = \/lanzamiento-argentina-2027\/ \{\s*\n\s*return 302 \/\$is_args\$args#planes;/,
     );
     assert.doesNotMatch(conf, /try_files \/lanzamiento-argentina-2027/);
   });

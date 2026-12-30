@@ -26,6 +26,7 @@ const CTA_ORIGINS = new Set([
   "commercial",
   "commercial_plan",
   "launch_campaign",
+  "cleaning_hero",
   "security_hero",
   "facility_hero",
   "post_video",

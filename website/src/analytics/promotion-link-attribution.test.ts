@@ -4,7 +4,7 @@ setupDomEnvironment();
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { COOKIE_CONSENT_STORAGE_KEY, writeCookieConsent } from "./cookie-consent";
+import { writeCookieConsent } from "./cookie-consent";
 import { captureInitialCampaign } from "./campaign-attribution";
 import {
   ATTRIBUTION_SUPPRESSED_PARAM,

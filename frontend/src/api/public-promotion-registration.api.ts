@@ -73,10 +73,16 @@ export async function submitPublicPromotionRegistration(input: {
     if (status !== 400) {
       throw error;
     }
-    const { attribution: _removed, ...withoutAttribution } = body;
+    const retryBody = {
+      registrationRequestKey: body.registrationRequestKey,
+      promotionCode: body.promotionCode,
+      company: body.company,
+      owner: body.owner,
+      companyWebsite: body.companyWebsite,
+    };
     const { data } = await apiClient.post<{ data: Record<string, unknown> }>(
       "public/commercial/promotion-registration-requests",
-      withoutAttribution,
+      retryBody,
     );
     return data.data;
   }

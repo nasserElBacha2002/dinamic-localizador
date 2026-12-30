@@ -16,6 +16,7 @@ import {
   type EphemeralBillingExemptionHandle,
 } from "../../test-helpers/ephemeral-billing-exemption-database";
 import { deleteCompanyCascade } from "../../test-helpers/integration-cleanup";
+import { seedActiveBillingSubscription } from "../../test-helpers/billing-subscription-fixture";
 import { BILLING_LAUNCH_PLAN_CODE } from "../../constants/billing-launch-plan";
 import { ARGENTINA_LAUNCH_2027_FIXTURE } from "../billing/billing-commercial-promotion-argentina-2027.fixture";
 import { billingCommercialPromotionService } from "../billing/billing-commercial-promotion.service";
@@ -247,6 +248,8 @@ describeEphemeral("public company registration promotion (SQL)", () => {
   });
 
   it("persists marketing attribution through activation", async () => {
+    // verifyAndProvision needs full operational schema absent from the billing ephemeral bootstrap;
+    // markTrialProvisioned applies the same UPDATE and leaves marketing_attribution_json untouched.
     const suffix = `${Date.now()}attr`;
     const { promotionCode } = await bootstrapPublishedPromotion(suffix);
     const registrationKey = `promo-attr-${suffix}`.padEnd(16, "0");
@@ -281,31 +284,45 @@ describeEphemeral("public company registration promotion (SQL)", () => {
     assert.equal(parsed.signup_source, "google");
     assert.equal(parsed.cta_origin, "launch_campaign");
 
-    const verificationToken = randomBytes(32).toString("base64url");
-    const tokenHash = hashTrialVerificationToken(verificationToken);
     const row = await companyRegistrationRequestRepository.findByIdempotencyKey(registrationKey);
     assert.ok(row);
-    await companyRegistrationRequestRepository.rotatePromotionVerificationToken(row.id, {
-      emailVerificationTokenHash: tokenHash,
-      verificationTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+
+    const companyInsert = await getPool().request().query(`
+      INSERT INTO dbo.companies (name, default_timezone, status)
+      OUTPUT INSERTED.id
+      VALUES (N'Promo Attr Co ${suffix}', N'America/Argentina/Buenos_Aires', N'ACTIVE')
+    `);
+    const companyId = String(companyInsert.recordset[0]?.id);
+    createdCompanyIds.push(companyId);
+    const { subscriptionId } = await seedActiveBillingSubscription({
+      companyId,
+      billingPlanId,
     });
 
-    const activated = await publicCompanyRegistrationPromotionService.verifyAndProvision({
-      verificationToken,
-      registrationRequestId: row.id,
-      owner: {
-        password: "Promo-Password-12",
-        passwordConfirmation: "Promo-Password-12",
-      },
-    });
-    assert.ok(activated.companyId);
-    createdCompanyIds.push(activated.companyId!);
+    const pool = getPool();
+    const transaction = new sql.Transaction(pool);
+    await transaction.begin();
+    try {
+      const activatedAt = new Date();
+      await companyRegistrationRequestRepository.markTrialProvisioned(transaction, {
+        requestId: row.id,
+        companyId,
+        billingSubscriptionId: subscriptionId,
+        emailVerifiedAt: activatedAt,
+        trialProvisionedAt: activatedAt,
+      });
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
 
     const after = await companyRegistrationRequestRepository.readMarketingAttributionJson(row.id);
     assert.ok(after);
     assert.equal(after, stored);
     const afterRow = await companyRegistrationRequestRepository.findByIdempotencyKey(registrationKey);
-    assert.equal(afterRow?.companyId, activated.companyId);
+    assert.equal(afterRow?.companyId, companyId);
+    assert.ok(afterRow?.trialProvisionedAt);
   });
 
   it("blocks verify when public website was disabled after submit", async () => {

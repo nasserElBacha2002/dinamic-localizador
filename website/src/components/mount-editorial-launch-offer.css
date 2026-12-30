@@ -1,0 +1,36 @@
+/**
+ * Restaura dentro del hero editorial los estilos de PublicLaunchOfferSlot
+ * que las reglas globales de .editorial anulan (misma apariencia que limpieza).
+ */
+.editorial #editorial-launch-offer-root > div {
+  line-height: normal;
+}
+
+.editorial #editorial-launch-offer-root > div > p:nth-of-type(1) {
+  margin: 0 0 0.35rem;
+  line-height: normal;
+}
+
+.editorial #editorial-launch-offer-root > div > ul {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.1rem;
+  line-height: 1.45;
+}
+
+.editorial #editorial-launch-offer-root > div > p:nth-of-type(2) {
+  margin: 0 0 0.65rem;
+  line-height: 1.45;
+}
+
+.editorial #editorial-launch-offer-root li + li {
+  margin-top: 0;
+}
+
+.editorial #editorial-launch-offer-root > div > a {
+  color: #fff;
+  line-height: normal;
+}
+
+.editorial #editorial-launch-offer-root > div > a:hover {
+  color: #fff;
+}

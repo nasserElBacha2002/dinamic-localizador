@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { FACILITY_EDITORIAL_PATH, SECURITY_EDITORIAL_PATH } from "../content/editorial-launch-offer";
 import { PublicLaunchOfferSlot } from "../sections/PublicLaunchOfferSlot";
+import "./mount-editorial-launch-offer.css";
 
 function ctaLocationForPath(pathname: string): "security_hero" | "facility_hero" | null {
   if (pathname === SECURITY_EDITORIAL_PATH) {

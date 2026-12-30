@@ -144,6 +144,7 @@ const mockPromotionCatalog = (seatMax: number | null, isActive = true) => {
   }]);
   mock.method(billingPlanPriceRepository, "findActiveAt", async () => ({ id: "launch-price" }));
   mock.method(companyRegistrationRequestRepository, "findByIdempotencyKey", async () => null);
+  mock.method(companyRegistrationRequestRepository, "setMarketingAttributionIfEmpty", async () => true);
 };
 
 describe("publicCompanyRegistrationPromotionService", () => {
@@ -213,6 +214,35 @@ describe("publicCompanyRegistrationPromotionService", () => {
       await assert.rejects(publicCompanyRegistrationPromotionService.submitRegistration(promotionInput), expected);
     });
   }
+
+  it("persiste atribución saneada en solicitudes nuevas", async () => {
+    mockOperationalRegistration();
+    mockPromotionCatalog(null);
+    mock.method(userRepository, "findByEmail", async () => null);
+    mock.method(console, "info", () => {});
+    mock.method(companyRegistrationRequestRepository, "createCommercialPromotionPending", async () => ({
+      id: "pending-promotion",
+    }));
+    const persist = mock.method(
+      companyRegistrationRequestRepository,
+      "setMarketingAttributionIfEmpty",
+      async () => true,
+    );
+
+    await publicCompanyRegistrationPromotionService.submitRegistration({
+      ...promotionInput,
+      attribution: {
+        utm_source: "google",
+        utm_medium: "cpc",
+        cta_origin: "launch_campaign",
+        signup_landing_path: "/",
+      },
+    });
+    assert.equal(persist.mock.callCount(), 1);
+    const [, json] = persist.mock.calls[0]!.arguments;
+    assert.match(String(json), /signup_source/);
+    assert.match(String(json), /launch_campaign/);
+  });
 
   it("does not send email when promotion token rotation fails", async () => {
     mock.method(publicPromotionRegistrationReadiness, "assess", async () => ({ ready: true }));

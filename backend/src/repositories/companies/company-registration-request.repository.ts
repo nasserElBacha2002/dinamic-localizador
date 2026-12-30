@@ -368,6 +368,37 @@ export const companyRegistrationRequestRepository = {
     return mapRow(result.recordset[0] as Record<string, unknown>);
   },
 
+  async setMarketingAttributionIfEmpty(
+    requestId: string,
+    marketingAttributionJson: string,
+  ): Promise<boolean> {
+    const result = await getPool()
+      .request()
+      .input("id", sql.UniqueIdentifier, requestId)
+      .input("json", sql.NVarChar(2000), marketingAttributionJson)
+      .query(`
+        UPDATE dbo.company_registration_requests
+        SET marketing_attribution_json = @json,
+            updated_at = SYSUTCDATETIME()
+        WHERE id = @id
+          AND marketing_attribution_json IS NULL
+      `);
+    return (result.rowsAffected[0] ?? 0) > 0;
+  },
+
+  async readMarketingAttributionJson(requestId: string): Promise<string | null> {
+    const result = await getPool()
+      .request()
+      .input("id", sql.UniqueIdentifier, requestId)
+      .query(`
+        SELECT marketing_attribution_json
+        FROM dbo.company_registration_requests
+        WHERE id = @id
+      `);
+    const value = result.recordset[0]?.marketing_attribution_json;
+    return value === null || value === undefined ? null : String(value);
+  },
+
   async createTrialPending(
     input: Omit<CreateCompanyRegistrationRequestInput, "simulationOutcome" | "status"> & {
       taxIdNormalized: string | null;

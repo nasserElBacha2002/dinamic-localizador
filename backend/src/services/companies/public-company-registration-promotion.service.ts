@@ -38,6 +38,11 @@ import { companyLocationZoneDefaultsService } from "./company-location-zone-defa
 import { userInvitationService } from "../identity/user-invitation.service";
 import { finalizePublicTrialOwnerAccessInTransaction } from "./public-trial-owner-access.finalize";
 import { sendEmail } from "../email.service";
+import {
+  sanitizePublicPromotionRegistrationAttribution,
+  serializePromotionAttribution,
+} from "../../utils/companies/public-promotion-registration-attribution";
+import { systemLogger } from "../../utils/system-logs/logger";
 
 const GENERIC_ACK_MESSAGE =
   "Si el correo es válido, te enviamos instrucciones para verificar tu cuenta.";
@@ -49,6 +54,31 @@ const maskEmail = (email: string): string => {
   const [local, domain] = email.split("@");
   if (!local || !domain) return "***";
   return `${local.slice(0, Math.min(2, local.length))}***@${domain}`;
+};
+
+const tryPersistPromotionAttribution = async (
+  requestId: string,
+  attribution: unknown,
+): Promise<void> => {
+  const sanitized = sanitizePublicPromotionRegistrationAttribution(attribution);
+  if (!sanitized) {
+    return;
+  }
+  const json = serializePromotionAttribution(sanitized);
+  if (json.length > 2000) {
+    return;
+  }
+  try {
+    await companyRegistrationRequestRepository.setMarketingAttributionIfEmpty(requestId, json);
+  } catch (error) {
+    systemLogger.warn({
+      module: "companies",
+      event: "public_promotion_registration_attribution_persist_failed",
+      message: "Failed to persist promotion registration attribution",
+      error,
+      metadata: { requestId },
+    });
+  }
 };
 
 const genericPendingResponse = (ownerEmail: string) => ({
@@ -329,6 +359,7 @@ export const publicCompanyRegistrationPromotionService = {
       } catch {
         // Idempotent submit.
       }
+      await tryPersistPromotionAttribution(existing.id, input.attribution);
       return {
         requestId: existing.id,
         status: "PENDING_EMAIL_VERIFICATION" as const,
@@ -430,6 +461,8 @@ export const publicCompanyRegistrationPromotionService = {
     } catch {
       // persisted
     }
+
+    await tryPersistPromotionAttribution(created.id, input.attribution);
 
     return {
       requestId: created.id,

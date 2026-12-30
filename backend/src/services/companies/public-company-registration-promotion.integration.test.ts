@@ -225,6 +225,67 @@ describeEphemeral("public company registration promotion (SQL)", () => {
     assert.equal(replay.companyId, activated.companyId);
   });
 
+  it("persists marketing attribution through activation", async () => {
+    const suffix = `${Date.now()}attr`;
+    const { promotionCode } = await bootstrapPublishedPromotion(suffix);
+    const registrationKey = `promo-attr-${suffix}`.padEnd(16, "0");
+    const email = `promo.attr.${suffix}@test.local`;
+    const taxId = buildValidCuit((Date.now() + 17) % 100_000_000);
+
+    const submitted = await publicCompanyRegistrationPromotionService.submitRegistration({
+      registrationRequestKey: registrationKey,
+      promotionCode,
+      company: {
+        name: `Promo Attr ${suffix}`,
+        defaultTimezone: "America/Argentina/Buenos_Aires",
+        taxId,
+      },
+      owner: { name: "Owner Attr", email },
+      companyWebsite: "",
+      attribution: {
+        utm_source: "google",
+        utm_medium: "cpc",
+        utm_campaign: "launch",
+        cta_origin: "launch_campaign",
+        signup_landing_path: "/",
+      },
+    });
+    assert.equal(submitted.status, "PENDING_EMAIL_VERIFICATION");
+
+    const stored = await companyRegistrationRequestRepository.readMarketingAttributionJson(
+      String(submitted.requestId),
+    );
+    assert.ok(stored);
+    const parsed = JSON.parse(stored!) as { signup_source?: string; cta_origin?: string };
+    assert.equal(parsed.signup_source, "google");
+    assert.equal(parsed.cta_origin, "launch_campaign");
+
+    const verificationToken = randomBytes(32).toString("base64url");
+    const tokenHash = hashTrialVerificationToken(verificationToken);
+    const row = await companyRegistrationRequestRepository.findByIdempotencyKey(registrationKey);
+    assert.ok(row);
+    await companyRegistrationRequestRepository.rotatePromotionVerificationToken(row.id, {
+      emailVerificationTokenHash: tokenHash,
+      verificationTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    const activated = await publicCompanyRegistrationPromotionService.verifyAndProvision({
+      verificationToken,
+      registrationRequestId: row.id,
+      owner: {
+        password: "Promo-Password-12",
+        passwordConfirmation: "Promo-Password-12",
+      },
+    });
+    assert.ok(activated.companyId);
+    createdCompanyIds.push(activated.companyId!);
+
+    const after = await companyRegistrationRequestRepository.readMarketingAttributionJson(row.id);
+    assert.ok(after);
+    const afterRow = await companyRegistrationRequestRepository.findByIdempotencyKey(registrationKey);
+    assert.equal(afterRow?.companyId, activated.companyId);
+  });
+
   it("blocks verify when public website was disabled after submit", async () => {
     const suffix = `${Date.now()}b`;
     const { promotionId, promotionCode } = await bootstrapPublishedPromotion(suffix);

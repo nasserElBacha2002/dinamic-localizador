@@ -3,8 +3,10 @@ import { hideCookieBanner, initCookieBanner, showCookieBanner } from "./cookie-c
 import { readCookieConsent, writeCookieConsent } from "./cookie-consent";
 import { trackWhatsAppContactClick } from "./marketing-events";
 import { applyMeasurementChoice } from "./measurement-consent";
+import { registerPromotionLinkAttribution } from "./promotion-link-attribution";
 
 export function startCookieConsent(): void {
+  registerPromotionLinkAttribution();
   document.addEventListener("click", trackWhatsAppContactClick);
   const initialCampaign = captureInitialCampaign();
   let choice = readCookieConsent();

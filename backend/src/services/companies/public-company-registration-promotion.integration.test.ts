@@ -288,6 +288,7 @@ describeEphemeral("public company registration promotion (SQL)", () => {
 
     const after = await companyRegistrationRequestRepository.readMarketingAttributionJson(row.id);
     assert.ok(after);
+    assert.equal(after, stored);
     const afterRow = await companyRegistrationRequestRepository.findByIdempotencyKey(registrationKey);
     assert.equal(afterRow?.companyId, activated.companyId);
   });

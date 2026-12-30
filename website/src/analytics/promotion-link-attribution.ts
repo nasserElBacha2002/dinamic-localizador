@@ -4,6 +4,9 @@ import { readCookieConsent } from "./cookie-consent";
 export const PROMOTION_REGISTRATION_PATH = "/registro/promocion";
 export const ATTRIBUTION_SUPPRESSED_PARAM = "dop_attribution_suppressed";
 
+const SESSION_ENTRY_PATH_KEY = "dop_promo_entry_path";
+const SESSION_ENTRY_REFERRER_KEY = "dop_promo_entry_referrer_domain";
+
 const CTA_ORIGINS = new Set([
   "commercial_plan",
   "cleaning_hero",
@@ -37,6 +40,7 @@ const CLEANING_LANDING_PATH = "/software-empresas-limpieza";
 
 let listenersRegistered = false;
 let mutationObserver: MutationObserver | null = null;
+let spaHooksInstalled = false;
 
 function normalizePath(pathname: string): string {
   if (!pathname.startsWith("/")) {
@@ -48,9 +52,12 @@ function normalizePath(pathname: string): string {
   return pathname;
 }
 
-function safeLandingPath(pathname: string): string | undefined {
+export function safePublicLandingPath(pathname: string): string | undefined {
   const path = normalizePath(pathname);
-  if (!path.startsWith("/") || path.includes("@") || path.includes("?") || path.length > 180) {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("@") || path.includes("?")) {
+    return undefined;
+  }
+  if (path.length > 180) {
     return undefined;
   }
   return path;
@@ -86,6 +93,63 @@ function externalReferrerDomain(): string | undefined {
   }
 }
 
+function attributionTransferAllowed(): boolean {
+  return readCookieConsent() !== "rejected";
+}
+
+export function clearPromotionEntrySession(): void {
+  try {
+    window.sessionStorage.removeItem(SESSION_ENTRY_PATH_KEY);
+    window.sessionStorage.removeItem(SESSION_ENTRY_REFERRER_KEY);
+  } catch {
+    // sin almacenamiento
+  }
+}
+
+export function capturePromotionEntryContextIfNeeded(): void {
+  if (!attributionTransferAllowed()) {
+    clearPromotionEntrySession();
+    return;
+  }
+  try {
+    const storage = window.sessionStorage;
+    const path = safePublicLandingPath(window.location.pathname);
+    if (path && storage.getItem(SESSION_ENTRY_PATH_KEY) === null) {
+      storage.setItem(SESSION_ENTRY_PATH_KEY, path);
+    }
+    const referrer = externalReferrerDomain();
+    if (referrer && storage.getItem(SESSION_ENTRY_REFERRER_KEY) === null) {
+      storage.setItem(SESSION_ENTRY_REFERRER_KEY, referrer);
+    }
+  } catch {
+    // sin almacenamiento
+  }
+}
+
+function readStoredEntryPath(): string | undefined {
+  try {
+    const stored = window.sessionStorage.getItem(SESSION_ENTRY_PATH_KEY);
+    if (stored) {
+      return safePublicLandingPath(stored);
+    }
+  } catch {
+    // ignore
+  }
+  return safePublicLandingPath(window.location.pathname);
+}
+
+function readStoredEntryReferrer(): string | undefined {
+  try {
+    const stored = window.sessionStorage.getItem(SESSION_ENTRY_REFERRER_KEY);
+    if (stored) {
+      return hostnameAllowedAsReferrer(stored);
+    }
+  } catch {
+    // ignore
+  }
+  return externalReferrerDomain();
+}
+
 function hasCampaignParams(params: URLSearchParams): boolean {
   return UTM_KEYS.some((key) => Boolean(params.get(key)));
 }
@@ -108,14 +172,14 @@ function campaignAttributionParams(): URLSearchParams {
     out.set("utm_medium", "cpc");
   }
   if (!hasCampaignParams(out) && !hasClickIds(initial)) {
-    const referrer = externalReferrerDomain();
+    const referrer = readStoredEntryReferrer();
     if (referrer) {
       out.set("signup_referrer_domain", referrer);
     } else {
       out.set("signup_source", "direct");
     }
   }
-  const landing = safeLandingPath(window.location.pathname);
+  const landing = readStoredEntryPath();
   if (landing) {
     out.set("signup_landing_path", landing);
   }
@@ -218,14 +282,10 @@ export function decoratePromotionRegistrationAnchor(anchor: HTMLAnchorElement): 
   stripAttributionParams(url.searchParams);
 
   if (consent === "rejected") {
+    clearPromotionEntrySession();
     url.searchParams.set(ATTRIBUTION_SUPPRESSED_PARAM, "1");
     anchor.href = url.toString();
     anchor.dataset.dopPromotionAttribution = "suppressed";
-    return;
-  }
-
-  if (consent !== "accepted") {
-    anchor.href = url.toString();
     return;
   }
 
@@ -248,6 +308,7 @@ export function decoratePromotionRegistrationAnchor(anchor: HTMLAnchorElement): 
 }
 
 export function redrawPromotionRegistrationLinks(root: ParentNode = document): void {
+  capturePromotionEntryContextIfNeeded();
   for (const anchor of promotionAnchors(root)) {
     decoratePromotionRegistrationAnchor(anchor);
   }
@@ -265,11 +326,35 @@ function handlePromotionLinkEvent(event: Event): void {
   decoratePromotionRegistrationAnchor(anchor);
 }
 
+function installSpaNavigationHooks(): void {
+  if (spaHooksInstalled || typeof window === "undefined") {
+    return;
+  }
+  spaHooksInstalled = true;
+  window.addEventListener("popstate", () => capturePromotionEntryContextIfNeeded());
+  const { history: windowHistory } = window;
+  if (!windowHistory?.pushState || !windowHistory.replaceState) {
+    return;
+  }
+  const originalPushState = windowHistory.pushState.bind(windowHistory);
+  const originalReplaceState = windowHistory.replaceState.bind(windowHistory);
+  windowHistory.pushState = (...args: Parameters<History["pushState"]>) => {
+    originalPushState(...args);
+    capturePromotionEntryContextIfNeeded();
+  };
+  windowHistory.replaceState = (...args: Parameters<History["replaceState"]>) => {
+    originalReplaceState(...args);
+    capturePromotionEntryContextIfNeeded();
+  };
+}
+
 export function registerPromotionLinkAttribution(): void {
   if (listenersRegistered || typeof document === "undefined") {
     return;
   }
   listenersRegistered = true;
+  capturePromotionEntryContextIfNeeded();
+  installSpaNavigationHooks();
 
   const listenerOptions: AddEventListenerOptions = { capture: true };
   for (const eventName of ["click", "auxclick", "contextmenu"] as const) {
@@ -296,6 +381,7 @@ export function registerPromotionLinkAttribution(): void {
 
 export function resetPromotionLinkAttributionForTests(): void {
   listenersRegistered = false;
+  spaHooksInstalled = false;
   mutationObserver?.disconnect();
   mutationObserver = null;
 }

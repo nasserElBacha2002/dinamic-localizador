@@ -4,10 +4,12 @@ setupDomEnvironment();
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { applyMeasurementChoice } from "./measurement-consent";
 import { writeCookieConsent } from "./cookie-consent";
 import { captureInitialCampaign } from "./campaign-attribution";
 import {
   ATTRIBUTION_SUPPRESSED_PARAM,
+  capturePromotionEntryContextIfNeeded,
   decoratePromotionRegistrationAnchor,
   redrawPromotionRegistrationLinks,
   registerPromotionLinkAttribution,
@@ -28,7 +30,7 @@ describe("promotion-link-attribution", () => {
     resetPromotionLinkAttributionForTests();
   });
 
-  it("decorates promotion links with campaign, origin and promotionCode", () => {
+  it("decorates promotion links with campaign, origin and promotionCode cuando aceptó", () => {
     writeCookieConsent("accepted");
     window.history.replaceState(
       null,
@@ -50,6 +52,18 @@ describe("promotion-link-attribution", () => {
     assert.equal(url.searchParams.get("utm_source"), "ads");
     assert.equal(url.searchParams.get("cta_origin"), "commercial_plan");
     assert.equal(url.searchParams.get("signup_landing_path"), "/");
+  });
+
+  it("transfiere atribución sin elección previa de consentimiento", () => {
+    window.history.replaceState(null, "", "/?utm_source=ads&utm_medium=cpc&utm_campaign=promo");
+    captureInitialCampaign();
+    document.body.innerHTML = `<a id="promo" href="https://app.test/registro/promocion">Promo</a>`;
+    const anchor = document.getElementById("promo") as HTMLAnchorElement;
+    decoratePromotionRegistrationAnchor(anchor);
+    const url = new URL(anchor.href);
+    assert.equal(url.searchParams.get("utm_source"), "ads");
+    assert.equal(url.searchParams.get(ATTRIBUTION_SUPPRESSED_PARAM), null);
+    assert.equal(anchor.dataset.dopPromotionAttribution, "decorated");
   });
 
   for (const { path, origin } of [
@@ -108,6 +122,36 @@ describe("promotion-link-attribution", () => {
     document.body.innerHTML = `<a id="promo" href="https://app.test/registro/promocion?utm_source=ads">Promo</a>`;
     const anchor = document.getElementById("promo") as HTMLAnchorElement;
     decoratePromotionRegistrationAnchor(anchor);
+    const url = new URL(anchor.href);
+    assert.equal(url.searchParams.get(ATTRIBUTION_SUPPRESSED_PARAM), "1");
+    assert.equal(url.searchParams.get("utm_source"), null);
+  });
+
+  it("conserva la primera ruta pública al navegar dentro del sitio", () => {
+    writeCookieConsent("accepted");
+    window.history.replaceState(null, "", "/software-empresas-limpieza/");
+    capturePromotionEntryContextIfNeeded();
+    window.history.replaceState(null, "", "/preguntas-frecuentes/");
+    capturePromotionEntryContextIfNeeded();
+    document.body.innerHTML = `<a id="promo" href="https://app.test/registro/promocion">Promo</a>`;
+    decoratePromotionRegistrationAnchor(document.getElementById("promo") as HTMLAnchorElement);
+    assert.equal(
+      new URL((document.getElementById("promo") as HTMLAnchorElement).href).searchParams.get(
+        "signup_landing_path",
+      ),
+      "/software-empresas-limpieza",
+    );
+  });
+
+  it("actualiza enlaces tras rechazar medición", () => {
+    writeCookieConsent("accepted");
+    window.history.replaceState(null, "", "/?utm_source=ads");
+    captureInitialCampaign();
+    document.body.innerHTML = `<a id="promo" href="https://app.test/registro/promocion">Promo</a>`;
+    decoratePromotionRegistrationAnchor(document.getElementById("promo") as HTMLAnchorElement);
+    writeCookieConsent("rejected");
+    applyMeasurementChoice("rejected");
+    const anchor = document.getElementById("promo") as HTMLAnchorElement;
     const url = new URL(anchor.href);
     assert.equal(url.searchParams.get(ATTRIBUTION_SUPPRESSED_PARAM), "1");
     assert.equal(url.searchParams.get("utm_source"), null);

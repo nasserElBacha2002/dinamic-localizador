@@ -21,7 +21,60 @@ describe("sanitizePublicPromotionRegistrationAttribution", () => {
     });
   });
 
-  it("descarta datos personales y valores inválidos sin rechazar el alta", () => {
+  it("conserva identificadores de campaña legítimos", () => {
+    const result = sanitizePublicPromotionRegistrationAttribution({
+      signup_source: "linkedin",
+      signup_medium: "cpc",
+      signup_campaign: "24587432765",
+      signup_content: "li_post_1660751423",
+      signup_term: "do_2027-01_search_promo-3m",
+      cta_origin: "launch_campaign",
+    });
+    assert.deepEqual(result, {
+      signup_source: "linkedin",
+      signup_medium: "cpc",
+      signup_campaign: "24587432765",
+      signup_content: "li_post_1660751423",
+      signup_term: "do_2027-01_search_promo-3m",
+      cta_origin: "launch_campaign",
+    });
+    const dated = sanitizePublicPromotionRegistrationAttribution({
+      utm_campaign: "20270201",
+      utm_content: "2027-02-01",
+      utm_term: "li_ads_913781153",
+    });
+    assert.deepEqual(dated, {
+      signup_campaign: "20270201",
+      signup_content: "2027-02-01",
+      signup_term: "li_ads_913781153",
+    });
+    assert.deepEqual(
+      sanitizePublicPromotionRegistrationAttribution({
+        signup_content: "Gestión de empresas de limpieza",
+      }),
+      { signup_content: "Gestión de empresas de limpieza" },
+    );
+  });
+
+  it("descarta teléfonos reales y mantiene el alta sin datos inválidos", () => {
+    for (const utm_source of ["+54 9 11 1234-5678", "11 1234-5678"]) {
+      assert.equal(sanitizePublicPromotionRegistrationAttribution({ utm_source }), undefined);
+    }
+  });
+
+  it("ignora claves heredadas y prototipo", () => {
+    const polluted = Object.create({ constructor: "evil", toString: "bad" }) as Record<
+      string,
+      unknown
+    >;
+    polluted.utm_source = "google";
+    polluted.__proto__ = "hack";
+    assert.deepEqual(sanitizePublicPromotionRegistrationAttribution(polluted), {
+      signup_source: "google",
+    });
+  });
+
+  it("descarta emails, JWT, URLs y rutas privadas", () => {
     assert.equal(
       sanitizePublicPromotionRegistrationAttribution({
         utm_source: "ana@example.com",
@@ -30,20 +83,26 @@ describe("sanitizePublicPromotionRegistrationAttribution", () => {
       }),
       undefined,
     );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        utm_source: "user%40test.com",
+        utm_campaign: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        signup_landing_path: "//evil.test",
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        signup_landing_path: "/registro/promocion",
+      }),
+      undefined,
+    );
     assert.equal(sanitizePublicPromotionRegistrationAttribution("text"), undefined);
     assert.equal(sanitizePublicPromotionRegistrationAttribution([]), undefined);
-  });
-
-  it("acepta origen y referente saneados", () => {
-    const result = sanitizePublicPromotionRegistrationAttribution({
-      signup_source: "direct",
-      signup_referrer_domain: "partner.example",
-      signup_landing_path: "/software-empresas-limpieza",
-    });
-    assert.deepEqual(result, {
-      signup_source: "direct",
-      signup_referrer_domain: "partner.example",
-      signup_landing_path: "/software-empresas-limpieza",
-    });
   });
 });

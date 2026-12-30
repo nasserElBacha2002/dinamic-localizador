@@ -48,4 +48,16 @@ describe("public-company-registration.schema", () => {
     });
     assert.equal(parsed.success, true);
   });
+
+  it("acepta attribution no objeto sin rechazar el POST (saneamiento en servicio)", () => {
+    const parsed = submitPublicPromotionRegistrationSchema.safeParse({
+      registrationRequestKey: "idem-key-12345678",
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+      company: { name: "Acme", defaultTimezone: "America/Argentina/Buenos_Aires" },
+      owner: { name: "Owner", email: "owner@example.com" },
+      companyWebsite: "",
+      attribution: "not-an-object",
+    });
+    assert.equal(parsed.success, true);
+  });
 });

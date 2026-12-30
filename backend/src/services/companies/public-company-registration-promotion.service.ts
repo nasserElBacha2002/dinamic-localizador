@@ -60,15 +60,15 @@ const tryPersistPromotionAttribution = async (
   requestId: string,
   attribution: unknown,
 ): Promise<void> => {
-  const sanitized = sanitizePublicPromotionRegistrationAttribution(attribution);
-  if (!sanitized) {
-    return;
-  }
-  const json = serializePromotionAttribution(sanitized);
-  if (json.length > 2000) {
-    return;
-  }
   try {
+    const sanitized = sanitizePublicPromotionRegistrationAttribution(attribution);
+    if (!sanitized) {
+      return;
+    }
+    const json = serializePromotionAttribution(sanitized);
+    if (json.length > 2000) {
+      return;
+    }
     await companyRegistrationRequestRepository.setMarketingAttributionIfEmpty(requestId, json);
   } catch (error) {
     systemLogger.warn({

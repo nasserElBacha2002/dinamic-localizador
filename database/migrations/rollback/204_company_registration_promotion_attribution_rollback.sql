@@ -23,3 +23,10 @@ BEGIN
         DROP COLUMN marketing_attribution_json;
 END;
 GO
+
+IF OBJECT_ID(N'dbo.system_migrations', N'U') IS NOT NULL
+BEGIN
+    DELETE FROM dbo.system_migrations
+    WHERE migration_name = N'204_company_registration_promotion_attribution.sql';
+END;
+GO

@@ -215,6 +215,25 @@ describe("publicCompanyRegistrationPromotionService", () => {
     });
   }
 
+  it("continúa el alta si falla la persistencia de atribución", async () => {
+    mockOperationalRegistration();
+    mockPromotionCatalog(null);
+    mock.method(userRepository, "findByEmail", async () => null);
+    mock.method(console, "info", () => {});
+    mock.method(companyRegistrationRequestRepository, "createCommercialPromotionPending", async () => ({
+      id: "pending-promotion",
+    }));
+    mock.method(companyRegistrationRequestRepository, "setMarketingAttributionIfEmpty", async () => {
+      throw new Error("column missing");
+    });
+
+    const registration = await publicCompanyRegistrationPromotionService.submitRegistration({
+      ...promotionInput,
+      attribution: { utm_source: "google" },
+    });
+    assert.equal(registration.status, "PENDING_EMAIL_VERIFICATION");
+  });
+
   it("persiste atribución saneada en solicitudes nuevas", async () => {
     mockOperationalRegistration();
     mockPromotionCatalog(null);

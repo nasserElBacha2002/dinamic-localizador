@@ -6,28 +6,36 @@ const CTA_ORIGINS = new Set([
   "facility_hero",
 ]);
 
-const FIELD_ALIASES: Record<string, keyof NormalizedPromotionAttribution> = {
-  utm_source: "signup_source",
-  utm_medium: "signup_medium",
-  utm_campaign: "signup_campaign",
-  utm_content: "signup_content",
-  utm_term: "signup_term",
-  signup_source: "signup_source",
-  signup_medium: "signup_medium",
-  signup_campaign: "signup_campaign",
-  signup_content: "signup_content",
-  signup_term: "signup_term",
-  cta_origin: "cta_origin",
-  signup_landing_path: "signup_landing_path",
-  signup_referrer_domain: "signup_referrer_domain",
-};
+const FIELD_ALIASES = new Map<string, keyof NormalizedPromotionAttribution>([
+  ["utm_source", "signup_source"],
+  ["utm_medium", "signup_medium"],
+  ["utm_campaign", "signup_campaign"],
+  ["utm_content", "signup_content"],
+  ["utm_term", "signup_term"],
+  ["signup_source", "signup_source"],
+  ["signup_medium", "signup_medium"],
+  ["signup_campaign", "signup_campaign"],
+  ["signup_content", "signup_content"],
+  ["signup_term", "signup_term"],
+  ["cta_origin", "cta_origin"],
+  ["signup_landing_path", "signup_landing_path"],
+  ["signup_referrer_domain", "signup_referrer_domain"],
+]);
 
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
-const EMAIL_LIKE = /@[\w.-]+\.\w{2,}/i;
-const PHONE_LIKE = /(?:\+?\d[\d\s().-]{7,}\d)/;
-const URL_LIKE = /https?:\/\/|\/\/[\w.-]+\//i;
-const UUID_LIKE =
-  /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/i;
+const JWT_LIKE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const EMAIL_LIKE = /@[A-Za-z0-9.-]*\.[A-Za-z]{2,}/i;
+const EMAIL_ENCODED = /%40/i;
+const URL_SCHEME = /https?:\/\//i;
+const URL_WWW = /\bwww\./i;
+const PRIVATE_PATH_PREFIXES = [
+  "/api/",
+  "/companies/",
+  "/employees/",
+  "/login",
+  "/registro/",
+  "/admin",
+  "/platform/",
+] as const;
 
 const LENGTH_BY_FIELD: Record<keyof NormalizedPromotionAttribution, number> = {
   signup_source: 128,
@@ -40,6 +48,8 @@ const LENGTH_BY_FIELD: Record<keyof NormalizedPromotionAttribution, number> = {
   signup_referrer_domain: 128,
 };
 
+const MAX_JSON_LENGTH = 2000;
+
 export type NormalizedPromotionAttribution = {
   signup_source?: string;
   signup_medium?: string;
@@ -51,22 +61,60 @@ export type NormalizedPromotionAttribution = {
   signup_referrer_domain?: string;
 };
 
-const rejectSensitiveValue = (value: string): boolean =>
-  CONTROL_CHARS.test(value) ||
+const hasControlChar = (value: string): boolean => {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const looksLikePhone = (value: string): boolean => {
+  if (/^\+\d/.test(value)) {
+    return true;
+  }
+  if (/\(\d{2,5}\)/.test(value) && /[\d\s().+-]/.test(value)) {
+    return true;
+  }
+  if (/\d{2,4}[\s.-]+\d{3,4}[\s.-]+\d{3,4}/.test(value)) {
+    return true;
+  }
+  return false;
+};
+
+const rejectSensitiveScalar = (value: string): boolean =>
+  hasControlChar(value) ||
   EMAIL_LIKE.test(value) ||
-  PHONE_LIKE.test(value) ||
-  URL_LIKE.test(value) ||
-  UUID_LIKE.test(value) ||
+  EMAIL_ENCODED.test(value) ||
+  looksLikePhone(value) ||
+  URL_SCHEME.test(value) ||
+  URL_WWW.test(value) ||
+  JWT_LIKE.test(value) ||
   value.includes("?") ||
   value.includes("#");
 
+const isPublicWebsitePath = (pathOnly: string): boolean => {
+  if (!pathOnly.startsWith("/") || pathOnly.startsWith("//")) {
+    return false;
+  }
+  if (pathOnly.includes("..") || pathOnly.includes("@")) {
+    return false;
+  }
+  const lower = pathOnly.toLowerCase();
+  for (const prefix of PRIVATE_PATH_PREFIXES) {
+    if (lower === prefix.slice(0, -1) || lower.startsWith(prefix)) {
+      return false;
+    }
+  }
+  return /^\/[\w./%\-áéíóúñü]*$/iu.test(pathOnly);
+};
+
 const sanitizePath = (value: string): string | undefined => {
   const trimmed = value.trim();
-  if (!trimmed.startsWith("/") || trimmed.includes("@")) {
-    return undefined;
-  }
   const pathOnly = trimmed.split("?")[0]?.split("#")[0] ?? "";
-  if (!pathOnly.startsWith("/") || pathOnly.length > LENGTH_BY_FIELD.signup_landing_path) {
+  if (!isPublicWebsitePath(pathOnly) || pathOnly.length > LENGTH_BY_FIELD.signup_landing_path) {
     return undefined;
   }
   return pathOnly;
@@ -75,6 +123,9 @@ const sanitizePath = (value: string): string | undefined => {
 const sanitizeDomain = (value: string): string | undefined => {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed || trimmed.includes("/") || trimmed.includes("@")) {
+    return undefined;
+  }
+  if (URL_SCHEME.test(trimmed) || URL_WWW.test(trimmed)) {
     return undefined;
   }
   const host = trimmed.replace(/^\.+/, "");
@@ -92,7 +143,7 @@ const sanitizeScalar = (
     return undefined;
   }
   const trimmed = raw.trim();
-  if (!trimmed || rejectSensitiveValue(trimmed)) {
+  if (!trimmed || rejectSensitiveScalar(trimmed)) {
     return undefined;
   }
   const max = LENGTH_BY_FIELD[field];
@@ -107,9 +158,6 @@ const sanitizeScalar = (
   if (field === "cta_origin") {
     return CTA_ORIGINS.has(clipped) ? clipped : undefined;
   }
-  if (clipped.length > max) {
-    return undefined;
-  }
   return clipped;
 };
 
@@ -123,19 +171,32 @@ export function sanitizePublicPromotionRegistrationAttribution(
     return undefined;
   }
 
+  const source = input as Record<string, unknown>;
   const normalized: NormalizedPromotionAttribution = {};
-  for (const [rawKey, rawValue] of Object.entries(input as Record<string, unknown>)) {
-    const target = FIELD_ALIASES[rawKey];
+  for (const rawKey of Object.keys(source)) {
+    if (!Object.hasOwn(source, rawKey)) {
+      continue;
+    }
+    const target = FIELD_ALIASES.get(rawKey);
     if (!target || normalized[target] !== undefined) {
       continue;
     }
-    const value = sanitizeScalar(target, rawValue);
+    const value = sanitizeScalar(target, source[rawKey]);
     if (value) {
       normalized[target] = value;
     }
   }
 
-  return Object.keys(normalized).length > 0 ? normalized : undefined;
+  if (Object.keys(normalized).length === 0) {
+    return undefined;
+  }
+
+  const json = JSON.stringify(normalized);
+  if (json.length > MAX_JSON_LENGTH) {
+    return undefined;
+  }
+
+  return normalized;
 }
 
 export function serializePromotionAttribution(

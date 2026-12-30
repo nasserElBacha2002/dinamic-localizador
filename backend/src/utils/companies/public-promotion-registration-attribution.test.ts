@@ -140,4 +140,52 @@ describe("sanitizePublicPromotionRegistrationAttribution", () => {
     assert.equal(sanitizePublicPromotionRegistrationAttribution("text"), undefined);
     assert.equal(sanitizePublicPromotionRegistrationAttribution([]), undefined);
   });
+
+  it("acepta rutas públicas del sitemap y secciones de marketing del website", () => {
+    const sitemapAndMarketingPaths = [
+      "/",
+      "/software-empresas-limpieza",
+      "/privacidad",
+      "/preguntas-frecuentes",
+      "/blog",
+      "/blog/",
+      "/blog/guia-de-asistencia",
+      "/recursos",
+      "/recursos/",
+      "/recursos/beneficios-de-digitalizar-la-gestion-operativa",
+      "/soluciones",
+      "/soluciones/control-de-asistencia",
+      "/soluciones/control-de-asistencia-por-whatsapp",
+      "/soluciones/validacion-de-asistencia-con-geolocalizacion",
+      "/soluciones/reportes-de-presentismo",
+      "/soluciones/gestion-de-ausencias-y-reemplazos",
+      "/soluciones/supervision-de-operaciones",
+      "/soluciones/planificacion-de-turnos-y-servicios",
+      "/soluciones/alertas-de-incidencias-operativas",
+      "/soluciones/asignacion-de-personal",
+    ];
+    for (const signup_landing_path of sitemapAndMarketingPaths) {
+      const result = sanitizePublicPromotionRegistrationAttribution({
+        signup_landing_path,
+        utm_source: "google",
+      });
+      const normalized =
+        signup_landing_path.length > 1 && signup_landing_path.endsWith("/")
+          ? signup_landing_path.slice(0, -1)
+          : signup_landing_path;
+      assert.deepEqual(result, { signup_landing_path: normalized, signup_source: "google" });
+    }
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        signup_landing_path: "/ruta/../privacidad",
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizePublicPromotionRegistrationAttribution({
+        signup_landing_path: "/blog/foo%40evil",
+      }),
+      undefined,
+    );
+  });
 });

@@ -13,12 +13,7 @@ import {
   resetCookieBannerForTests,
   showCookieBanner,
 } from "./cookie-consent-banner";
-import {
-  COOKIE_CONSENT_STORAGE_KEY,
-  readCookieConsent,
-  resetRememberedCookieConsentForTests,
-  writeCookieConsent,
-} from "./cookie-consent";
+import { COOKIE_CONSENT_STORAGE_KEY, readCookieConsent, writeCookieConsent } from "./cookie-consent";
 import { LEGACY_COOKIE_CONSENT_STORAGE_KEY } from "./cookie-consent-key";
 import { startCookieConsent } from "./cookie-consent-controller";
 import { CONSENT_DEFAULT, CONSENT_DENIED, CONSENT_GRANTED } from "./gtag-consent-state";
@@ -38,7 +33,6 @@ describe("cookie consent avanzado", () => {
   beforeEach(() => {
     localStorage.clear();
     window.sessionStorage.clear();
-    resetRememberedCookieConsentForTests();
     window.history.replaceState(null, "", "/");
     document.cookie.split(";").forEach((part) => {
       const name = part.trim().split("=")[0];

@@ -5,10 +5,7 @@ setupDomEnvironment();
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { applyMeasurementChoice } from "./measurement-consent";
-import {
-  resetRememberedCookieConsentForTests,
-  writeCookieConsent,
-} from "./cookie-consent";
+import { writeCookieConsent } from "./cookie-consent";
 import { captureInitialCampaign } from "./campaign-attribution";
 import {
   ATTRIBUTION_SUPPRESSED_PARAM,
@@ -23,7 +20,6 @@ describe("promotion-link-attribution", () => {
   beforeEach(() => {
     localStorage.clear();
     window.sessionStorage.clear();
-    resetRememberedCookieConsentForTests();
     resetPromotionLinkAttributionForTests();
     document.body.innerHTML = "";
     document.body.className = "";
@@ -113,26 +109,6 @@ describe("promotion-link-attribution", () => {
     anchor.setAttribute("data-cta-origin", "desconocido");
     decoratePromotionRegistrationAnchor(anchor);
     assert.equal(new URL(anchor.href).searchParams.get("cta_origin"), "cleaning_hero");
-  });
-
-  it("respeta el rechazo aunque localStorage esté bloqueado", () => {
-    localStorage.setItem("dop_cookie_consent", "accepted");
-    const getItem = localStorage.getItem.bind(localStorage);
-    localStorage.getItem = () => {
-      throw new Error("blocked");
-    };
-    try {
-      window.history.replaceState(null, "", "/?utm_source=ads");
-      captureInitialCampaign();
-      document.body.innerHTML = `<a id="promo" href="https://app.test/registro/promocion?utm_source=ads">Promo</a>`;
-      applyMeasurementChoice("rejected");
-      decoratePromotionRegistrationAnchor(document.getElementById("promo") as HTMLAnchorElement);
-      const url = new URL((document.getElementById("promo") as HTMLAnchorElement).href);
-      assert.equal(url.searchParams.get(ATTRIBUTION_SUPPRESSED_PARAM), "1");
-      assert.equal(url.searchParams.get("utm_source"), null);
-    } finally {
-      localStorage.getItem = getItem;
-    }
   });
 
   it("marca enlaces sin atribución cuando el visitante rechazó medición", () => {

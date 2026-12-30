@@ -64,6 +64,21 @@ describeEphemeral("public company registration promotion (SQL)", () => {
     handle = await createEphemeralBillingExemptionDatabase();
     await activateEphemeralBillingExemptionDatabase(handle);
 
+    await getPool().request().query(`
+      IF NOT EXISTS (
+        SELECT 1
+        FROM sys.default_constraints dc
+        INNER JOIN sys.columns c
+          ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+        WHERE dc.parent_object_id = OBJECT_ID(N'dbo.companies')
+          AND c.name = N'id'
+      )
+      BEGIN
+        ALTER TABLE dbo.companies
+          ADD CONSTRAINT DF_companies_id_newid_promo_integration DEFAULT NEWID() FOR id;
+      END
+    `);
+
     await seedBillingLaunchPlan();
     const plan = await billingPlanRepository.findByCode(BILLING_LAUNCH_PLAN_CODE);
     assert.ok(plan);

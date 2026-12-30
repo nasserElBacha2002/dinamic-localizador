@@ -110,24 +110,51 @@ const normalizeMarketingPath = (pathOnly: string): string => {
   return pathOnly;
 };
 
+const PUBLIC_MARKETING_SECTIONS = ["blog", "recursos", "soluciones", "casos-de-uso"] as const;
+const PATH_SEGMENT = /^[\w.%\-áéíóúñü]+$/iu;
+
+const matchesMarketingSectionPath = (path: string): boolean => {
+  for (const section of PUBLIC_MARKETING_SECTIONS) {
+    const root = `/${section}`;
+    if (path === root) {
+      return true;
+    }
+    const prefix = `${root}/`;
+    if (!path.startsWith(prefix)) {
+      continue;
+    }
+    const remainder = path.slice(prefix.length);
+    if (!remainder) {
+      continue;
+    }
+    if (section === "casos-de-uso") {
+      if (/^[\w./%\-áéíóúñü]+$/iu.test(remainder)) {
+        return true;
+      }
+      continue;
+    }
+    if (remainder.includes("/")) {
+      continue;
+    }
+    if (PATH_SEGMENT.test(remainder)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const isPublicWebsitePath = (pathOnly: string): boolean => {
   const path = normalizeMarketingPath(pathOnly);
   if (!path.startsWith("/") || path.startsWith("//")) {
     return false;
   }
-  if (path.includes("..") || path.includes("@")) {
+  if (path.includes("..") || path.includes("@") || path.includes("%40")) {
     return false;
   }
   if (PUBLIC_WEBSITE_EXACT_PATHS.has(path)) {
     return true;
   }
-  if (/^\/blog\/[\w.%\-áéíóúñü]+$/iu.test(path)) {
-    return true;
-  }
-  if (/^\/casos-de-uso\/[\w./%\-áéíóúñü]+$/iu.test(path)) {
-    return true;
-  }
-  return false;
+  return matchesMarketingSectionPath(path);
 };
 
 const sanitizePath = (value: string): string | undefined => {

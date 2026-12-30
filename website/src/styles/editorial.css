@@ -3,6 +3,10 @@ body.editorial {
   line-height: 1.6;
 }
 
+.editorial #editorial-launch-offer-root:empty {
+  display: none;
+}
+
 .editorial .frame {
   width: min(100% - 2rem, var(--m-max-width));
   margin-inline: auto;

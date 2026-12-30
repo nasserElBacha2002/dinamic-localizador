@@ -4,7 +4,11 @@ import { formatPublicAmount } from "../utils/public-commercial-labels";
 import shared from "../styles/landing-shared.module.css";
 import classes from "./sections.module.css";
 
-export function PublicLaunchOfferSlot({ ctaLocation }: { ctaLocation: "launch_campaign" | "cleaning_hero" }) {
+export function PublicLaunchOfferSlot({
+  ctaLocation,
+}: {
+  ctaLocation: "launch_campaign" | "cleaning_hero" | "security_hero" | "facility_hero";
+}) {
   const launchPromotion = usePublicLaunchPromotion();
   const promotion = launchPromotion.ready ? launchPromotion.data?.promotion : null;
   if (!promotion) return null;

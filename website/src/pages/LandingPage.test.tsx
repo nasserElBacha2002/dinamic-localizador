@@ -509,6 +509,103 @@ describe("LandingPage", () => {
     assert.equal(document.getElementById("home-seo-prerender"), null);
   });
 
+  describe("hash #planes tras carga del catálogo", () => {
+    const launchPlan = {
+      planId: "launch",
+      planKind: "STANDARD",
+      displayName: "Plan Lanzamiento",
+      marketingFeatures: [],
+      tiers: [{
+        tierId: "tier",
+        seatMin: 1,
+        seatMax: null,
+        priceOptions: [{ priceId: "price", billingPeriod: "MONTHLY", amount: "300", currency: "USD" }],
+      }],
+    };
+
+    function stubCatalogFetch(t: { mock: { method: (...args: unknown[]) => unknown } }, catalogGate: Promise<Response>) {
+      t.mock.method(globalThis, "fetch", async (input: unknown) => {
+        const url = String(input);
+        if (url.endsWith("/catalog")) {
+          return catalogGate;
+        }
+        if (url.endsWith("/launch-promotion")) {
+          return Response.json({ data: { available: false } });
+        }
+        if (url.endsWith("/trial-registration")) {
+          return Response.json({ data: { enabled: true, available: true } });
+        }
+        return new Response(null, { status: 404 });
+      });
+    }
+
+    it("vuelve a enfocar #planes al terminar el catálogo si el visitante no se desplazó", async (t) => {
+      const env = globalThis as { __VITE_API_URL__?: string };
+      env.__VITE_API_URL__ = "http://api.test.local/api";
+      t.after(() => {
+        delete env.__VITE_API_URL__;
+      });
+
+      const originalHash = window.location.hash;
+      window.location.hash = "#planes";
+      t.after(() => {
+        window.location.hash = originalHash;
+      });
+
+      let releaseCatalog!: (response: Response) => void;
+      const catalogGate = new Promise<Response>((resolve) => {
+        releaseCatalog = resolve;
+      });
+      stubCatalogFetch(t, catalogGate);
+
+      const planesScrolls: number[] = [];
+      t.mock.method(Element.prototype, "scrollIntoView", function (this: Element) {
+        if (this.id === "planes") {
+          planesScrolls.push(1);
+        }
+      });
+
+      renderPage(<LandingPage />);
+      releaseCatalog(Response.json({ data: { plans: [launchPlan] } }));
+
+      await waitFor(() => assert.equal(planesScrolls.length, 2));
+    });
+
+    it("no reajusta #planes si el visitante se desplazó antes de que cargue el catálogo", async (t) => {
+      const env = globalThis as { __VITE_API_URL__?: string };
+      env.__VITE_API_URL__ = "http://api.test.local/api";
+      t.after(() => {
+        delete env.__VITE_API_URL__;
+      });
+
+      const originalHash = window.location.hash;
+      window.location.hash = "#planes";
+      t.after(() => {
+        window.location.hash = originalHash;
+      });
+
+      let releaseCatalog!: (response: Response) => void;
+      const catalogGate = new Promise<Response>((resolve) => {
+        releaseCatalog = resolve;
+      });
+      stubCatalogFetch(t, catalogGate);
+
+      const planesScrolls: number[] = [];
+      t.mock.method(Element.prototype, "scrollIntoView", function (this: Element) {
+        if (this.id === "planes") {
+          planesScrolls.push(1);
+        }
+      });
+
+      renderPage(<LandingPage />);
+      fireEvent.wheel(window);
+      releaseCatalog(Response.json({ data: { plans: [launchPlan] } }));
+
+      await waitFor(() => assert.ok(document.querySelector('[data-testid="public-plan-card"]')));
+      assert.equal(planesScrolls.length, 1);
+    });
+  });
+
   it("el footer invita a seguir a Dinamic Operations en LinkedIn", () => {
     const { getByRole } = renderPage(<LandingPage />);
     const link = getByRole("link", { name: "Seguinos en LinkedIn" });

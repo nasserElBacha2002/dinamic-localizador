@@ -48,18 +48,44 @@ export async function getPublicPromotionRegistrationOffer(
   return data.data;
 }
 
+export type PublicPromotionRegistrationAttribution = Record<string, string>;
+
 export async function submitPublicPromotionRegistration(input: {
   registrationRequestKey: string;
   promotionCode: string;
   company: { name: string; defaultTimezone: string; taxId?: string };
   owner: { name: string; email: string };
   companyWebsite?: string;
+  attribution?: PublicPromotionRegistrationAttribution;
 }) {
-  const { data } = await apiClient.post<{ data: Record<string, unknown> }>(
-    "public/commercial/promotion-registration-requests",
-    { ...input, companyWebsite: input.companyWebsite ?? "" },
-  );
-  return data.data;
+  const body = { ...input, companyWebsite: input.companyWebsite ?? "" };
+  try {
+    const { data } = await apiClient.post<{ data: Record<string, unknown> }>(
+      "public/commercial/promotion-registration-requests",
+      body,
+    );
+    return data.data;
+  } catch (error) {
+    if (!input.attribution) {
+      throw error;
+    }
+    const status = (error as { response?: { status?: number } }).response?.status;
+    if (status !== 400) {
+      throw error;
+    }
+    const retryBody = {
+      registrationRequestKey: body.registrationRequestKey,
+      promotionCode: body.promotionCode,
+      company: body.company,
+      owner: body.owner,
+      companyWebsite: body.companyWebsite,
+    };
+    const { data } = await apiClient.post<{ data: Record<string, unknown> }>(
+      "public/commercial/promotion-registration-requests",
+      retryBody,
+    );
+    return data.data;
+  }
 }
 
 export async function verifyPublicPromotionRegistration(input: {

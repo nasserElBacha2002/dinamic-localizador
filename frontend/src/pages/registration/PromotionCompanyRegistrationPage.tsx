@@ -26,6 +26,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../utils/password-p
 import { formatPublicAmount } from "./public-commercial-labels";
 import { RegistrationLayout, RegistrationLinks } from "./RegistrationLayout";
 import classes from "./registration.module.css";
+import { buildPromotionRegistrationAttribution } from "./promotion-registration-attribution";
 
 type Step = "intro" | "company" | "owner" | "pending" | "verify" | "done" | "unavailable";
 
@@ -106,6 +107,7 @@ export function PromotionCompanyRegistrationPage() {
     setIsBusy(true);
     setErrorMessage(null);
     try {
+      const attribution = buildPromotionRegistrationAttribution(searchParams);
       const result = await submitPublicPromotionRegistration({
         registrationRequestKey: registrationRequestKeyRef.current,
         promotionCode,
@@ -116,6 +118,7 @@ export function PromotionCompanyRegistrationPage() {
         },
         owner: { name: ownerName.trim(), email: ownerEmail.trim() },
         companyWebsite: honeypot,
+        attribution,
       });
       setPendingRequestId(String(result.requestId ?? ""));
       setOwnerEmailMasked(String(result.ownerEmailMasked ?? ""));

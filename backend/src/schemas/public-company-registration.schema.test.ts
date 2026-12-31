@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { submitPublicCompanyRegistrationCheckoutSchema } from "./public-company-registration.schema";
+import { submitPublicPromotionRegistrationSchema } from "./public-company-registration-promotion.schema";
 
 describe("public-company-registration.schema", () => {
   it("requires matching owner passwords", () => {
@@ -34,5 +35,29 @@ describe("public-company-registration.schema", () => {
       companyWebsite: "",
     });
     assert.equal(parsed.success, false);
+  });
+
+  it("acepta attribution opcional en registro promocional sin endurecer el trial", () => {
+    const parsed = submitPublicPromotionRegistrationSchema.safeParse({
+      registrationRequestKey: "idem-key-12345678",
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+      company: { name: "Acme", defaultTimezone: "America/Argentina/Buenos_Aires" },
+      owner: { name: "Owner", email: "owner@example.com" },
+      companyWebsite: "",
+      attribution: { utm_source: "google", extra: "ignored-by-service" },
+    });
+    assert.equal(parsed.success, true);
+  });
+
+  it("acepta attribution no objeto sin rechazar el POST (saneamiento en servicio)", () => {
+    const parsed = submitPublicPromotionRegistrationSchema.safeParse({
+      registrationRequestKey: "idem-key-12345678",
+      promotionCode: "ARGENTINA_LAUNCH_2027",
+      company: { name: "Acme", defaultTimezone: "America/Argentina/Buenos_Aires" },
+      owner: { name: "Owner", email: "owner@example.com" },
+      companyWebsite: "",
+      attribution: "not-an-object",
+    });
+    assert.equal(parsed.success, true);
   });
 });

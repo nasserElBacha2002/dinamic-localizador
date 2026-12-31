@@ -13,6 +13,7 @@ export const submitPublicPromotionRegistrationSchema = submitPublicTrialRegistra
     .max(64)
     .regex(/^[A-Za-z0-9_]+$/, "Código de promoción inválido.")
     .transform((value) => value.toUpperCase()),
+  attribution: z.unknown().optional(),
 });
 
 export const verifyPublicPromotionRegistrationSchema = verifyPublicTrialRegistrationSchema;

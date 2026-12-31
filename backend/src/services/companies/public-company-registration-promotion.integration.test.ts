@@ -16,6 +16,7 @@ import {
   type EphemeralBillingExemptionHandle,
 } from "../../test-helpers/ephemeral-billing-exemption-database";
 import { deleteCompanyCascade } from "../../test-helpers/integration-cleanup";
+import { seedActiveBillingSubscription } from "../../test-helpers/billing-subscription-fixture";
 import { BILLING_LAUNCH_PLAN_CODE } from "../../constants/billing-launch-plan";
 import { ARGENTINA_LAUNCH_2027_FIXTURE } from "../billing/billing-commercial-promotion-argentina-2027.fixture";
 import { billingCommercialPromotionService } from "../billing/billing-commercial-promotion.service";
@@ -64,12 +65,33 @@ describeEphemeral("public company registration promotion (SQL)", () => {
     handle = await createEphemeralBillingExemptionDatabase();
     await activateEphemeralBillingExemptionDatabase(handle);
 
+    await getPool().request().query(`
+      IF NOT EXISTS (
+        SELECT 1
+        FROM sys.default_constraints dc
+        INNER JOIN sys.columns c
+          ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+        WHERE dc.parent_object_id = OBJECT_ID(N'dbo.companies')
+          AND c.name = N'id'
+      )
+      BEGIN
+        ALTER TABLE dbo.companies
+          ADD CONSTRAINT DF_companies_id_newid_promo_integration DEFAULT NEWID() FOR id;
+      END
+    `);
+
     await seedBillingLaunchPlan();
     const plan = await billingPlanRepository.findByCode(BILLING_LAUNCH_PLAN_CODE);
     assert.ok(plan);
     billingPlanId = plan.id;
 
     platformAdminId = randomUUID();
+    await getPool().request().query(`
+      IF COL_LENGTH(N'dbo.users', N'is_platform_admin') IS NULL
+      BEGIN
+        ALTER TABLE dbo.users ADD is_platform_admin BIT NOT NULL CONSTRAINT DF_users_is_platform_admin DEFAULT(0);
+      END
+    `);
     await getPool()
       .request()
       .input("adminId", sql.UniqueIdentifier, platformAdminId)
@@ -223,6 +245,84 @@ describeEphemeral("public company registration promotion (SQL)", () => {
       },
     });
     assert.equal(replay.companyId, activated.companyId);
+  });
+
+  it("persists marketing attribution through activation", async () => {
+    // verifyAndProvision needs full operational schema absent from the billing ephemeral bootstrap;
+    // markTrialProvisioned applies the same UPDATE and leaves marketing_attribution_json untouched.
+    const suffix = `${Date.now()}attr`;
+    const { promotionCode } = await bootstrapPublishedPromotion(suffix);
+    const registrationKey = `promo-attr-${suffix}`.padEnd(16, "0");
+    const email = `promo.attr.${suffix}@test.local`;
+    const taxId = buildValidCuit((Date.now() + 17) % 100_000_000);
+
+    const submitted = await publicCompanyRegistrationPromotionService.submitRegistration({
+      registrationRequestKey: registrationKey,
+      promotionCode,
+      company: {
+        name: `Promo Attr ${suffix}`,
+        defaultTimezone: "America/Argentina/Buenos_Aires",
+        taxId,
+      },
+      owner: { name: "Owner Attr", email },
+      companyWebsite: "",
+      attribution: {
+        utm_source: "google",
+        utm_medium: "cpc",
+        utm_campaign: "launch",
+        cta_origin: "launch_campaign",
+        signup_landing_path: "/",
+      },
+    });
+    assert.equal(submitted.status, "PENDING_EMAIL_VERIFICATION");
+
+    const stored = await companyRegistrationRequestRepository.readMarketingAttributionJson(
+      String(submitted.requestId),
+    );
+    assert.ok(stored);
+    const parsed = JSON.parse(stored!) as { signup_source?: string; cta_origin?: string };
+    assert.equal(parsed.signup_source, "google");
+    assert.equal(parsed.cta_origin, "launch_campaign");
+
+    const row = await companyRegistrationRequestRepository.findByIdempotencyKey(registrationKey);
+    assert.ok(row);
+
+    const companyInsert = await getPool().request().query(`
+      INSERT INTO dbo.companies (name, default_timezone, status)
+      OUTPUT INSERTED.id
+      VALUES (N'Promo Attr Co ${suffix}', N'America/Argentina/Buenos_Aires', N'ACTIVE')
+    `);
+    const companyId = String(companyInsert.recordset[0]?.id);
+    createdCompanyIds.push(companyId);
+    const { subscriptionId } = await seedActiveBillingSubscription({
+      companyId,
+      billingPlanId,
+    });
+
+    const pool = getPool();
+    const transaction = new sql.Transaction(pool);
+    await transaction.begin();
+    try {
+      const activatedAt = new Date();
+      await companyRegistrationRequestRepository.markTrialProvisioned(transaction, {
+        requestId: row.id,
+        companyId,
+        billingSubscriptionId: subscriptionId,
+        emailVerifiedAt: activatedAt,
+        trialProvisionedAt: activatedAt,
+      });
+      await transaction.commit();
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+
+    const after = await companyRegistrationRequestRepository.readMarketingAttributionJson(row.id);
+    assert.ok(after);
+    assert.equal(after, stored);
+    const afterRow = await companyRegistrationRequestRepository.findByIdempotencyKey(registrationKey);
+    assert.equal(afterRow?.companyId, companyId);
+    assert.ok(afterRow?.trialProvisionedAt);
   });
 
   it("blocks verify when public website was disabled after submit", async () => {

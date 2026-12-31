@@ -63,7 +63,7 @@ sequenceDiagram
 
 - `LaunchOfferHero` / `PublicLaunchOfferSlot`: datos desde `GET launch-promotion` (sin duplicar etapas en copy estático).
 - CTA dispara `cta_launch_promotion_click` en GA4.
-- Rutas: home, `/software-empresas-limpieza/`, `/lanzamiento-argentina-2027/`.
+- Rutas: home, `/software-empresas-limpieza/`; `/lanzamiento-argentina-2027/` redirige con 302 a `/#planes` (nginx del website).
 - FAQ + JSON-LD (15 ítems): diferencia prueba estándar 15 días vs adhesión Argentina 2027.
 
 ## Pruebas

@@ -2,7 +2,7 @@ import { FAQ_TRIAL_LIMITS, formatTrialOfferOneLiner } from "./trial-includes";
 
 const FAQ_DEMO_CTA_LABEL = "Solicitá una demo";
 const LINK_SOLICITAR_DEMO = "/#solicitar-demo";
-const LINK_LANZAMIENTO = "/lanzamiento-argentina-2027/";
+const LINK_LANZAMIENTO = "/#planes";
 
 type FaqAnswerSegment =
   | { type: "text"; value: string }

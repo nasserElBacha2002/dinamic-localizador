@@ -1899,6 +1899,7 @@
   margin: clamp(1.15rem, 3vw, 1.65rem) auto 0;
   width: min(100%, 72rem);
   align-items: stretch;
+  scroll-margin-top: calc(var(--m-header-h) + 1rem);
 }
 
 .planGridV2[data-count="0"] {

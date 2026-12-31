@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { MarketingFooter } from "../components/MarketingFooter";
 import { MarketingHeader } from "../components/MarketingHeader";
 import { useLandingDocumentMeta } from "../hooks/useLandingDocumentMeta";
@@ -37,6 +37,44 @@ export function LandingPage() {
       document.getElementById(anchor)?.scrollIntoView?.();
     }
   }, []);
+
+  const planesScrollDone = useRef(false);
+  const planesUserScrolled = useRef(false);
+
+  useEffect(() => {
+    if (window.location.hash.slice(1) !== "planes") {
+      return;
+    }
+    const markUserScroll = () => {
+      planesUserScrolled.current = true;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) {
+        markUserScroll();
+      }
+    };
+    window.addEventListener("wheel", markUserScroll, { passive: true });
+    window.addEventListener("touchmove", markUserScroll, { passive: true });
+    window.addEventListener("pointerdown", markUserScroll, { passive: true });
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("wheel", markUserScroll);
+      window.removeEventListener("touchmove", markUserScroll);
+      window.removeEventListener("pointerdown", markUserScroll);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    const anchor = window.location.hash.slice(1);
+    if (anchor !== "planes" || catalogQuery.isLoading || launchPromotion.isLoading || planesScrollDone.current) {
+      return;
+    }
+    planesScrollDone.current = true;
+    if (!planesUserScrolled.current) {
+      document.getElementById("planes")?.scrollIntoView?.();
+    }
+  }, [catalogQuery.isLoading, launchPromotion.isLoading]);
 
   return (
     <div className="marketing-root">

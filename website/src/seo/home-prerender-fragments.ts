@@ -2,6 +2,9 @@ import { LANDING_INTERNAL_LINKS, LANDING_PRERENDER_ANCHORS } from "../content/la
 
 const EXPECTED_ANCHOR_IDS = new Set<string>(Object.values(LANDING_PRERENDER_ANCHORS));
 
+/** Anclas solo en la home con JS (no están en el prerender estático). */
+const REACT_LANDING_ANCHOR_IDS = new Set<string>(["planes"]);
+
 function decodeHtmlHref(href: string): string {
   return href.replaceAll("&amp;", "&");
 }
@@ -65,10 +68,11 @@ export function assertMarketingInternalLinkFragmentsResolvable(): void {
     LANDING_INTERNAL_LINKS.situaciones,
     LANDING_INTERNAL_LINKS.control,
     LANDING_INTERNAL_LINKS.solicitarDemo,
+    LANDING_INTERNAL_LINKS.lanzamientoArgentina2027,
   ];
   for (const href of links) {
     const frag = fragmentFromHref(href);
-    if (!frag || !EXPECTED_ANCHOR_IDS.has(frag)) {
+    if (!frag || (!EXPECTED_ANCHOR_IDS.has(frag) && !REACT_LANDING_ANCHOR_IDS.has(frag))) {
       throw new Error(`LANDING_INTERNAL_LINKS no resuelve ancla: ${href}`);
     }
   }

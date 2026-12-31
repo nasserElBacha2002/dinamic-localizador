@@ -82,6 +82,25 @@ describe("trackMarketingEvent", () => {
     });
   });
 
+  for (const [path, origin] of [
+    ["/casos-de-uso/gestion-de-empresas-de-seguridad-privada/", "security_hero"],
+    ["/casos-de-uso/gestion-de-servicios-de-mantenimiento/", "facility_hero"],
+  ] as const) {
+    it(`acepta cta_launch_promotion_click con origen ${origin}`, () => {
+      window.history.replaceState(null, "", path);
+      installGtagSnippet();
+      trackMarketingEvent("cta_launch_promotion_click", {
+        location: origin,
+        promotionCode: "ARGENTINA_LAUNCH_2027",
+      });
+      assert.deepEqual(events("cta_launch_promotion_click")[0]?.[2], {
+        page_path: path,
+        cta_origin: origin,
+        promotion_code: "ARGENTINA_LAUNCH_2027",
+      });
+    });
+  }
+
   it("un rango libre o un origen libre no viajan en el payload", () => {
     installGtagSnippet();
     trackMarketingEvent("demo_form_submitted", {

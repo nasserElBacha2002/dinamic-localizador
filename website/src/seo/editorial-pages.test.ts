@@ -7,12 +7,17 @@ import { LANDING_INTERNAL_LINKS } from "../content/landing-editorial";
 import { LINKEDIN_COMPANY_URL, LINKEDIN_FOLLOW_LABEL } from "../content/linkedin-follow";
 import { WHATSAPP_CONTACT_URL } from "../content/whatsapp-contact";
 import { GA4_MEASUREMENT_ID, GOOGLE_ADS_ID, GTAG_SCRIPT_SRC } from "../analytics/gtag-snippet";
+import {
+  EDITORIAL_LAUNCH_OFFER_MOUNT_ID,
+  FACILITY_EDITORIAL_PATH,
+  SECURITY_EDITORIAL_PATH,
+} from "../content/editorial-launch-offer";
 import { appendEditorialSitemap, buildEditorialIndex, buildEditorialPage } from "../../vite-plugins/editorial-html";
 import { buildHomePrerenderHtml } from "../../vite-plugins/home-prerender-html";
 
 const origin = "https://dinamicoperations.com";
-const securityPath = "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/";
-const maintenancePath = "/casos-de-uso/gestion-de-servicios-de-mantenimiento/";
+const securityPath = SECURITY_EDITORIAL_PATH;
+const maintenancePath = FACILITY_EDITORIAL_PATH;
 const trialUrl = "https://app.dinamicoperations.com/registro/prueba-gratis";
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const window = new Window();
@@ -220,6 +225,29 @@ describe("DIN-583: contenido editorial prerenderizado", () => {
       whatsapp.querySelector("article .lead")?.textContent ?? "",
       /registro de llegada por WhatsApp/i,
     );
+  });
+
+  it("DIN-764: monta la promo solo en seguridad y facility, después del lead y antes de los CTA del hero", () => {
+    for (const [path, html] of pages) {
+      const doc = parse(html);
+      const mount = doc.getElementById(EDITORIAL_LAUNCH_OFFER_MOUNT_ID);
+      const expectsMount = path === securityPath || path === maintenancePath;
+      assert.equal(Boolean(mount), expectsMount, path);
+      if (!expectsMount || !mount) {
+        continue;
+      }
+      const lead = doc.querySelector("article .lead");
+      assert.ok(lead);
+      assert.equal(lead.nextElementSibling?.id, EDITORIAL_LAUNCH_OFFER_MOUNT_ID, path);
+      assert.ok(mount.nextElementSibling?.matches("a.cta, .hero-actions"), path);
+    }
+  });
+
+  it("DIN-764: el HTML de las demás páginas editoriales no cambia salvo el contenedor de promo en Ads", () => {
+    const unaffected = pages.filter(([path]) => path !== securityPath && path !== maintenancePath);
+    for (const [path, html] of unaffected) {
+      assert.doesNotMatch(html, new RegExp(`id="${EDITORIAL_LAUNCH_OFFER_MOUNT_ID}"`), path);
+    }
   });
 
   it("emite el mismo HTML y sitemap en el build", (t) => {

@@ -6,9 +6,22 @@ import type { EditorialPage } from "../src/content/editorial/types";
 import { buildGtagHeadSnippet } from "../src/analytics/gtag-snippet";
 import { LANDING_FAQ, LANDING_INTERNAL_LINKS, LANDING_OG_IMAGE } from "../src/content/landing-editorial";
 import { linkedInFollowLinkHtml } from "../src/content/linkedin-follow";
+import {
+  EDITORIAL_LAUNCH_OFFER_MOUNT_ID,
+  FACILITY_EDITORIAL_PATH,
+  SECURITY_EDITORIAL_PATH,
+} from "../src/content/editorial-launch-offer";
 import { whatsappContactLinkHtml } from "../src/content/whatsapp-contact";
 
 export const EDITORIAL_STYLES_PATH = "/marketing/editorial.css";
+export { EDITORIAL_LAUNCH_OFFER_MOUNT_ID, FACILITY_EDITORIAL_PATH, SECURITY_EDITORIAL_PATH } from "../src/content/editorial-launch-offer";
+
+function editorialLaunchOfferMount(pathname: string) {
+  if (pathname !== SECURITY_EDITORIAL_PATH && pathname !== FACILITY_EDITORIAL_PATH) {
+    return "";
+  }
+  return `<div id="${EDITORIAL_LAUNCH_OFFER_MOUNT_ID}"></div>`;
+}
 
 const origin = new URL(CLEANING_LANDING_SEO.canonicalUrl).origin;
 const demoLink = LANDING_INTERNAL_LINKS.solicitarDemo;
@@ -107,7 +120,7 @@ function layout({
 export function buildEditorialPage(page: EditorialPage) {
   const pathname = editorialPath(page);
   const details = page.maintenanceDetails;
-  const securityDemo = pathname === "/casos-de-uso/gestion-de-empresas-de-seguridad-privada/";
+  const securityDemo = pathname === SECURITY_EDITORIAL_PATH;
   const demoHref = securityDemo ? "#solicitar-demo" : demoLink;
   const related = page.related.map((slug) => {
     const target = editorialPages.find((candidate) => candidate.slug === slug);
@@ -128,7 +141,7 @@ export function buildEditorialPage(page: EditorialPage) {
         <p class="category">${editorialCategories[page.category]}</p>
         <h1>${escapeHtml(page.heading)}</h1>
         <p class="lead">${renderLeadParagraph(page)}</p>
-        ${details ? `<div class="hero-actions">${demoCta()}${link(`${OPERATIONS_APP_PUBLIC_ORIGIN}/registro/prueba-gratis`, "Probá gratis 15 días")}</div>` : demoCta(demoHref)}
+        ${editorialLaunchOfferMount(pathname)}${details ? `<div class="hero-actions">${demoCta()}${link(`${OPERATIONS_APP_PUBLIC_ORIGIN}/registro/prueba-gratis`, "Probá gratis 15 días")}</div>` : demoCta(demoHref)}
       </header>${details ? `
       <section><h2>Qué cubre y qué no</h2>${details.coverage.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}</section>` : ""}
       <section><h2>El problema operativo</h2><p>${escapeHtml(page.problem)}</p></section>
